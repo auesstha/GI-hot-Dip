@@ -6,7 +6,7 @@ import {
 } from './types'
 
 interface Props {
-  user: ProfileWithPerms | null
+  user: ProfileWithPerms
   mode: 'approve' | 'edit'
   currentAdminId: string
   onClose: () => void
@@ -15,6 +15,7 @@ interface Props {
 }
 
 export default function ApproveModal({ user, mode, currentAdminId, onClose, onSuccess, onError }: Props) {
+  // user is always non-null (parent renders only when modalUser is set)
   const [role, setRole] = useState<'admin' | 'staff'>('staff')
   const [perms, setPerms] = useState<PermissionsMap>(emptyPermissions())
   const [saving, setSaving] = useState(false)
@@ -31,8 +32,6 @@ export default function ApproveModal({ user, mode, currentAdminId, onClose, onSu
     document.body.style.overflow = 'hidden'
     return () => { document.body.style.overflow = '' }
   }, [])
-
-  if (!user) return null
 
   function togglePerm(module: string, action: string) {
     setPerms(prev => ({
