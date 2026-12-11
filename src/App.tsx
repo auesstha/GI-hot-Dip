@@ -1,21 +1,43 @@
-import { BrowserRouter, Routes, Route } from 'react-router'
+import { BrowserRouter, Routes, Route, Navigate } from 'react-router'
+import { AuthProvider, useAuth } from './contexts/AuthContext'
+import ProtectedRoute from './components/ProtectedRoute'
+import Login from './pages/auth/Login'
+import Register from './pages/auth/Register'
+import Pending from './pages/auth/Pending'
+import Dashboard from './pages/Dashboard'
 
-function App() {
+// Must be inside AuthProvider to call useAuth
+function RootRedirect() {
+  const { user, profile, loading } = useAuth()
+
+  if (loading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-blue-50">
+        <div className="w-8 h-8 border-4 border-blue-700 border-t-transparent rounded-full animate-spin" />
+      </div>
+    )
+  }
+
+  if (!user) return <Navigate to="/login" replace />
+  if (!profile || profile.status !== 'active') return <Navigate to="/pending" replace />
+  return <Navigate to="/dashboard" replace />
+}
+
+export default function App() {
   return (
     <BrowserRouter>
-      <Routes>
-        <Route path="/" element={
-          <div className="min-h-screen flex items-center justify-center bg-blue-50">
-            <div className="text-center p-8">
-              <h1 className="text-2xl font-bold text-blue-800 mb-2">AMA Metal</h1>
-              <p className="text-gray-600">হিসাব ও উৎপাদন সিস্টেম</p>
-              <p className="text-xs text-gray-400 mt-4">Phase 1 শুরু হয়নি</p>
-            </div>
-          </div>
-        } />
-      </Routes>
+      <AuthProvider>
+        <Routes>
+          <Route path="/"          element={<RootRedirect />} />
+          <Route path="/login"     element={<Login />} />
+          <Route path="/register"  element={<Register />} />
+          <Route path="/pending"   element={<Pending />} />
+          <Route path="/dashboard" element={
+            <ProtectedRoute><Dashboard /></ProtectedRoute>
+          } />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </AuthProvider>
     </BrowserRouter>
   )
 }
-
-export default App
