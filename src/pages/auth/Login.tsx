@@ -39,7 +39,7 @@ export default function Login() {
 
     const { data: prof } = await supabase
       .from('profiles')
-      .select('status')
+      .select('status, role')
       .eq('id', data.user.id)
       .single()
 
@@ -49,6 +49,7 @@ export default function Login() {
       await supabase.auth.signOut()
       setError('আপনার অ্যাকাউন্ট নিষ্ক্রিয় করা হয়েছে।')
     } else {
+      // null profile (RLS/timing) or pending → go to pending, it will auto-redirect when active
       navigate('/pending', { replace: true })
     }
 

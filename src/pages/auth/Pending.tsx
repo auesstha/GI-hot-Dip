@@ -1,9 +1,35 @@
+import { useEffect } from 'react'
 import { useNavigate } from 'react-router'
+import { supabase } from '../../supabase'
 import { useAuth } from '../../contexts/AuthContext'
 
 export default function Pending() {
-  const { signOut, profile } = useAuth()
+  const { user, profile, signOut } = useAuth()
   const navigate = useNavigate()
+
+  // If already active, go to dashboard immediately
+  useEffect(() => {
+    if (profile?.status === 'active') {
+      navigate('/dashboard', { replace: true })
+      return
+    }
+
+    // Poll every 3 seconds in case admin approves while on this screen
+    const interval = setInterval(async () => {
+      if (!user) return
+      const { data } = await supabase
+        .from('profiles')
+        .select('status')
+        .eq('id', user.id)
+        .single()
+      if (data?.status === 'active') {
+        clearInterval(interval)
+        navigate('/dashboard', { replace: true })
+      }
+    }, 3000)
+
+    return () => clearInterval(interval)
+  }, [profile, user, navigate])
 
   async function handleSignOut() {
     await signOut()
@@ -37,7 +63,7 @@ export default function Pending() {
           আপনার অ্যাকাউন্ট নিবন্ধন সম্পন্ন হয়েছে।
         </p>
         <p className="text-sm text-gray-500 mb-6">
-          অ্যাডমিন অনুমোদন করলে আপনি লগইন করতে পারবেন।
+          অ্যাডমিন অনুমোদন করলে আপনি স্বয়ংক্রিয়ভাবে লগইন হবেন।
         </p>
 
         {profile?.email && (
