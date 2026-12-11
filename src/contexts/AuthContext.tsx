@@ -21,14 +21,10 @@ interface AuthContextValue {
 
 const AuthContext = createContext<AuthContextValue | null>(null)
 
-async function fetchProfile(userId: string): Promise<Profile | null> {
-  const { data, error } = await supabase
-    .from('profiles')
-    .select('*')
-    .eq('id', userId)
-    .single()
-  if (error) return null
-  return data as Profile
+async function fetchProfile(_userId: string): Promise<Profile | null> {
+  const { data, error } = await supabase.rpc('get_my_profile')
+  if (error || !data || data.length === 0) return null
+  return data[0] as Profile
 }
 
 export function AuthProvider({ children }: { children: ReactNode }) {

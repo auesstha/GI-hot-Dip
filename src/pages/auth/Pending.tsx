@@ -17,12 +17,8 @@ export default function Pending() {
     // Poll every 3 seconds in case admin approves while on this screen
     const interval = setInterval(async () => {
       if (!user) return
-      const { data } = await supabase
-        .from('profiles')
-        .select('status')
-        .eq('id', user.id)
-        .single()
-      if (data?.status === 'active') {
+      const { data } = await supabase.rpc('get_my_profile')
+      if (data?.[0]?.status === 'active') {
         clearInterval(interval)
         navigate('/dashboard', { replace: true })
       }

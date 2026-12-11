@@ -37,11 +37,8 @@ export default function Login() {
       return
     }
 
-    const { data: prof } = await supabase
-      .from('profiles')
-      .select('status, role')
-      .eq('id', data.user.id)
-      .single()
+    const { data: profRows } = await supabase.rpc('get_my_profile')
+    const prof = profRows?.[0]
 
     if (prof?.status === 'active') {
       navigate('/dashboard', { replace: true })
