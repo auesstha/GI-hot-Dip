@@ -10,6 +10,11 @@ import UserPanel from './pages/admin/UserPanel'
 import EntrySelector from './pages/entry/EntrySelector'
 import CashbookForm from './pages/entry/CashbookForm'
 import CashbookList from './pages/entry/CashbookList'
+import ProductionForm from './pages/entry/ProductionForm'
+import BhattiForm from './pages/entry/BhattiForm'
+import ProductStock from './pages/stock/ProductStock'
+import MaterialStock from './pages/stock/MaterialStock'
+import ProductionLog from './pages/stock/ProductionLog'
 
 // Must be inside AuthProvider to call useAuth
 function RootRedirect() {
@@ -42,8 +47,13 @@ export default function App() {
           {/* App */}
           <Route path="/dashboard"      element={<ProtectedRoute><Dashboard /></ProtectedRoute>} />
           <Route path="/entry"          element={<ProtectedRoute><EntrySelector /></ProtectedRoute>} />
-          <Route path="/entry/cashbook" element={<ProtectedRoute><CashbookForm /></ProtectedRoute>} />
-          <Route path="/ledger/cashbook" element={<ProtectedRoute><CashbookList /></ProtectedRoute>} />
+          <Route path="/entry/cashbook"    element={<ProtectedRoute><CashbookForm /></ProtectedRoute>} />
+          <Route path="/entry/production"  element={<ProtectedRoute><ProductionForm /></ProtectedRoute>} />
+          <Route path="/entry/bhatti"      element={<ProtectedRoute><BhattiForm /></ProtectedRoute>} />
+          <Route path="/ledger/cashbook"   element={<ProtectedRoute><CashbookList /></ProtectedRoute>} />
+          <Route path="/stock/products"    element={<ProtectedRoute><ProductStock /></ProtectedRoute>} />
+          <Route path="/stock/materials"   element={<ProtectedRoute><MaterialStock /></ProtectedRoute>} />
+          <Route path="/stock/production"  element={<ProtectedRoute><ProductionLog /></ProtectedRoute>} />
 
           {/* Admin */}
           <Route path="/admin/users" element={<AdminRoute><UserPanel /></AdminRoute>} />

@@ -40,6 +40,22 @@ export default function Dashboard() {
             <p className="text-xs opacity-80">ক্যাশবুক</p>
           </button>
           <button
+            onClick={() => navigate('/entry/production')}
+            className="bg-indigo-700 text-white rounded-2xl p-4 text-left active:opacity-80"
+          >
+            <p className="text-2xl mb-1">🏭</p>
+            <p className="text-sm font-bold">উৎপাদন</p>
+            <p className="text-xs opacity-80">প্রোডাকশন লগ</p>
+          </button>
+          <button
+            onClick={() => navigate('/stock/products')}
+            className="bg-teal-700 text-white rounded-2xl p-4 text-left active:opacity-80"
+          >
+            <p className="text-2xl mb-1">📦</p>
+            <p className="text-sm font-bold">স্টক</p>
+            <p className="text-xs opacity-80">পণ্য ও কাঁচামাল</p>
+          </button>
+          <button
             onClick={() => navigate('/ledger/cashbook')}
             className="bg-blue-700 text-white rounded-2xl p-4 text-left active:opacity-80"
           >
