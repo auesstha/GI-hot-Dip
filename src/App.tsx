@@ -7,6 +7,9 @@ import Register from './pages/auth/Register'
 import Pending from './pages/auth/Pending'
 import Dashboard from './pages/Dashboard'
 import UserPanel from './pages/admin/UserPanel'
+import EntrySelector from './pages/entry/EntrySelector'
+import CashbookForm from './pages/entry/CashbookForm'
+import CashbookList from './pages/entry/CashbookList'
 
 // Must be inside AuthProvider to call useAuth
 function RootRedirect() {
@@ -30,16 +33,21 @@ export default function App() {
     <BrowserRouter>
       <AuthProvider>
         <Routes>
-          <Route path="/"          element={<RootRedirect />} />
-          <Route path="/login"     element={<Login />} />
-          <Route path="/register"  element={<Register />} />
-          <Route path="/pending"   element={<Pending />} />
-          <Route path="/dashboard" element={
-            <ProtectedRoute><Dashboard /></ProtectedRoute>
-          } />
-          <Route path="/admin/users" element={
-            <AdminRoute><UserPanel /></AdminRoute>
-          } />
+          {/* Public */}
+          <Route path="/"         element={<RootRedirect />} />
+          <Route path="/login"    element={<Login />} />
+          <Route path="/register" element={<Register />} />
+          <Route path="/pending"  element={<Pending />} />
+
+          {/* App */}
+          <Route path="/dashboard"      element={<ProtectedRoute><Dashboard /></ProtectedRoute>} />
+          <Route path="/entry"          element={<ProtectedRoute><EntrySelector /></ProtectedRoute>} />
+          <Route path="/entry/cashbook" element={<ProtectedRoute><CashbookForm /></ProtectedRoute>} />
+          <Route path="/ledger/cashbook" element={<ProtectedRoute><CashbookList /></ProtectedRoute>} />
+
+          {/* Admin */}
+          <Route path="/admin/users" element={<AdminRoute><UserPanel /></AdminRoute>} />
+
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </AuthProvider>

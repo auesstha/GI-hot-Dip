@@ -1,5 +1,6 @@
 import { useAuth } from '../contexts/AuthContext'
 import { useNavigate } from 'react-router'
+import MobileLayout from '../components/layout/MobileLayout'
 
 export default function Dashboard() {
   const { profile, signOut } = useAuth()
@@ -10,8 +11,10 @@ export default function Dashboard() {
     navigate('/login', { replace: true })
   }
 
+  const isAdmin = profile?.role === 'super_admin' || profile?.role === 'admin'
+
   return (
-    <div className="min-h-screen bg-gray-50">
+    <MobileLayout>
       <div className="bg-blue-800 text-white px-4 py-4 flex items-center justify-between">
         <div>
           <h1 className="text-lg font-bold">AMA Metal</h1>
@@ -25,12 +28,33 @@ export default function Dashboard() {
         </button>
       </div>
 
-      <div className="px-4 py-6 space-y-4">
-        <div className="bg-white rounded-2xl shadow-sm p-6 text-center">
-          <p className="text-2xl font-bold text-blue-800 mb-1">ড্যাশবোর্ড</p>
+      <div className="px-4 py-4 space-y-3">
+        {/* Quick actions */}
+        <div className="grid grid-cols-2 gap-3">
+          <button
+            onClick={() => navigate('/entry')}
+            className="bg-green-600 text-white rounded-2xl p-4 text-left active:opacity-80"
+          >
+            <p className="text-2xl mb-1">+</p>
+            <p className="text-sm font-bold">নতুন এন্ট্রি</p>
+            <p className="text-xs opacity-80">ক্যাশবুক</p>
+          </button>
+          <button
+            onClick={() => navigate('/ledger/cashbook')}
+            className="bg-blue-700 text-white rounded-2xl p-4 text-left active:opacity-80"
+          >
+            <p className="text-2xl mb-1">📒</p>
+            <p className="text-sm font-bold">ক্যাশবুক</p>
+            <p className="text-xs opacity-80">সব এন্ট্রি দেখুন</p>
+          </button>
+        </div>
+
+        {/* Phase placeholder */}
+        <div className="bg-white rounded-2xl shadow-sm p-5 text-center">
           <p className="text-sm text-gray-400">Phase ৭-এ পূর্ণ ড্যাশবোর্ড আসবে</p>
         </div>
 
+        {/* Role */}
         <div className="bg-white rounded-2xl shadow-sm p-4">
           <p className="text-xs text-gray-400 mb-1">ভূমিকা</p>
           <p className="text-sm font-semibold text-gray-700">
@@ -40,7 +64,8 @@ export default function Dashboard() {
           </p>
         </div>
 
-        {(profile?.role === 'super_admin' || profile?.role === 'admin') && (
+        {/* Admin link */}
+        {isAdmin && (
           <button
             onClick={() => navigate('/admin/users')}
             className="w-full bg-white rounded-2xl shadow-sm p-4 flex items-center gap-3 active:bg-gray-50 text-left"
@@ -60,6 +85,6 @@ export default function Dashboard() {
           </button>
         )}
       </div>
-    </div>
+    </MobileLayout>
   )
 }
