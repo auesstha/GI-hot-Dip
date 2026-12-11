@@ -1,10 +1,12 @@
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router'
 import { AuthProvider, useAuth } from './contexts/AuthContext'
 import ProtectedRoute from './components/ProtectedRoute'
+import AdminRoute from './components/AdminRoute'
 import Login from './pages/auth/Login'
 import Register from './pages/auth/Register'
 import Pending from './pages/auth/Pending'
 import Dashboard from './pages/Dashboard'
+import UserPanel from './pages/admin/UserPanel'
 
 // Must be inside AuthProvider to call useAuth
 function RootRedirect() {
