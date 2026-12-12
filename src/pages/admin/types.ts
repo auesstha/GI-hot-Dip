@@ -35,12 +35,12 @@ export const MODULES = [
 ] as const
 
 export const ACTIONS = [
-  { key: 'can_view',      label: 'দেখ' },
-  { key: 'can_create',    label: 'তৈরি' },
-  { key: 'can_edit',      label: 'সম্পা' },
-  { key: 'can_delete',    label: 'মুছ' },
-  { key: 'can_backdate',  label: 'পুরনো' },
-  { key: 'can_export',    label: 'রপ্তানি' },
+  { key: 'can_view',      label: 'View' },
+  { key: 'can_create',    label: 'Create' },
+  { key: 'can_edit',      label: 'Edit' },
+  { key: 'can_delete',    label: 'Delete' },
+  { key: 'can_backdate',  label: 'Backdate' },
+  { key: 'can_export',    label: 'Export' },
 ] as const
 
 export type PermissionsMap = Record<string, Record<string, boolean>>
