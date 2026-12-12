@@ -81,7 +81,7 @@ export default function Dashboard() {
 
   const isAdmin = profile?.role === 'super_admin' || profile?.role === 'admin'
   const firstName = (profile?.full_name ?? profile?.email ?? '').split(' ')[0]
-  const { hasPermission, hasAnyPermission } = useAuth()
+  const { hasAnyPermission } = useAuth()
 
   const todayBn = new Date().toLocaleDateString('bn-BD', {
     weekday: 'long', day: 'numeric', month: 'long',
