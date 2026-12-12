@@ -40,10 +40,6 @@ function currentWeekStart() {
   return d.toISOString().slice(0, 10)
 }
 
-function currentMonthStr() {
-  const d = new Date()
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-01`
-}
 
 function fmt(n: number, dec = 1) {
   return n.toLocaleString('en-IN', { minimumFractionDigits: dec, maximumFractionDigits: dec })

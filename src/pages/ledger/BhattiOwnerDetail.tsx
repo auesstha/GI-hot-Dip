@@ -76,13 +76,13 @@ export default function BhattiOwnerDetail() {
       returned_kg: number
       rate_per_kg: number | null
       status: string
-      products: { name: string } | null
+      products: { name: string }[] | { name: string } | null
     }
 
     setRows(((bhattiData ?? []) as BhattiRaw[]).map(r => ({
       id: r.id,
       send_date: r.send_date,
-      product_name: r.products?.name ?? r.product_id,
+      product_name: (Array.isArray(r.products) ? r.products[0]?.name : r.products?.name) ?? r.product_id,
       sent_kg: r.sent_kg,
       returned_kg: r.returned_kg ?? 0,
       rate_per_kg: r.rate_per_kg,
