@@ -88,7 +88,7 @@ export default function MobileLayout({ children }: Props) {
   function tabVisible(path: string): boolean {
     if (profile?.role === 'super_admin' || profile?.role === 'admin') return true
     if (path === '/dashboard') return true   // home always visible
-    if (path === '/help') return profile?.role === 'super_admin' // guide: super_admin only
+    if (path === '/help') return false // guide: super_admin only (already returned above)
     const modules = TAB_MODULES[path] ?? []
     return modules.some(m => hasAnyPermission(m))
   }
