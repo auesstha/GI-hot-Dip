@@ -712,7 +712,7 @@ export default function CashbookForm() {
       <div className="fixed bottom-0 left-0 right-0 bg-white border-t border-gray-200 px-4 py-4 safe-area-bottom">
         <button
           onClick={handleReview}
-          disabled={!online || success || photoUploading}
+          disabled={!online || success}
           className={`w-full h-12 rounded-xl text-white text-base font-semibold flex items-center justify-center gap-2 disabled:opacity-60 ${headerBg}`}
         >
           {success ? 'সংরক্ষিত ✓' : 'পর্যালোচনা করুন'}
