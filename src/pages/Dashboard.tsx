@@ -81,7 +81,7 @@ export default function Dashboard() {
 
   const isAdmin = profile?.role === 'super_admin' || profile?.role === 'admin'
   const firstName = (profile?.full_name ?? profile?.email ?? '').split(' ')[0]
-  const { hasPermission } = useAuth()
+  const { hasPermission, hasAnyPermission } = useAuth()
 
   const todayBn = new Date().toLocaleDateString('bn-BD', {
     weekday: 'long', day: 'numeric', month: 'long',
@@ -107,31 +107,33 @@ export default function Dashboard() {
           </button>
         </div>
 
-        {/* Cash + Bank cards */}
-        <div className="grid grid-cols-2 gap-3">
-          <button
-            onClick={() => navigate('/ledger/cashbook')}
-            className="bg-white/15 backdrop-blur rounded-2xl p-3.5 text-left press"
-          >
-            <p className="text-xs text-green-200 mb-1">হাতে নগদ</p>
-            {loading
-              ? <div className="h-5 w-24 bg-white/20 rounded animate-pulse" />
-              : <p className="text-lg font-bold">{formatBDT(dashData?.cash_in_hand ?? 0)}</p>}
-          </button>
-          <button
-            onClick={() => navigate('/ledger/cashbook')}
-            className="bg-white/15 backdrop-blur rounded-2xl p-3.5 text-left press"
-          >
-            <p className="text-xs text-green-200 mb-1">ব্যাংক</p>
-            {loading
-              ? <div className="h-5 w-24 bg-white/20 rounded animate-pulse" />
-              : <p className="text-lg font-bold">{formatBDT(dashData?.bank_total ?? 0)}</p>}
-          </button>
-        </div>
+        {/* Cash + Bank cards — cashbook permission only */}
+        {hasAnyPermission('cashbook') && (
+          <div className="grid grid-cols-2 gap-3">
+            <button
+              onClick={() => navigate('/ledger/cashbook')}
+              className="bg-white/15 backdrop-blur rounded-2xl p-3.5 text-left press"
+            >
+              <p className="text-xs text-green-200 mb-1">হাতে নগদ</p>
+              {loading
+                ? <div className="h-5 w-24 bg-white/20 rounded animate-pulse" />
+                : <p className="text-lg font-bold">{formatBDT(dashData?.cash_in_hand ?? 0)}</p>}
+            </button>
+            <button
+              onClick={() => navigate('/ledger/cashbook')}
+              className="bg-white/15 backdrop-blur rounded-2xl p-3.5 text-left press"
+            >
+              <p className="text-xs text-green-200 mb-1">ব্যাংক</p>
+              {loading
+                ? <div className="h-5 w-24 bg-white/20 rounded animate-pulse" />
+                : <p className="text-lg font-bold">{formatBDT(dashData?.bank_total ?? 0)}</p>}
+            </button>
+          </div>
+        )}
       </div>
 
-      {/* ── Pending rates alert ───────────────────────────────── */}
-      {pendingRateCount !== null && pendingRateCount > 0 && (
+      {/* ── Pending rates alert (cashbook only) ──────────────── */}
+      {hasAnyPermission('cashbook') && pendingRateCount !== null && pendingRateCount > 0 && (
         <div className="px-4 -mt-3 mb-1 z-10 relative">
           <button
             onClick={() => navigate('/stock/pending-rates')}
@@ -151,48 +153,48 @@ export default function Dashboard() {
 
       <div className="px-4 py-4 space-y-5">
         {/* ── Today stats row ───────────────────────────────── */}
-        <div className="grid grid-cols-2 gap-2.5">
-          <button
-            onClick={() => navigate('/ledger/cashbook')}
-            className="bg-white rounded-2xl p-3.5 shadow-sm press border border-gray-100"
-          >
-            <p className="text-[11px] text-gray-400 mb-1">আজকের বিক্রয়</p>
-            {loading
-              ? <div className="h-5 w-20 bg-gray-100 rounded animate-pulse" />
-              : <p className="text-base font-bold text-teal-700">{formatBDT(dashData?.today_sales ?? 0)}</p>}
-          </button>
-          <button
-            onClick={() => navigate('/stock/production')}
-            className="bg-white rounded-2xl p-3.5 shadow-sm press border border-gray-100"
-          >
-            <p className="text-[11px] text-gray-400 mb-1">আজকের উৎপাদন</p>
-            {loading
-              ? <div className="h-5 w-20 bg-gray-100 rounded animate-pulse" />
-              : <p className="text-base font-bold text-indigo-700">
-                  {(dashData?.today_production_kg ?? 0).toLocaleString('en-IN', { maximumFractionDigits: 0 })} KG
-                </p>}
-          </button>
-          <button
-            onClick={() => navigate('/stock/products')}
-            className="bg-white rounded-2xl p-3.5 shadow-sm press border border-gray-100"
-          >
-            <p className="text-[11px] text-gray-400 mb-1">তারের স্টক মূল্য</p>
-            {loading
-              ? <div className="h-5 w-20 bg-gray-100 rounded animate-pulse" />
-              : <p className="text-base font-bold text-orange-700">{formatBDT(dashData?.wire_stock_value ?? 0)}</p>}
-          </button>
-          <button
-            onClick={() => navigate('/stock/products')}
-            className="bg-white rounded-2xl p-3.5 shadow-sm press border border-gray-100"
-          >
-            <p className="text-[11px] text-gray-400 mb-1">ভাটিতে মাল</p>
-            {loading
-              ? <div className="h-5 w-20 bg-gray-100 rounded animate-pulse" />
-              : <p className="text-base font-bold text-purple-700">
-                  {(dashData?.kg_at_bhatti ?? 0).toLocaleString('en-IN', { maximumFractionDigits: 0 })} KG
-                </p>}
-          </button>
-        </div>
+        {(() => {
+          const statCards = [
+            hasAnyPermission('cashbook') && (
+              <button key="sales" onClick={() => navigate('/ledger/cashbook')}
+                className="bg-white rounded-2xl p-3.5 shadow-sm press border border-gray-100">
+                <p className="text-[11px] text-gray-400 mb-1">আজকের বিক্রয়</p>
+                {loading ? <div className="h-5 w-20 bg-gray-100 rounded animate-pulse" />
+                  : <p className="text-base font-bold text-teal-700">{formatBDT(dashData?.today_sales ?? 0)}</p>}
+              </button>
+            ),
+            hasAnyPermission('production') && (
+              <button key="prod" onClick={() => navigate('/stock/production')}
+                className="bg-white rounded-2xl p-3.5 shadow-sm press border border-gray-100">
+                <p className="text-[11px] text-gray-400 mb-1">আজকের উৎপাদন</p>
+                {loading ? <div className="h-5 w-20 bg-gray-100 rounded animate-pulse" />
+                  : <p className="text-base font-bold text-indigo-700">
+                      {(dashData?.today_production_kg ?? 0).toLocaleString('en-IN', { maximumFractionDigits: 0 })} KG
+                    </p>}
+              </button>
+            ),
+            hasAnyPermission('stock') && (
+              <button key="stock" onClick={() => navigate('/stock/products')}
+                className="bg-white rounded-2xl p-3.5 shadow-sm press border border-gray-100">
+                <p className="text-[11px] text-gray-400 mb-1">তারের স্টক মূল্য</p>
+                {loading ? <div className="h-5 w-20 bg-gray-100 rounded animate-pulse" />
+                  : <p className="text-base font-bold text-orange-700">{formatBDT(dashData?.wire_stock_value ?? 0)}</p>}
+              </button>
+            ),
+            hasAnyPermission('bhatti') && (
+              <button key="bhatti" onClick={() => navigate('/stock/products')}
+                className="bg-white rounded-2xl p-3.5 shadow-sm press border border-gray-100">
+                <p className="text-[11px] text-gray-400 mb-1">ভাটিতে মাল</p>
+                {loading ? <div className="h-5 w-20 bg-gray-100 rounded animate-pulse" />
+                  : <p className="text-base font-bold text-purple-700">
+                      {(dashData?.kg_at_bhatti ?? 0).toLocaleString('en-IN', { maximumFractionDigits: 0 })} KG
+                    </p>}
+              </button>
+            ),
+          ].filter(Boolean)
+          if (statCards.length === 0) return null
+          return <div className="grid grid-cols-2 gap-2.5">{statCards}</div>
+        })()}
 
         {/* ── Quick Actions ─────────────────────────────────── */}
         {(() => {
@@ -207,7 +209,7 @@ export default function Dashboard() {
             { module: 'assets',          emoji: '🏗️', label: 'সম্পদ',          sub: 'রেজিস্টার',      color: 'bg-slate-600',  path: '/reports/assets' },
             { module: 'trips',           emoji: '🚚', label: 'ট্রিপ',          sub: 'গাড়ি লগ',       color: 'bg-amber-600',  path: '/entry/trip' },
           ]
-          const visibleCards = allCards.filter(c => hasPermission(c.module))
+          const visibleCards = allCards.filter(c => hasAnyPermission(c.module))
           if (visibleCards.length === 0) return null
           return (
             <div>
@@ -237,7 +239,7 @@ export default function Dashboard() {
         )}
 
         {/* ── Reports list ─────────────────────────────────── */}
-        {hasPermission('reports') && <div>
+        {hasAnyPermission('reports') && <div>
           <p className="text-xs font-bold text-gray-400 uppercase tracking-widest mb-2.5 px-0.5">রিপোর্ট</p>
           <div className="bg-white rounded-2xl shadow-sm overflow-hidden border border-gray-100">
             {[

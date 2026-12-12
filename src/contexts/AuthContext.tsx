@@ -29,6 +29,7 @@ interface AuthContextValue {
   loading: boolean
   signOut: () => Promise<void>
   hasPermission: (module: string, action?: keyof Omit<UserPermission, 'module'>) => boolean
+  hasAnyPermission: (module: string) => boolean
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null)
@@ -96,8 +97,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return perm[action]
   }
 
+  function hasAnyPermission(module: string): boolean {
+    if (profile?.role === 'super_admin' || profile?.role === 'admin') return true
+    const perm = permissions.find(p => p.module === module)
+    if (!perm) return false
+    return perm.can_view || perm.can_create || perm.can_edit || perm.can_delete || perm.can_backdate || perm.can_export
+  }
+
   return (
-    <AuthContext.Provider value={{ user, profile, permissions, loading, signOut, hasPermission }}>
+    <AuthContext.Provider value={{ user, profile, permissions, loading, signOut, hasPermission, hasAnyPermission }}>
       {children}
     </AuthContext.Provider>
   )
