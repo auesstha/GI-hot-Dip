@@ -3,10 +3,24 @@ import { useAuth } from '../contexts/AuthContext'
 import { useNavigate } from 'react-router'
 import MobileLayout from '../components/layout/MobileLayout'
 import { supabase } from '../supabase'
+import { formatBDT } from '../utils/formatBDT'
+
+interface DashboardData {
+  cash_in_hand: number
+  bank_total: number
+  today_date: string
+  today_sales: number
+  today_production_kg: number
+  pending_rate_count: number
+  kg_at_bhatti: number
+  wire_stock_value: number
+  raw_stock_value: number
+}
 
 export default function Dashboard() {
   const { profile, signOut } = useAuth()
   const navigate = useNavigate()
+  const [dashData, setDashData] = useState<DashboardData | null>(null)
   const [pendingRateCount, setPendingRateCount] = useState<number | null>(null)
 
   useEffect(() => {
@@ -14,6 +28,26 @@ export default function Dashboard() {
       .from('v_pending_rates')
       .select('id', { count: 'exact', head: true })
       .then(({ count }) => setPendingRateCount(count ?? 0))
+
+    supabase
+      .from('v_dashboard')
+      .select('*')
+      .maybeSingle()
+      .then(({ data }) => {
+        if (data) {
+          setDashData({
+            cash_in_hand: Number(data.cash_in_hand ?? 0),
+            bank_total: Number(data.bank_total ?? 0),
+            today_date: data.today_date ?? '',
+            today_sales: Number(data.today_sales ?? 0),
+            today_production_kg: Number(data.today_production_kg ?? 0),
+            pending_rate_count: Number(data.pending_rate_count ?? 0),
+            kg_at_bhatti: Number(data.kg_at_bhatti ?? 0),
+            wire_stock_value: Number(data.wire_stock_value ?? 0),
+            raw_stock_value: Number(data.raw_stock_value ?? 0),
+          })
+        }
+      })
   }, [])
 
   async function handleSignOut() {
@@ -115,6 +149,68 @@ export default function Dashboard() {
           </button>
         </div>
 
+        {/* Stats grid from v_dashboard */}
+        {dashData && (
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              onClick={() => navigate('/ledger/cashbook')}
+              className="bg-green-600 text-white rounded-2xl p-3 text-left active:opacity-80"
+            >
+              <p className="text-xs opacity-80 mb-0.5">হাতে নগদ</p>
+              <p className="text-base font-bold">{formatBDT(dashData.cash_in_hand)}</p>
+            </button>
+            <button
+              onClick={() => navigate('/ledger/cashbook')}
+              className="bg-blue-600 text-white rounded-2xl p-3 text-left active:opacity-80"
+            >
+              <p className="text-xs opacity-80 mb-0.5">ব্যাংক</p>
+              <p className="text-base font-bold">{formatBDT(dashData.bank_total)}</p>
+            </button>
+            <button
+              onClick={() => navigate('/ledger/cashbook')}
+              className="bg-teal-600 text-white rounded-2xl p-3 text-left active:opacity-80"
+            >
+              <p className="text-xs opacity-80 mb-0.5">আজকের বিক্রয়</p>
+              <p className="text-base font-bold">{formatBDT(dashData.today_sales)}</p>
+            </button>
+            <button
+              onClick={() => navigate('/stock/production')}
+              className="bg-indigo-600 text-white rounded-2xl p-3 text-left active:opacity-80"
+            >
+              <p className="text-xs opacity-80 mb-0.5">আজকের উৎপাদন</p>
+              <p className="text-base font-bold">{dashData.today_production_kg.toLocaleString('en-IN', { maximumFractionDigits: 1 })} KG</p>
+            </button>
+            <button
+              onClick={() => navigate('/stock/products')}
+              className="bg-orange-600 text-white rounded-2xl p-3 text-left active:opacity-80"
+            >
+              <p className="text-xs opacity-80 mb-0.5">তারের স্টক মূল্য</p>
+              <p className="text-base font-bold">{formatBDT(dashData.wire_stock_value)}</p>
+            </button>
+            <button
+              onClick={() => navigate('/stock/materials')}
+              className="bg-yellow-600 text-white rounded-2xl p-3 text-left active:opacity-80"
+            >
+              <p className="text-xs opacity-80 mb-0.5">কাঁচামাল স্টক</p>
+              <p className="text-base font-bold">{formatBDT(dashData.raw_stock_value)}</p>
+            </button>
+            <button
+              onClick={() => navigate('/stock/products')}
+              className="bg-purple-600 text-white rounded-2xl p-3 text-left active:opacity-80"
+            >
+              <p className="text-xs opacity-80 mb-0.5">ভাটিতে মাল</p>
+              <p className="text-base font-bold">{dashData.kg_at_bhatti.toLocaleString('en-IN', { maximumFractionDigits: 1 })} KG</p>
+            </button>
+            <button
+              onClick={() => navigate('/stock/pending-rates')}
+              className="bg-red-600 text-white rounded-2xl p-3 text-left active:opacity-80"
+            >
+              <p className="text-xs opacity-80 mb-0.5">রেট বাকি</p>
+              <p className="text-base font-bold">{dashData.pending_rate_count}টি</p>
+            </button>
+          </div>
+        )}
+
         {/* Pending rates alert */}
         {pendingRateCount !== null && pendingRateCount > 0 && (
           <button
@@ -134,9 +230,49 @@ export default function Dashboard() {
           </button>
         )}
 
-        {/* Phase placeholder */}
-        <div className="bg-white rounded-2xl shadow-sm p-5 text-center">
-          <p className="text-sm text-gray-400">Phase ৭-এ পূর্ণ ড্যাশবোর্ড আসবে</p>
+        {/* Report quick-links */}
+        <div className="bg-white rounded-2xl shadow-sm overflow-hidden">
+          <div className="px-4 py-3 border-b border-gray-100">
+            <p className="text-xs font-bold text-gray-500 uppercase tracking-wide">রিপোর্ট</p>
+          </div>
+          <div className="divide-y divide-gray-100">
+            <button
+              onClick={() => navigate('/reports/pl')}
+              className="w-full px-4 py-3 flex items-center justify-between text-left active:bg-gray-50"
+            >
+              <div className="flex items-center gap-3">
+                <span className="text-lg">📊</span>
+                <span className="text-sm font-semibold text-gray-800">P&L রিপোর্ট</span>
+              </div>
+              <svg xmlns="http://www.w3.org/2000/svg" className="w-4 h-4 text-gray-300" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
+              </svg>
+            </button>
+            <button
+              onClick={() => navigate('/reports/production')}
+              className="w-full px-4 py-3 flex items-center justify-between text-left active:bg-gray-50"
+            >
+              <div className="flex items-center gap-3">
+                <span className="text-lg">🏭</span>
+                <span className="text-sm font-semibold text-gray-800">উৎপাদন রিপোর্ট</span>
+              </div>
+              <svg xmlns="http://www.w3.org/2000/svg" className="w-4 h-4 text-gray-300" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
+              </svg>
+            </button>
+            <button
+              onClick={() => navigate('/reports/payroll')}
+              className="w-full px-4 py-3 flex items-center justify-between text-left active:bg-gray-50"
+            >
+              <div className="flex items-center gap-3">
+                <span className="text-lg">👷</span>
+                <span className="text-sm font-semibold text-gray-800">পেরোল রিপোর্ট</span>
+              </div>
+              <svg xmlns="http://www.w3.org/2000/svg" className="w-4 h-4 text-gray-300" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
+              </svg>
+            </button>
+          </div>
         </div>
 
         {/* Role */}

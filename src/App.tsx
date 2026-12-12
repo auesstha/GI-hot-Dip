@@ -25,6 +25,10 @@ import LoanDetail from './pages/ledger/LoanDetail'
 import InvestorList from './pages/ledger/InvestorList'
 import InvestorDetail from './pages/ledger/InvestorDetail'
 import AssetRegister from './pages/reports/AssetRegister'
+import PLReport from './pages/reports/PLReport'
+import ProductionReport from './pages/reports/ProductionReport'
+import PayrollReport from './pages/reports/PayrollReport'
+import BooksClosedAdmin from './pages/admin/BooksClosedAdmin'
 import AttendanceForm from './pages/entry/AttendanceForm'
 import OutsideLabourForm from './pages/entry/OutsideLabourForm'
 import TripForm from './pages/entry/TripForm'
@@ -36,6 +40,10 @@ import DriverList from './pages/ledger/DriverList'
 import DriverDetail from './pages/ledger/DriverDetail'
 import BhattiOwnerList from './pages/ledger/BhattiOwnerList'
 import BhattiOwnerDetail from './pages/ledger/BhattiOwnerDetail'
+import BackupExport from './pages/admin/BackupExport'
+import ImportWizard from './pages/admin/ImportWizard'
+import OfflineScreen from './components/OfflineScreen'
+import InstallPrompt from './components/InstallPrompt'
 
 // Must be inside AuthProvider to call useAuth
 function RootRedirect() {
@@ -85,6 +93,9 @@ export default function App() {
           <Route path="/ledger/investors"      element={<ProtectedRoute><InvestorList /></ProtectedRoute>} />
           <Route path="/ledger/investor/:id"   element={<ProtectedRoute><InvestorDetail /></ProtectedRoute>} />
           <Route path="/reports/assets"        element={<ProtectedRoute><AssetRegister /></ProtectedRoute>} />
+          <Route path="/reports/pl"            element={<ProtectedRoute><PLReport /></ProtectedRoute>} />
+          <Route path="/reports/production"    element={<ProtectedRoute><ProductionReport /></ProtectedRoute>} />
+          <Route path="/reports/payroll"       element={<ProtectedRoute><PayrollReport /></ProtectedRoute>} />
           <Route path="/entry/attendance"      element={<ProtectedRoute><AttendanceForm /></ProtectedRoute>} />
           <Route path="/entry/outside-labour"  element={<ProtectedRoute><OutsideLabourForm /></ProtectedRoute>} />
           <Route path="/entry/trip"            element={<ProtectedRoute><TripForm /></ProtectedRoute>} />
@@ -98,7 +109,8 @@ export default function App() {
           <Route path="/ledger/bhatti/:id"         element={<ProtectedRoute><BhattiOwnerDetail /></ProtectedRoute>} />
 
           {/* Admin */}
-          <Route path="/admin/users" element={<AdminRoute><UserPanel /></AdminRoute>} />
+          <Route path="/admin/users"        element={<AdminRoute><UserPanel /></AdminRoute>} />
+          <Route path="/admin/books-closed" element={<AdminRoute><BooksClosedAdmin /></AdminRoute>} />
 
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
