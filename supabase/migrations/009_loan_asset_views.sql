@@ -3,10 +3,14 @@
 -- Loan outstanding view + investor ledger summary view
 -- ============================================================
 
+-- Drop first to avoid column-rename restrictions
+drop view if exists v_investor_ledger cascade;
+drop view if exists v_loan_outstanding cascade;
+
 -- ============================================================
 -- LOAN OUTSTANDING — per loan record
 -- ============================================================
-create or replace view v_loan_outstanding as
+create view v_loan_outstanding as
 select
   l.id,
   l.reference_id,
@@ -53,7 +57,7 @@ left join parties p on p.id = l.party_id;
 -- paid    = all payments/returns made to investor via transactions
 -- balance = capital - paid  (>0 = still owe the investor)
 -- ============================================================
-create or replace view v_investor_ledger as
+create view v_investor_ledger as
 select
   p.id          as party_id,
   p.name        as party_name,

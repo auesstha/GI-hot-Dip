@@ -3,12 +3,16 @@
 -- Fix production derived view and material stock
 -- ============================================================
 
+-- Drop first to avoid column-rename restrictions
+drop view if exists v_production_derived cascade;
+drop view if exists v_material_stock cascade;
+
 -- ============================================================
 -- PRODUCTION DERIVED (fixed: use product type, not lead_kg > 0)
 -- GI wire:   BW = output × (1 − coating/1000),  zinc = lead_kg (actual)
 -- Jhar wire: BW = output − lead_kg,              lead = lead_kg (actual)
 -- ============================================================
-create or replace view v_production_derived as
+create view v_production_derived as
 select
   pl.*,
   pr.coating_kg_per_1000,
@@ -33,7 +37,7 @@ left join products sp on sp.id = pl.source_product_id;
 -- GI wire  → zinc consumed → deduct from material with 'zinc' / 'জিঙ্ক' in name
 -- Jhar wire → lead consumed → deduct from material with 'lead' / 'shisha' / 'সীসা' / 'শিশা'
 -- ============================================================
-create or replace view v_material_stock as
+create view v_material_stock as
 with
   txn_in as (
     select material_id, sum(qty_in_kg) as qty
@@ -100,10 +104,10 @@ left join v_material_avg_cost ac  on ac.material_id  = m.id;
 -- ============================================================
 -- PRODUCTION LOG SCREEN VIEW
 -- ============================================================
-create or replace view v_production_log as
+drop view if exists v_production_log cascade;
+create view v_production_log as
 select
   pd.*,
-  pd.bw_used_kg,
   pd.lead_kg  as coating_used_kg,   -- zinc for GI, lead for Jhar
   pd.lead_kg * coalesce(mac.avg_cost, 0) as coating_cost,
   pd.bw_used_kg * coalesce(bwac.avg_cost, sp.opening_rate, 0) as bw_cost,

@@ -3,11 +3,19 @@
 -- Payroll, outside labour, trip, bhatti owner views
 -- ============================================================
 
+-- Drop first to avoid column-rename restrictions
+drop view if exists v_bhatti_owner_ledger cascade;
+drop view if exists v_driver_ledger cascade;
+drop view if exists v_outside_labour_ledger cascade;
+drop view if exists v_monthly_payroll cascade;
+drop view if exists v_weekly_payroll cascade;
+drop view if exists v_worker_ledger cascade;
+
 -- ============================================================
 -- FIX v_worker_ledger — add balance column
 -- balance > 0 = worker should receive (we owe them)
 -- ============================================================
-create or replace view v_worker_ledger as
+create view v_worker_ledger as
 select
   w.id          as worker_id,
   p.name        as worker_name,
@@ -113,7 +121,7 @@ join parties p on p.id = w.party_id;
 -- WEEKLY PAYROLL
 -- per attendance row: bill, cash paid that week, advance that week, balance
 -- ============================================================
-create or replace view v_weekly_payroll as
+create view v_weekly_payroll as
 select
   aw.worker_id,
   p.name                                                        as worker_name,
@@ -178,7 +186,7 @@ join lateral (
 -- MONTHLY PAYROLL
 -- per attendance_monthly row: salary, absent_deduct, bonus, bill, paid, balance
 -- ============================================================
-create or replace view v_monthly_payroll as
+create view v_monthly_payroll as
 select
   am.worker_id,
   p.name                                                                    as worker_name,
@@ -230,7 +238,7 @@ join lateral (
 -- OUTSIDE LABOUR LEDGER
 -- per outside_labour party: bills vs payments
 -- ============================================================
-create or replace view v_outside_labour_ledger as
+create view v_outside_labour_ledger as
 select
   p.id          as party_id,
   p.name        as party_name,
@@ -265,7 +273,7 @@ where p.type = 'outside_labour';
 -- DRIVER LEDGER
 -- per driver party: trip fares vs payments
 -- ============================================================
-create or replace view v_driver_ledger as
+create view v_driver_ledger as
 select
   p.id          as party_id,
   p.name        as party_name,
@@ -299,7 +307,7 @@ where p.type = 'driver';
 -- BHATTI OWNER LEDGER
 -- per bhatti_owner party: sent/returned stock + bill vs payments
 -- ============================================================
-create or replace view v_bhatti_owner_ledger as
+create view v_bhatti_owner_ledger as
 select
   p.id                                          as party_id,
   p.name                                        as party_name,

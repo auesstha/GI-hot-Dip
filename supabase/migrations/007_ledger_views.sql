@@ -3,13 +3,19 @@
 -- Fix supplier & customer ledger views + add summary views
 -- ============================================================
 
+-- Drop first to avoid column-rename restrictions
+drop view if exists v_supplier_summary cascade;
+drop view if exists v_customer_summary cascade;
+drop view if exists v_supplier_ledger cascade;
+drop view if exists v_customer_ledger cascade;
+
 -- ============================================================
 -- SUPPLIER LEDGER (per row)
 -- Debit  = purchase (we owe more)
 -- Credit = purchase_payment, supplier_advance, purchase_discount (we pay/reduce)
 -- Opening balance from parties.opening_due
 -- ============================================================
-create or replace view v_supplier_ledger as
+create view v_supplier_ledger as
 -- Opening balance row (synthetic — only when opening_due > 0)
 select
   p.id   as party_id,
@@ -64,7 +70,7 @@ where p.type = 'supplier'
 -- Credit = collection, advance, discount, return (reduces balance)
 -- Opening balance from parties.opening_due
 -- ============================================================
-create or replace view v_customer_ledger as
+create view v_customer_ledger as
 -- Opening balance
 select
   p.id   as party_id,
@@ -122,7 +128,7 @@ where p.type = 'customer'
 -- ============================================================
 -- SUPPLIER SUMMARY (one row per supplier — for list screen)
 -- ============================================================
-create or replace view v_supplier_summary as
+create view v_supplier_summary as
 select
   p.id          as party_id,
   p.name        as party_name,
@@ -141,7 +147,7 @@ group by p.id, p.name, p.phone, p.address, p.status;
 -- ============================================================
 -- CUSTOMER SUMMARY (one row per customer — for list screen)
 -- ============================================================
-create or replace view v_customer_summary as
+create view v_customer_summary as
 select
   p.id          as party_id,
   p.name        as party_name,
