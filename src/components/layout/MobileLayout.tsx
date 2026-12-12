@@ -1,5 +1,7 @@
 import { useNavigate, useLocation } from 'react-router'
-import type { ReactNode } from 'react'
+import { useState, useEffect, type ReactNode } from 'react'
+import { useAuth } from '../../contexts/AuthContext'
+import SuperAdminDesktopLayout from './SuperAdminDesktopLayout'
 
 // ── Icons ───────────────────────────────────────────────────────
 function IconPlus({ active }: { active: boolean }) {
@@ -74,6 +76,19 @@ interface Props { children: ReactNode }
 export default function MobileLayout({ children }: Props) {
   const navigate = useNavigate()
   const { pathname } = useLocation()
+  const { profile } = useAuth()
+  const [isWide, setIsWide] = useState(() => window.innerWidth >= 1024)
+
+  useEffect(() => {
+    function onResize() { setIsWide(window.innerWidth >= 1024) }
+    window.addEventListener('resize', onResize)
+    return () => window.removeEventListener('resize', onResize)
+  }, [])
+
+  // Super admin on wide screen → desktop sidebar layout
+  if (profile?.role === 'super_admin' && isWide) {
+    return <SuperAdminDesktopLayout>{children}</SuperAdminDesktopLayout>
+  }
 
   return (
     /* Outer centering shell — gray bg visible on desktop */

@@ -90,11 +90,11 @@ export default function Dashboard() {
   return (
     <MobileLayout>
       {/* ── Header ───────────────────────────────────────────── */}
-      <div className="bg-gradient-to-br from-blue-800 to-blue-600 text-white px-4 pt-5 pb-6">
+      <div className="bg-gradient-to-br from-green-800 to-green-600 text-white px-4 pt-5 pb-6">
         <div className="flex items-start justify-between mb-5">
           <div>
-            <p className="text-xs text-blue-200 mb-0.5">{todayBn}</p>
-            <h1 className="text-xl font-bold">নমস্কার, {firstName} 👋</h1>
+            <p className="text-xs text-green-200 mb-0.5">{todayBn}</p>
+            <h1 className="text-xl font-bold">আস্সালামু আলাইকুম, {firstName}</h1>
           </div>
           <button
             onClick={handleSignOut}
@@ -112,7 +112,7 @@ export default function Dashboard() {
             onClick={() => navigate('/ledger/cashbook')}
             className="bg-white/15 backdrop-blur rounded-2xl p-3.5 text-left press"
           >
-            <p className="text-xs text-blue-200 mb-1">হাতে নগদ</p>
+            <p className="text-xs text-green-200 mb-1">হাতে নগদ</p>
             {loading
               ? <div className="h-5 w-24 bg-white/20 rounded animate-pulse" />
               : <p className="text-lg font-bold">{formatBDT(dashData?.cash_in_hand ?? 0)}</p>}
@@ -121,7 +121,7 @@ export default function Dashboard() {
             onClick={() => navigate('/ledger/cashbook')}
             className="bg-white/15 backdrop-blur rounded-2xl p-3.5 text-left press"
           >
-            <p className="text-xs text-blue-200 mb-1">ব্যাংক</p>
+            <p className="text-xs text-green-200 mb-1">ব্যাংক</p>
             {loading
               ? <div className="h-5 w-24 bg-white/20 rounded animate-pulse" />
               : <p className="text-lg font-bold">{formatBDT(dashData?.bank_total ?? 0)}</p>}
