@@ -50,22 +50,18 @@ export default function ApproveModal({ user, mode, currentAdminId, onClose, onSu
   async function handleSave() {
     setSaving(true)
     try {
-      const { error: profErr } = await supabase
-        .from('profiles')
-        .update({ role, status: 'active' })
-        .eq('id', user.id)
-      if (profErr) throw profErr
-
-      const rows = MODULES.map(m => ({
-        user_id: user.id,
+      const permRows = MODULES.map(m => ({
         module: m.key,
-        updated_by: currentAdminId,
         ...perms[m.key],
       }))
-      const { error: permErr } = await supabase
-        .from('permissions')
-        .upsert(rows, { onConflict: 'user_id,module' })
-      if (permErr) throw permErr
+
+      const { error: rpcErr } = await supabase.rpc('approve_user_by_admin', {
+        p_user_id: user.id,
+        p_role: role,
+        p_permissions: permRows,
+        p_admin_id: currentAdminId,
+      })
+      if (rpcErr) throw rpcErr
 
       await supabase.from('audit_log').insert({
         performed_by: currentAdminId,
@@ -78,8 +74,9 @@ export default function ApproveModal({ user, mode, currentAdminId, onClose, onSu
 
       onSuccess(mode === 'approve' ? 'ব্যবহারকারী অনুমোদিত হয়েছেন ✓' : 'অনুমতি আপডেট হয়েছে ✓')
       onClose()
-    } catch {
-      onError('সংরক্ষণ ব্যর্থ হয়েছে। আবার চেষ্টা করুন।')
+    } catch (err) {
+      console.error('handleSave error:', err)
+      onError('Error: ' + (err instanceof Error ? err.message : JSON.stringify(err)))
     } finally {
       setSaving(false)
     }
