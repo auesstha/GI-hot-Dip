@@ -12,6 +12,7 @@ import CashbookForm from './pages/entry/CashbookForm'
 import CashbookList from './pages/entry/CashbookList'
 import ProductionForm from './pages/entry/ProductionForm'
 import BhattiForm from './pages/entry/BhattiForm'
+import PhysicalCountForm from './pages/entry/PhysicalCountForm'
 import ProductStock from './pages/stock/ProductStock'
 import MaterialStock from './pages/stock/MaterialStock'
 import ProductionLog from './pages/stock/ProductionLog'
@@ -91,7 +92,8 @@ export default function App() {
           <Route path="/entry"          element={<ProtectedRoute><EntrySelector /></ProtectedRoute>} />
           <Route path="/entry/cashbook"    element={<ProtectedRoute><CashbookForm /></ProtectedRoute>} />
           <Route path="/entry/production"  element={<ProtectedRoute><ProductionForm /></ProtectedRoute>} />
-          <Route path="/entry/bhatti"      element={<ProtectedRoute><BhattiForm /></ProtectedRoute>} />
+          <Route path="/entry/bhatti"         element={<ProtectedRoute><BhattiForm /></ProtectedRoute>} />
+          <Route path="/entry/physical-count" element={<ProtectedRoute><PhysicalCountForm /></ProtectedRoute>} />
           <Route path="/ledger/cashbook"   element={<ProtectedRoute><CashbookList /></ProtectedRoute>} />
           <Route path="/stock/products"    element={<ProtectedRoute><ProductStock /></ProtectedRoute>} />
           <Route path="/stock/materials"   element={<ProtectedRoute><MaterialStock /></ProtectedRoute>} />

@@ -89,6 +89,7 @@ export default function EntrySelector() {
               { label: 'বাইরের শ্রমিক', path: '/entry/outside-labour' },
               { label: 'ট্রিপ রেজিস্টার', path: '/entry/trip' },
               { label: 'বাটি পাঠানো/আনা', path: '/entry/bhatti' },
+              { label: 'ফিজিক্যাল স্টক গণনা', path: '/entry/physical-count' },
             ].map(item => (
               <button
                 key={item.path}
