@@ -30,14 +30,38 @@ export default function UserPanel() {
 
   const fetchAll = useCallback(async () => {
     setLoading(true)
-    const [pendRes, actRes, inactRes] = await Promise.all([
-      supabase.from('profiles').select('*').eq('status', 'pending').order('created_at'),
-      supabase.from('profiles').select('*, permissions(*)').eq('status', 'active').neq('role', 'super_admin').order('full_name'),
-      supabase.from('profiles').select('*').in('status', ['inactive', 'deleted']).order('updated_at', { ascending: false }),
-    ])
-    setPending((pendRes.data ?? []) as ProfileWithPerms[])
-    setActive((actRes.data ?? []) as ProfileWithPerms[])
-    setInactive((inactRes.data ?? []) as ProfileWithPerms[])
+    // Use RPC to bypass RLS — direct table queries can fail if policies aren't applied
+    const { data: allProfiles, error } = await supabase.rpc('get_profiles_for_admin')
+    if (error) {
+      console.error('get_profiles_for_admin error:', error)
+      // Fallback to direct query
+      const [pendRes, actRes, inactRes] = await Promise.all([
+        supabase.from('profiles').select('*').eq('status', 'pending').order('created_at'),
+        supabase.from('profiles').select('*, permissions(*)').eq('status', 'active').neq('role', 'super_admin').order('full_name'),
+        supabase.from('profiles').select('*').in('status', ['inactive', 'deleted']).order('updated_at', { ascending: false }),
+      ])
+      setPending((pendRes.data ?? []) as ProfileWithPerms[])
+      setActive((actRes.data ?? []) as ProfileWithPerms[])
+      setInactive((inactRes.data ?? []) as ProfileWithPerms[])
+    } else {
+      const all = (allProfiles ?? []) as ProfileWithPerms[]
+      // Fetch permissions for active users
+      const activeIds = all.filter(p => p.status === 'active' && p.role !== 'super_admin').map(p => p.id)
+      let permsMap: Record<string, ProfileWithPerms['permissions']> = {}
+      if (activeIds.length > 0) {
+        const { data: perms } = await supabase.from('permissions').select('*').in('user_id', activeIds)
+        for (const perm of perms ?? []) {
+          const p = perm as { user_id: string }
+          if (!permsMap[p.user_id]) permsMap[p.user_id] = []
+          ;(permsMap[p.user_id] as unknown[]).push(perm)
+        }
+      }
+      setPending(all.filter(p => p.status === 'pending'))
+      setActive(all.filter(p => p.status === 'active' && p.role !== 'super_admin').map(p => ({
+        ...p, permissions: permsMap[p.id] ?? []
+      })))
+      setInactive(all.filter(p => p.status === 'inactive' || p.status === 'deleted'))
+    }
     setLoading(false)
   }, [])
 
