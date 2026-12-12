@@ -15,6 +15,11 @@ import BhattiForm from './pages/entry/BhattiForm'
 import ProductStock from './pages/stock/ProductStock'
 import MaterialStock from './pages/stock/MaterialStock'
 import ProductionLog from './pages/stock/ProductionLog'
+import SupplierList from './pages/ledger/SupplierList'
+import SupplierDetail from './pages/ledger/SupplierDetail'
+import CustomerList from './pages/ledger/CustomerList'
+import CustomerDetail from './pages/ledger/CustomerDetail'
+import PendingRatesList from './pages/ledger/PendingRatesList'
 
 // Must be inside AuthProvider to call useAuth
 function RootRedirect() {
@@ -54,6 +59,11 @@ export default function App() {
           <Route path="/stock/products"    element={<ProtectedRoute><ProductStock /></ProtectedRoute>} />
           <Route path="/stock/materials"   element={<ProtectedRoute><MaterialStock /></ProtectedRoute>} />
           <Route path="/stock/production"  element={<ProtectedRoute><ProductionLog /></ProtectedRoute>} />
+          <Route path="/ledger/suppliers"      element={<ProtectedRoute><SupplierList /></ProtectedRoute>} />
+          <Route path="/ledger/supplier/:id"   element={<ProtectedRoute><SupplierDetail /></ProtectedRoute>} />
+          <Route path="/ledger/customers"      element={<ProtectedRoute><CustomerList /></ProtectedRoute>} />
+          <Route path="/ledger/customer/:id"   element={<ProtectedRoute><CustomerDetail /></ProtectedRoute>} />
+          <Route path="/stock/pending-rates"   element={<ProtectedRoute><PendingRatesList /></ProtectedRoute>} />
 
           {/* Admin */}
           <Route path="/admin/users" element={<AdminRoute><UserPanel /></AdminRoute>} />

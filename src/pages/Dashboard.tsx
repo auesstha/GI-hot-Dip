@@ -1,10 +1,20 @@
+import { useState, useEffect } from 'react'
 import { useAuth } from '../contexts/AuthContext'
 import { useNavigate } from 'react-router'
 import MobileLayout from '../components/layout/MobileLayout'
+import { supabase } from '../supabase'
 
 export default function Dashboard() {
   const { profile, signOut } = useAuth()
   const navigate = useNavigate()
+  const [pendingRateCount, setPendingRateCount] = useState<number | null>(null)
+
+  useEffect(() => {
+    supabase
+      .from('v_pending_rates')
+      .select('id', { count: 'exact', head: true })
+      .then(({ count }) => setPendingRateCount(count ?? 0))
+  }, [])
 
   async function handleSignOut() {
     await signOut()
@@ -63,7 +73,42 @@ export default function Dashboard() {
             <p className="text-sm font-bold">ক্যাশবুক</p>
             <p className="text-xs opacity-80">সব এন্ট্রি দেখুন</p>
           </button>
+          <button
+            onClick={() => navigate('/ledger/suppliers')}
+            className="bg-orange-700 text-white rounded-2xl p-4 text-left active:opacity-80"
+          >
+            <p className="text-2xl mb-1">🏪</p>
+            <p className="text-sm font-bold">সরবরাহকারী</p>
+            <p className="text-xs opacity-80">হিসাব ও ব্যালেন্স</p>
+          </button>
+          <button
+            onClick={() => navigate('/ledger/customers')}
+            className="bg-cyan-700 text-white rounded-2xl p-4 text-left active:opacity-80"
+          >
+            <p className="text-2xl mb-1">🛒</p>
+            <p className="text-sm font-bold">ক্রেতা</p>
+            <p className="text-xs opacity-80">হিসাব ও ব্যালেন্স</p>
+          </button>
         </div>
+
+        {/* Pending rates alert */}
+        {pendingRateCount !== null && pendingRateCount > 0 && (
+          <button
+            onClick={() => navigate('/stock/pending-rates')}
+            className="w-full bg-orange-50 border border-orange-200 rounded-2xl p-4 flex items-center gap-3 active:bg-orange-100 text-left"
+          >
+            <div className="w-10 h-10 bg-orange-100 rounded-xl flex items-center justify-center flex-shrink-0">
+              <span className="text-lg">⏳</span>
+            </div>
+            <div className="flex-1">
+              <p className="text-sm font-semibold text-orange-800">রেট বাকি</p>
+              <p className="text-xs text-orange-600">{pendingRateCount}টি এন্ট্রির রেট নিশ্চিত করা হয়নি</p>
+            </div>
+            <span className="bg-orange-600 text-white text-xs font-bold px-2.5 py-1 rounded-full">
+              {pendingRateCount}
+            </span>
+          </button>
+        )}
 
         {/* Phase placeholder */}
         <div className="bg-white rounded-2xl shadow-sm p-5 text-center">
