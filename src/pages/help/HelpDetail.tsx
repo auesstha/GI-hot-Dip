@@ -1,4 +1,4 @@
-import { useParams, useNavigate } from 'react-router-dom';
+import { useParams, useNavigate } from 'react-router';
 import { HELP_CATEGORIES } from '../../data/helpContent';
 
 const COLOR_MAP: Record<string, { header: string; stepBg: string; stepNum: string }> = {

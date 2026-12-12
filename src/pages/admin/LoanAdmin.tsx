@@ -46,7 +46,7 @@ const labelCls = 'block text-xs font-semibold text-gray-500 mb-1.5'
 
 export default function LoanAdmin() {
   const navigate = useNavigate()
-  const { profile } = useAuth()
+  const { } = useAuth()
 
   const [rows, setRows] = useState<LoanRow[]>([])
   const [parties, setParties] = useState<Party[]>([])

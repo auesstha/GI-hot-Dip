@@ -1,4 +1,4 @@
-import { useNavigate } from 'react-router-dom';
+import { useNavigate } from 'react-router';
 import { HELP_CATEGORIES } from '../../data/helpContent';
 
 const COLOR_MAP: Record<string, { header: string; badge: string; icon: string }> = {
