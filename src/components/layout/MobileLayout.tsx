@@ -3,6 +3,13 @@ import { useState, useEffect, type ReactNode } from 'react'
 import { useAuth } from '../../contexts/AuthContext'
 import SuperAdminDesktopLayout from './SuperAdminDesktopLayout'
 
+// Modules that make each tab visible (any permission on any of these)
+const TAB_MODULES: Record<string, string[]> = {
+  '/entry':           ['cashbook', 'production', 'workers_payroll', 'outside_labour', 'trips', 'bhatti'],
+  '/ledger/cashbook': ['cashbook', 'suppliers', 'customers', 'loans', 'assets'],
+  '/stock/products':  ['stock', 'production', 'bhatti'],
+}
+
 // ── Icons ───────────────────────────────────────────────────────
 function IconPlus({ active }: { active: boolean }) {
   return (
@@ -76,7 +83,15 @@ interface Props { children: ReactNode }
 export default function MobileLayout({ children }: Props) {
   const navigate = useNavigate()
   const { pathname } = useLocation()
-  const { profile } = useAuth()
+  const { profile, hasAnyPermission } = useAuth()
+
+  function tabVisible(path: string): boolean {
+    if (profile?.role === 'super_admin' || profile?.role === 'admin') return true
+    if (path === '/dashboard') return true   // home always visible
+    if (path === '/help') return profile?.role === 'super_admin' // guide: super_admin only
+    const modules = TAB_MODULES[path] ?? []
+    return modules.some(m => hasAnyPermission(m))
+  }
   const [isWide, setIsWide] = useState(() => window.innerWidth >= 1024)
 
   useEffect(() => {
@@ -103,7 +118,7 @@ export default function MobileLayout({ children }: Props) {
         {/* Bottom nav */}
         <nav className="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-[430px] bg-white border-t border-gray-200 z-50 nav-safe shadow-[0_-1px_12px_rgba(0,0,0,0.08)]">
           <div className="flex h-[58px]">
-            {TABS.map(tab => {
+            {TABS.filter(tab => tabVisible(tab.path)).map(tab => {
               const active = tab.path === '/dashboard'
                 ? pathname === '/dashboard'
                 : pathname.startsWith(tab.path)
