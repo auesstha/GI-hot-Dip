@@ -285,25 +285,45 @@ export default function Dashboard() {
           </p>
         </div>
 
-        {/* Admin link */}
+        {/* Admin links */}
         {isAdmin && (
-          <button
-            onClick={() => navigate('/admin/users')}
-            className="w-full bg-white rounded-2xl shadow-sm p-4 flex items-center gap-3 active:bg-gray-50 text-left"
-          >
-            <div className="w-10 h-10 bg-blue-100 rounded-xl flex items-center justify-center flex-shrink-0">
-              <svg xmlns="http://www.w3.org/2000/svg" className="w-5 h-5 text-blue-700" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                <path strokeLinecap="round" strokeLinejoin="round" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z" />
+          <div className="space-y-2">
+            <button
+              onClick={() => navigate('/admin/users')}
+              className="w-full bg-white rounded-2xl shadow-sm p-4 flex items-center gap-3 active:bg-gray-50 text-left"
+            >
+              <div className="w-10 h-10 bg-blue-100 rounded-xl flex items-center justify-center flex-shrink-0">
+                <svg xmlns="http://www.w3.org/2000/svg" className="w-5 h-5 text-blue-700" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z" />
+                </svg>
+              </div>
+              <div className="flex-1">
+                <p className="text-sm font-semibold text-gray-800">ব্যবহারকারী ব্যবস্থাপনা</p>
+                <p className="text-xs text-gray-400">অনুমোদন, ভূমিকা ও অনুমতি</p>
+              </div>
+              <svg xmlns="http://www.w3.org/2000/svg" className="w-4 h-4 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
               </svg>
+            </button>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                onClick={() => navigate('/admin/backup')}
+                className="bg-white rounded-2xl shadow-sm p-4 text-left active:bg-gray-50"
+              >
+                <p className="text-xl mb-1">📥</p>
+                <p className="text-sm font-semibold text-gray-800">ব্যাকআপ</p>
+                <p className="text-xs text-gray-400">ডেটা এক্সপোর্ট</p>
+              </button>
+              <button
+                onClick={() => navigate('/admin/import')}
+                className="bg-white rounded-2xl shadow-sm p-4 text-left active:bg-gray-50"
+              >
+                <p className="text-xl mb-1">📤</p>
+                <p className="text-sm font-semibold text-gray-800">আমদানি</p>
+                <p className="text-xs text-gray-400">CSV ইম্পোর্ট</p>
+              </button>
             </div>
-            <div className="flex-1">
-              <p className="text-sm font-semibold text-gray-800">ব্যবহারকারী ব্যবস্থাপনা</p>
-              <p className="text-xs text-gray-400">অনুমোদন, ভূমিকা ও অনুমতি</p>
-            </div>
-            <svg xmlns="http://www.w3.org/2000/svg" className="w-4 h-4 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-              <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
-            </svg>
-          </button>
+          </div>
         )}
       </div>
     </MobileLayout>

@@ -111,9 +111,13 @@ export default function App() {
           {/* Admin */}
           <Route path="/admin/users"        element={<AdminRoute><UserPanel /></AdminRoute>} />
           <Route path="/admin/books-closed" element={<AdminRoute><BooksClosedAdmin /></AdminRoute>} />
+          <Route path="/admin/backup"       element={<AdminRoute><BackupExport /></AdminRoute>} />
+          <Route path="/admin/import"       element={<AdminRoute><ImportWizard /></AdminRoute>} />
 
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
+        <OfflineScreen />
+        <InstallPrompt />
       </AuthProvider>
     </BrowserRouter>
   )
