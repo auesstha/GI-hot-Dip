@@ -1,8 +1,24 @@
+import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router'
+import { supabase } from '../../supabase'
+import { formatBDT } from '../../utils/formatBDT'
 import { ENTRY_TYPES, ENTRY_CATEGORIES, type EntryCategory, type EntryType } from './entryTypes'
 
 export default function EntrySelector() {
   const navigate = useNavigate()
+  const [cashBalance, setCashBalance] = useState<number | null>(null)
+
+  useEffect(() => {
+    supabase
+      .from('v_cash_position')
+      .select('balance')
+      .ilike('name', '%cash%')
+      .limit(1)
+      .maybeSingle()
+      .then(({ data }) => {
+        if (data) setCashBalance((data as { balance: number }).balance ?? null)
+      })
+  }, [])
 
   function handleSelect(key: EntryType) {
     navigate(`/entry/cashbook?type=${key}`)
@@ -17,7 +33,12 @@ export default function EntrySelector() {
             <path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" />
           </svg>
         </button>
-        <h1 className="text-lg font-bold">এন্ট্রি নির্বাচন</h1>
+        <h1 className="text-lg font-bold flex-1">এন্ট্রি নির্বাচন</h1>
+        {cashBalance !== null && (
+          <span className="bg-white/20 text-white text-xs font-semibold px-3 py-1 rounded-full">
+            হাতে নগদ: {formatBDT(cashBalance)}
+          </span>
+        )}
       </div>
 
       <div className="px-4 py-4 space-y-5">

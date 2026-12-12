@@ -42,6 +42,14 @@ import BhattiOwnerList from './pages/ledger/BhattiOwnerList'
 import BhattiOwnerDetail from './pages/ledger/BhattiOwnerDetail'
 import BackupExport from './pages/admin/BackupExport'
 import ImportWizard from './pages/admin/ImportWizard'
+import MasterIndex from './pages/admin/master/MasterIndex'
+import ProductMaster from './pages/admin/master/ProductMaster'
+import MaterialMaster from './pages/admin/master/MaterialMaster'
+import ExpenseMaster from './pages/admin/master/ExpenseMaster'
+import PartyMaster from './pages/admin/master/PartyMaster'
+import WorkerMaster from './pages/admin/master/WorkerMaster'
+import AccountMaster from './pages/admin/master/AccountMaster'
+import CostCenterMaster from './pages/admin/master/CostCenterMaster'
 import OfflineScreen from './components/OfflineScreen'
 import InstallPrompt from './components/InstallPrompt'
 
@@ -113,6 +121,14 @@ export default function App() {
           <Route path="/admin/books-closed" element={<AdminRoute><BooksClosedAdmin /></AdminRoute>} />
           <Route path="/admin/backup"       element={<AdminRoute><BackupExport /></AdminRoute>} />
           <Route path="/admin/import"       element={<AdminRoute><ImportWizard /></AdminRoute>} />
+          <Route path="/admin/master"             element={<AdminRoute><MasterIndex /></AdminRoute>} />
+          <Route path="/admin/master/products"    element={<AdminRoute><ProductMaster /></AdminRoute>} />
+          <Route path="/admin/master/materials"   element={<AdminRoute><MaterialMaster /></AdminRoute>} />
+          <Route path="/admin/master/expenses"    element={<AdminRoute><ExpenseMaster /></AdminRoute>} />
+          <Route path="/admin/master/parties"     element={<AdminRoute><PartyMaster /></AdminRoute>} />
+          <Route path="/admin/master/workers"     element={<AdminRoute><WorkerMaster /></AdminRoute>} />
+          <Route path="/admin/master/accounts"    element={<AdminRoute><AccountMaster /></AdminRoute>} />
+          <Route path="/admin/master/cost-centers" element={<AdminRoute><CostCenterMaster /></AdminRoute>} />
 
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

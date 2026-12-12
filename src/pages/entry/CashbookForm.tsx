@@ -3,7 +3,10 @@ import { useNavigate, useSearchParams } from 'react-router'
 import { supabase } from '../../supabase'
 import { useAuth } from '../../contexts/AuthContext'
 import { useOnline } from '../../hooks/useOnline'
+import { formatBDT } from '../../utils/formatBDT'
 import { ENTRY_TYPE_MAP, type EntryType } from './entryTypes'
+
+// ─── Types ──────────────────────────────────────────────────────────────────
 
 interface Party { id: string; name: string; type: string }
 interface Product { id: string; code: string; name: string; type: string }
@@ -12,61 +15,146 @@ interface ExpenseItem { id: string; name: string; pl_group: string }
 interface PaymentAccount { id: string; name: string; type: string }
 interface CostCenter { id: string; name: string }
 
+// ─── Helpers ─────────────────────────────────────────────────────────────────
+
 const PARTY_TYPE_MAP: Record<string, string[]> = {
-  supplier: ['supplier'],
-  customer: ['customer'],
-  worker: ['worker'],
+  supplier:       ['supplier'],
+  customer:       ['customer'],
+  worker:         ['worker'],
   outside_labour: ['outside_labour'],
-  driver: ['driver'],
-  bhatti_owner: ['bhatti_owner'],
-  lender: ['lender', 'investor', 'borrower'],
-  any: ['supplier','customer','worker','outside_labour','driver','bhatti_owner','lender','investor','borrower','internal'],
+  driver:         ['driver'],
+  bhatti_owner:   ['bhatti_owner'],
+  lender:         ['lender', 'investor', 'borrower'],
+  any:            ['supplier','customer','worker','outside_labour','driver',
+                   'bhatti_owner','lender','investor','borrower','internal'],
 }
 
 function todayDhaka(): string {
   return new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Dhaka' })
 }
 
+// Which entry types use qty_in_kg vs qty_out_kg
+const QTY_IN_TYPES = new Set<EntryType>([
+  'purchase', 'sales_return', 'job_work_return',
+])
+const QTY_OUT_TYPES = new Set<EntryType>([
+  'sale', 'material_issue', 'job_work_issue',
+])
+
+// Which entry types show direct amount_input (no qty×rate)
+const AMOUNT_ONLY_TYPES = new Set<EntryType>([
+  'customer_collection','customer_advance','other_receipt','other_income',
+  'opening_balance','loan_received',
+  'purchase_payment','supplier_advance','wage_payment','worker_advance',
+  'worker_bonus','worker_donation','outside_labour_advance','outside_labour_payment',
+  'expense','maintenance_expense','other_expense','loan_installment',
+  'other_payment','job_work_payment',
+  'purchase_discount','sales_discount','worker_advance_adjustment',
+])
+
+// Which entry types show reference field
+const REFERENCE_TYPES = new Set<EntryType>([
+  'loan_received','loan_installment',
+])
+
+const CATEGORY_COLORS: Record<string, string> = {
+  receipt:  'bg-green-700',
+  payment:  'bg-red-700',
+  noncash:  'bg-purple-700',
+}
+
+const AMOUNT_TEXT_COLORS: Record<string, string> = {
+  receipt:  'text-green-700',
+  payment:  'text-red-700',
+  noncash:  'text-purple-700',
+}
+
+// ─── Component ───────────────────────────────────────────────────────────────
+
 export default function CashbookForm() {
-  const navigate = useNavigate()
-  const [params] = useSearchParams()
+  const navigate   = useNavigate()
+  const [params]   = useSearchParams()
   const { profile } = useAuth()
-  const online = useOnline()
+  const online     = useOnline()
 
   const entryTypeKey = params.get('type') as EntryType | null
-  const meta = entryTypeKey ? ENTRY_TYPE_MAP[entryTypeKey] : null
+  const meta         = entryTypeKey ? ENTRY_TYPE_MAP[entryTypeKey] : null
 
-  // Form fields
-  const [entryDate, setEntryDate] = useState(todayDhaka())
-  const [partyId, setPartyId] = useState('')
-  const [productId, setProductId] = useState('')
-  const [materialId, setMaterialId] = useState('')
-  const [expenseItemId, setExpenseItemId] = useState('')
-  const [qtyInKg, setQtyInKg] = useState('')
-  const [qtyOutKg, setQtyOutKg] = useState('')
-  const [rate, setRate] = useState('')
-  const [ratePending, setRatePending] = useState(false)
-  const [amountInput, setAmountInput] = useState('')
-  const [discount, setDiscount] = useState('')
-  const [paymentAccountId, setPaymentAccountId] = useState('')
-  const [costCenterId, setCostCenterId] = useState('')
-  const [description, setDescription] = useState('')
-  const [reference, setReference] = useState('')
+  // ── Form state ──────────────────────────────────────────────────────────
+  const [entryDate,         setEntryDate]         = useState(todayDhaka())
+  const [partyId,           setPartyId]           = useState('')
+  const [productId,         setProductId]         = useState('')
+  const [materialId,        setMaterialId]        = useState('')
+  const [expenseItemId,     setExpenseItemId]     = useState('')
+  const [qtyInKg,           setQtyInKg]           = useState('')
+  const [qtyOutKg,          setQtyOutKg]          = useState('')
+  const [rate,              setRate]              = useState('')
+  const [ratePending,       setRatePending]       = useState(false)
+  const [amountInput,       setAmountInput]       = useState('')
+  const [discount,          setDiscount]          = useState('')
+  const [paymentAccountId,  setPaymentAccountId]  = useState('')
+  const [costCenterId,      setCostCenterId]      = useState('')
+  const [description,       setDescription]       = useState('')
+  const [reference,         setReference]         = useState('')
+  const [bundleCount,       setBundleCount]       = useState('')
 
-  // Lookup data
-  const [parties, setParties] = useState<Party[]>([])
-  const [products, setProducts] = useState<Product[]>([])
-  const [materials, setMaterials] = useState<Material[]>([])
-  const [expenseItems, setExpenseItems] = useState<ExpenseItem[]>([])
-  const [accounts, setAccounts] = useState<PaymentAccount[]>([])
-  const [costCenters, setCostCenters] = useState<CostCenter[]>([])
+  // ── Lookup data ──────────────────────────────────────────────────────────
+  const [parties,       setParties]       = useState<Party[]>([])
+  const [products,      setProducts]      = useState<Product[]>([])
+  const [materials,     setMaterials]     = useState<Material[]>([])
+  const [expenseItems,  setExpenseItems]  = useState<ExpenseItem[]>([])
+  const [accounts,      setAccounts]      = useState<PaymentAccount[]>([])
+  const [costCenters,   setCostCenters]   = useState<CostCenter[]>([])
 
-  const [saving, setSaving] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const [success, setSuccess] = useState(false)
+  // ── UI state ─────────────────────────────────────────────────────────────
+  const [cashBalance,     setCashBalance]     = useState<number | null>(null)
+  const [closedUpTo,      setClosedUpTo]      = useState<string | null>(null)
+  const [showConfirm,     setShowConfirm]     = useState(false)
+  const [saving,          setSaving]          = useState(false)
+  const [error,           setError]           = useState<string | null>(null)
+  const [success,         setSuccess]         = useState(false)
+  const [photoUrl,        setPhotoUrl]        = useState<string>('')
 
   const isAdmin = profile?.role === 'super_admin' || profile?.role === 'admin'
+  const today   = todayDhaka()
+  const isBackdate = entryDate !== today
 
+  // ── Derived flags ────────────────────────────────────────────────────────
+  const showQtyIn    = entryTypeKey ? QTY_IN_TYPES.has(entryTypeKey)  : false
+  const showQtyOut   = entryTypeKey ? QTY_OUT_TYPES.has(entryTypeKey) : false
+  const showQty      = showQtyIn || showQtyOut || (meta?.needsQty ?? false)
+  const showRate     = meta?.needsRate ?? false
+  const showAmount   = !showRate || (entryTypeKey ? AMOUNT_ONLY_TYPES.has(entryTypeKey) : false)
+  const showDiscount = entryTypeKey === 'sale' || entryTypeKey === 'purchase' || entryTypeKey === 'sales_return'
+  const showBundle   = entryTypeKey === 'sale'
+  const showReference = entryTypeKey ? REFERENCE_TYPES.has(entryTypeKey) : false
+  const showPhoto    = entryTypeKey === 'sale' || entryTypeKey === 'purchase'
+
+  // ── Mount: load cash balance + books_closed ──────────────────────────────
+  useEffect(() => {
+    async function loadMeta() {
+      // Cash balance
+      const { data: cb } = await supabase
+        .from('v_cash_position')
+        .select('balance,name')
+        .ilike('name', '%cash%')
+        .limit(1)
+        .maybeSingle()
+      if (cb) setCashBalance((cb as { balance: number }).balance ?? null)
+
+      // Books closed
+      const { data: bc } = await supabase
+        .from('books_closed')
+        .select('closed_up_to')
+        .order('closed_up_to', { ascending: false })
+        .limit(1)
+        .maybeSingle()
+      if (bc) setClosedUpTo((bc as { closed_up_to: string }).closed_up_to)
+    }
+    loadMeta()
+  }, [])
+
+  // ── Load lookup data when meta changes ───────────────────────────────────
   const loadLookups = useCallback(async () => {
     if (!meta) return
     const promises: Promise<void>[] = []
@@ -74,37 +162,49 @@ export default function CashbookForm() {
     if (meta.needsParty) {
       const types = PARTY_TYPE_MAP[meta.needsParty] ?? []
       promises.push((async () => {
-        const { data } = await supabase.from('parties').select('id,name,type').in('type', types).eq('status','active').order('name')
+        const { data } = await supabase
+          .from('parties').select('id,name,type')
+          .in('type', types).eq('status','active').order('name')
         setParties((data ?? []) as Party[])
       })())
     }
     if (meta.needsProduct) {
       promises.push((async () => {
-        const { data } = await supabase.from('products').select('id,code,name,type').eq('status','active').order('name')
+        const { data } = await supabase
+          .from('products').select('id,code,name,type')
+          .eq('status','active').order('name')
         setProducts((data ?? []) as Product[])
       })())
     }
     if (meta.needsMaterial) {
       promises.push((async () => {
-        const { data } = await supabase.from('materials').select('id,name,unit').eq('status','active').order('name')
+        const { data } = await supabase
+          .from('materials').select('id,name,unit')
+          .eq('status','active').order('name')
         setMaterials((data ?? []) as Material[])
       })())
     }
     if (meta.needsExpenseItem) {
       promises.push((async () => {
-        const { data } = await supabase.from('expense_items').select('id,name,pl_group').eq('status','active').order('name')
+        const { data } = await supabase
+          .from('expense_items').select('id,name,pl_group')
+          .eq('status','active').order('name')
         setExpenseItems((data ?? []) as ExpenseItem[])
       })())
     }
     if (meta.needsAccount) {
       promises.push((async () => {
-        const { data } = await supabase.from('payment_accounts').select('id,name,type').eq('status','active').order('name')
+        const { data } = await supabase
+          .from('payment_accounts').select('id,name,type')
+          .eq('status','active').order('name')
         setAccounts((data ?? []) as PaymentAccount[])
       })())
     }
     if (meta.needsCostCenter) {
       promises.push((async () => {
-        const { data } = await supabase.from('cost_centers').select('id,name').eq('status','active').order('name')
+        const { data } = await supabase
+          .from('cost_centers').select('id,name')
+          .eq('status','active').order('name')
         setCostCenters((data ?? []) as CostCenter[])
       })())
     }
@@ -113,82 +213,126 @@ export default function CashbookForm() {
 
   useEffect(() => { loadLookups() }, [loadLookups])
 
-  // Computed amount preview
-  const qty = parseFloat(meta?.needsQty
-    ? (meta.category === 'receipt' ? qtyInKg : qtyOutKg) || '0'
-    : '0') || 0
-  const rateVal = parseFloat(rate) || 0
-  const computed = amountInput ? parseFloat(amountInput) || 0 : qty * rateVal
+  // ── Computed amount preview ──────────────────────────────────────────────
+  const qtyVal      = parseFloat((showQtyIn ? qtyInKg : qtyOutKg) || '0') || 0
+  const rateVal     = parseFloat(rate) || 0
   const discountVal = parseFloat(discount) || 0
-  const net = computed - discountVal
+  const amtBase     = amountInput ? (parseFloat(amountInput) || 0) : (showRate ? qtyVal * rateVal : 0)
+  const netAmount   = amtBase - discountVal
 
-  async function handleSubmit() {
-    if (!online) { setError('ইন্টারনেট সংযোগ নেই।'); return }
-    if (!meta || !entryTypeKey) return
+  // ── Validation (called before showing confirm screen) ───────────────────
+  function validate(): string | null {
+    if (!online)              return 'ইন্টারনেট সংযোগ নেই — এন্ট্রি করা যাবে না'
+    if (!meta || !entryTypeKey) return 'এন্ট্রি ধরন নির্বাচন করুন'
+    if (!entryDate)           return 'তারিখ দিন'
+
+    // back-date guard
+    if (!isAdmin && entryDate !== today)
+      return 'আজকের তারিখ ছাড়া এন্ট্রি করা যাবে না'
+    // future date guard
+    if (entryDate > today)
+      return 'ভবিষ্যতের তারিখে এন্ট্রি করা যাবে না'
+    // books closed guard
+    if (closedUpTo && entryDate <= closedUpTo)
+      return `বই বন্ধ আছে (${closedUpTo} পর্যন্ত) — এই তারিখে এন্ট্রি করা যাবে না`
+
+    if (meta.needsParty && !partyId)         return 'পার্টি নির্বাচন করুন'
+    if (meta.needsProduct && !productId)     return 'পণ্য নির্বাচন করুন'
+    if (meta.needsMaterial && !materialId)   return 'কাঁচামাল নির্বাচন করুন'
+    if (meta.needsExpenseItem && !expenseItemId) return 'ব্যয় আইটেম নির্বাচন করুন'
+
+    if (showQty && qtyVal <= 0)              return 'পরিমাণ (KG) দিন'
+    if (showRate && !ratePending && !rate)   return 'রেট দিন অথবা "রেট বাকি" চেকবক্স নির্বাচন করুন'
+
+    if (!showRate && !amountInput)           return 'পরিমাণ (৳) দিন'
+    if (showAmount && !showRate && !amountInput && netAmount <= 0)
+      return 'পরিমাণ (৳) দিন'
+
+    if (meta.needsAccount && !meta.accountOptional && !paymentAccountId)
+      return 'পেমেন্ট অ্যাকাউন্ট নির্বাচন করুন'
+
+    return null
+  }
+
+  // ── Show confirmation screen ─────────────────────────────────────────────
+  function handleReview() {
     setError(null)
+    const err = validate()
+    if (err) { setError(err); return }
+    setShowConfirm(true)
+  }
 
-    // Validation
-    if (!entryDate) { setError('তারিখ দিন।'); return }
-    if (meta.needsParty && !partyId) { setError('পার্টি নির্বাচন করুন।'); return }
-    if (meta.needsProduct && !productId) { setError('পণ্য নির্বাচন করুন।'); return }
-    if (meta.needsMaterial && !materialId) { setError('কাঁচামাল নির্বাচন করুন।'); return }
-    if (meta.needsExpenseItem && !expenseItemId) { setError('ব্যয় আইটেম নির্বাচন করুন।'); return }
-    if (meta.needsAccount && !meta.accountOptional && !paymentAccountId) {
-      setError('পেমেন্ট অ্যাকাউন্ট নির্বাচন করুন।'); return
-    }
-    if (!amountInput && !ratePending && meta.needsRate && !rate) {
-      setError('রেট দিন অথবা "রেট পরে" নির্বাচন করুন।'); return
-    }
-    if (!amountInput && !meta.needsRate && net <= 0 && meta.needsAccount) {
-      setError('পরিমাণ দিন।'); return
-    }
-
-    // Back-date check for non-admin
-    if (!isAdmin && entryDate !== todayDhaka()) {
-      setError('আজকের তারিখ ছাড়া এন্ট্রি করা যাবে না।'); return
-    }
-
+  // ── Final submit ─────────────────────────────────────────────────────────
+  async function handleSubmit() {
+    if (!meta || !entryTypeKey || !profile) return
+    setError(null)
     setSaving(true)
     try {
-      const isReceipt = meta.category === 'receipt'
       const row: Record<string, unknown> = {
-        entry_date: entryDate,
-        entry_type: entryTypeKey,
-        created_by: profile!.id,
-        discount: discountVal || 0,
-        description: description || null,
-        reference: reference || null,
-        rate_status: ratePending ? 'pending' : 'confirmed',
-        party_id: partyId || null,
-        product_id: productId || null,
-        material_id: materialId || null,
-        expense_item_id: expenseItemId || null,
+        entry_date:         entryDate,
+        entry_type:         entryTypeKey,
+        created_by:         profile.id,
+        discount:           discountVal || 0,
+        description:        description  || null,
+        reference:          reference    || null,
+        rate_status:        ratePending ? 'pending' : 'confirmed',
+        party_id:           partyId        || null,
+        product_id:         productId      || null,
+        material_id:        materialId     || null,
+        expense_item_id:    expenseItemId  || null,
         payment_account_id: paymentAccountId || null,
-        cost_center_id: costCenterId || null,
-        qty_in_kg: isReceipt && qtyInKg ? parseFloat(qtyInKg) : 0,
-        qty_out_kg: !isReceipt && qtyOutKg ? parseFloat(qtyOutKg) : 0,
-        rate: !ratePending && rate ? parseFloat(rate) : null,
-        amount_input: amountInput ? parseFloat(amountInput) : null,
+        cost_center_id:     costCenterId   || null,
+        qty_in_kg:          showQtyIn  ? qtyVal : 0,
+        qty_out_kg:         showQtyOut ? qtyVal : 0,
+        rate:               (!ratePending && rate) ? parseFloat(rate) : null,
+        amount_input:       amountInput ? parseFloat(amountInput) : null,
+        bundle_count:       bundleCount ? parseInt(bundleCount, 10) : 0,
+        photo_url:          photoUrl || null,
       }
 
-      const { error: insertErr } = await supabase.from('transactions').insert(row)
+      const { data: inserted, error: insertErr } = await supabase
+        .from('transactions').insert(row).select('id').single()
       if (insertErr) throw insertErr
 
+      // Audit log
+      await supabase.from('audit_log').insert({
+        performed_by:  profile.id,
+        action:        'create_transaction',
+        target_table:  'transactions',
+        target_id:     inserted.id,
+        new_value:     row,
+      })
+
       setSuccess(true)
-      setTimeout(() => navigate(-1), 1200)
+      // Refresh cash balance
+      const { data: cb } = await supabase
+        .from('v_cash_position')
+        .select('balance')
+        .ilike('name','%cash%')
+        .limit(1).maybeSingle()
+      if (cb) setCashBalance((cb as { balance: number }).balance ?? null)
+
+      setTimeout(() => navigate('/ledger/cashbook', { state: { successTxn: inserted.id } }), 1000)
     } catch (e: unknown) {
-      setError(e instanceof Error ? e.message : 'সংরক্ষণ ব্যর্থ হয়েছে।')
+      setError(e instanceof Error ? e.message : 'সংরক্ষণ ব্যর্থ হয়েছে')
+      setShowConfirm(false)
     } finally {
       setSaving(false)
     }
   }
 
+  // ── Party label helper ───────────────────────────────────────────────────
+  const partyLabel  = parties.find(p => p.id === partyId)?.name ?? '—'
+  const productLabel = products.find(p => p.id === productId)?.name ?? '—'
+  const materialLabel = materials.find(m => m.id === materialId)?.name ?? '—'
+
+  // ─── No entry type selected ──────────────────────────────────────────────
   if (!meta) {
     return (
       <div className="min-h-screen bg-gray-50 flex items-center justify-center">
-        <div className="text-center">
+        <div className="text-center px-6">
           <p className="text-gray-500 mb-4">এন্ট্রি ধরন নির্বাচন করুন</p>
-          <button onClick={() => navigate('/entry')} className="text-blue-700 font-medium">
+          <button onClick={() => navigate('/entry')} className="text-blue-700 font-semibold">
             ফিরে যান
           </button>
         </div>
@@ -196,14 +340,73 @@ export default function CashbookForm() {
     )
   }
 
-  const categoryColors: Record<string, string> = {
-    receipt: 'bg-green-700',
-    payment: 'bg-red-700',
-    noncash: 'bg-purple-700',
+  const headerBg   = CATEGORY_COLORS[meta.category]
+  const amountColor = AMOUNT_TEXT_COLORS[meta.category]
+
+  // ─── Confirmation overlay ────────────────────────────────────────────────
+  if (showConfirm) {
+    return (
+      <div className="min-h-screen bg-gray-50 pb-32">
+        <div className={`${headerBg} text-white px-4 py-4 flex items-center gap-3`}>
+          <button onClick={() => setShowConfirm(false)} className="text-white/70 active:text-white">
+            <svg xmlns="http://www.w3.org/2000/svg" className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+              <path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" />
+            </svg>
+          </button>
+          <h1 className="text-lg font-bold">নিশ্চিত করুন — {meta.label}</h1>
+        </div>
+
+        <div className="px-4 py-4 space-y-3">
+          <div className="bg-white rounded-2xl border border-gray-200 divide-y divide-gray-100 overflow-hidden shadow-sm">
+            <Row label="ধরন"      value={meta.label} />
+            <Row label="তারিখ"    value={entryDate} badge={isBackdate ? 'ব্যাকডেট' : undefined} />
+            {meta.needsParty     && <Row label="পার্টি"      value={partyLabel} />}
+            {meta.needsProduct   && <Row label="পণ্য"        value={productLabel} />}
+            {meta.needsMaterial  && <Row label="কাঁচামাল"   value={materialLabel} />}
+            {showQty             && <Row label="পরিমাণ (KG)" value={`${qtyVal} KG`} />}
+            {showRate && !ratePending && <Row label="রেট"   value={`৳${rateVal}/KG`} />}
+            {ratePending         && <Row label="রেট"         value="বাকি (পরে নির্ধারণ)" />}
+            {showDiscount && discountVal > 0 && <Row label="ছাড়" value={formatBDT(discountVal)} />}
+            {showBundle && bundleCount  && <Row label="বান্ডেল"  value={bundleCount} />}
+            {amountInput         && <Row label="পরিমাণ (ইনপুট)" value={formatBDT(parseFloat(amountInput)||0)} />}
+            {!ratePending && netAmount > 0 && <Row label="নিট পরিমাণ" value={formatBDT(netAmount)} bold />}
+            {reference           && <Row label="রেফারেন্স"  value={reference} />}
+            {description         && <Row label="বিবরণ"      value={description} />}
+            {photoUrl            && <Row label="ডকুমেন্ট লিংক" value={photoUrl} />}
+          </div>
+
+          {error && (
+            <div className="bg-red-50 border border-red-200 rounded-xl px-4 py-3 text-red-700 text-sm">
+              {error}
+            </div>
+          )}
+        </div>
+
+        <div className="fixed bottom-0 left-0 right-0 bg-white border-t border-gray-200 px-4 py-4 flex gap-3">
+          <button
+            onClick={() => setShowConfirm(false)}
+            className="flex-1 h-12 rounded-xl border-2 border-gray-300 text-gray-700 font-semibold text-sm active:bg-gray-50"
+          >
+            সংশোধন করুন
+          </button>
+          <button
+            onClick={handleSubmit}
+            disabled={saving || success}
+            className={`flex-1 h-12 rounded-xl text-white font-semibold text-sm flex items-center justify-center gap-2 disabled:opacity-60 ${headerBg}`}
+          >
+            {saving
+              ? <span className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin" />
+              : success ? 'সংরক্ষিত ✓' : 'নিশ্চিত করুন'}
+          </button>
+        </div>
+      </div>
+    )
   }
 
+  // ─── Main form ────────────────────────────────────────────────────────────
   return (
     <div className="min-h-screen bg-gray-50 pb-32">
+
       {/* Offline banner */}
       {!online && (
         <div className="bg-red-600 text-white text-sm font-medium text-center py-2 px-4">
@@ -212,128 +415,136 @@ export default function CashbookForm() {
       )}
 
       {/* Header */}
-      <div className={`${categoryColors[meta.category]} text-white px-4 py-4 flex items-center gap-3`}>
+      <div className={`${headerBg} text-white px-4 py-4 flex items-center gap-3`}>
         <button onClick={() => navigate(-1)} className="text-white/70 active:text-white">
           <svg xmlns="http://www.w3.org/2000/svg" className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
             <path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" />
           </svg>
         </button>
-        <h1 className="text-lg font-bold">{meta.label}</h1>
+        <h1 className="text-lg font-bold flex-1">{meta.label}</h1>
+        {/* Cash in hand pill */}
+        {cashBalance !== null && (
+          <span className="bg-white/20 text-white text-xs font-semibold px-3 py-1 rounded-full">
+            হাতে নগদ: {formatBDT(cashBalance)}
+          </span>
+        )}
       </div>
 
+      {/* Backdate badge */}
+      {isBackdate && isAdmin && (
+        <div className="mx-4 mt-3 bg-orange-100 border border-orange-300 rounded-xl px-3 py-2 text-orange-700 text-xs font-semibold">
+          ব্যাকডেট এন্ট্রি — {entryDate}
+        </div>
+      )}
+
       {success && (
-        <div className="mx-4 mt-4 bg-green-100 border border-green-300 rounded-xl px-4 py-3 text-green-800 text-sm font-medium text-center">
+        <div className="mx-4 mt-3 bg-green-100 border border-green-300 rounded-xl px-4 py-3 text-green-800 text-sm font-medium text-center">
           এন্ট্রি সংরক্ষিত হয়েছে ✓
         </div>
       )}
 
       <div className="px-4 py-4 space-y-4">
 
-        {/* Date */}
-        <div>
-          <label className="block text-xs font-semibold text-gray-500 mb-1">তারিখ</label>
+        {/* ── Date ── */}
+        <FieldGroup label="তারিখ">
           <input
             type="date"
             value={entryDate}
-            max={todayDhaka()}
+            max={today}
             onChange={e => setEntryDate(e.target.value)}
             readOnly={!isAdmin}
-            className="w-full border border-gray-300 rounded-xl px-3 py-2.5 text-sm bg-white focus:outline-none focus:border-blue-500"
+            disabled={!isAdmin}
+            className="w-full border border-gray-300 rounded-xl px-3 py-2.5 text-sm bg-white focus:outline-none focus:border-blue-500 disabled:bg-gray-100 disabled:text-gray-400"
           />
           {!isAdmin && (
             <p className="text-xs text-gray-400 mt-1">শুধুমাত্র আজকের তারিখে এন্ট্রি করা যাবে</p>
           )}
-        </div>
+          {closedUpTo && (
+            <p className="text-xs text-orange-600 mt-1">বই বন্ধ: {closedUpTo} পর্যন্ত</p>
+          )}
+        </FieldGroup>
 
-        {/* Party */}
+        {/* ── Party ── */}
         {meta.needsParty && (
-          <div>
-            <label className="block text-xs font-semibold text-gray-500 mb-1">পার্টি</label>
+          <FieldGroup label="পার্টি">
             <select
               value={partyId}
               onChange={e => setPartyId(e.target.value)}
-              className="w-full border border-gray-300 rounded-xl px-3 py-2.5 text-sm bg-white focus:outline-none focus:border-blue-500"
+              className={selectCls}
             >
               <option value="">— নির্বাচন করুন —</option>
               {parties.map(p => (
                 <option key={p.id} value={p.id}>{p.name}</option>
               ))}
             </select>
-          </div>
+          </FieldGroup>
         )}
 
-        {/* Product */}
+        {/* ── Product ── */}
         {meta.needsProduct && (
-          <div>
-            <label className="block text-xs font-semibold text-gray-500 mb-1">পণ্য</label>
+          <FieldGroup label="পণ্য">
             <select
               value={productId}
               onChange={e => setProductId(e.target.value)}
-              className="w-full border border-gray-300 rounded-xl px-3 py-2.5 text-sm bg-white focus:outline-none focus:border-blue-500"
+              className={selectCls}
             >
               <option value="">— নির্বাচন করুন —</option>
               {products.map(p => (
                 <option key={p.id} value={p.id}>{p.name} ({p.code})</option>
               ))}
             </select>
-          </div>
+          </FieldGroup>
         )}
 
-        {/* Material */}
+        {/* ── Material ── */}
         {meta.needsMaterial && (
-          <div>
-            <label className="block text-xs font-semibold text-gray-500 mb-1">কাঁচামাল</label>
+          <FieldGroup label="কাঁচামাল">
             <select
               value={materialId}
               onChange={e => setMaterialId(e.target.value)}
-              className="w-full border border-gray-300 rounded-xl px-3 py-2.5 text-sm bg-white focus:outline-none focus:border-blue-500"
+              className={selectCls}
             >
               <option value="">— নির্বাচন করুন —</option>
               {materials.map(m => (
                 <option key={m.id} value={m.id}>{m.name} ({m.unit})</option>
               ))}
             </select>
-          </div>
+          </FieldGroup>
         )}
 
-        {/* Expense Item */}
+        {/* ── Expense Item ── */}
         {meta.needsExpenseItem && (
-          <div>
-            <label className="block text-xs font-semibold text-gray-500 mb-1">ব্যয় আইটেম</label>
+          <FieldGroup label="ব্যয় আইটেম">
             <select
               value={expenseItemId}
               onChange={e => setExpenseItemId(e.target.value)}
-              className="w-full border border-gray-300 rounded-xl px-3 py-2.5 text-sm bg-white focus:outline-none focus:border-blue-500"
+              className={selectCls}
             >
               <option value="">— নির্বাচন করুন —</option>
               {expenseItems.map(ei => (
                 <option key={ei.id} value={ei.id}>{ei.name}</option>
               ))}
             </select>
-          </div>
+          </FieldGroup>
         )}
 
-        {/* Qty */}
-        {meta.needsQty && (
-          <div>
-            <label className="block text-xs font-semibold text-gray-500 mb-1">
-              পরিমাণ (KG)
-            </label>
+        {/* ── Qty ── */}
+        {showQty && (
+          <FieldGroup label={`পরিমাণ (KG) — ${showQtyIn ? 'ইন' : 'আউট'}`}>
             <input
               type="number"
               inputMode="decimal"
               placeholder="০"
-              value={meta.category === 'receipt' ? qtyInKg : qtyOutKg}
-              onChange={e => meta.category === 'receipt' ? setQtyInKg(e.target.value) : setQtyOutKg(e.target.value)}
-              className="w-full border border-gray-300 rounded-xl px-3 py-2.5 text-sm bg-white focus:outline-none focus:border-blue-500"
+              value={showQtyIn ? qtyInKg : qtyOutKg}
+              onChange={e => showQtyIn ? setQtyInKg(e.target.value) : setQtyOutKg(e.target.value)}
+              className={inputCls}
             />
-          </div>
+          </FieldGroup>
         )}
 
-        {/* Rate */}
-        {meta.needsRate && (
-          <div>
-            <label className="block text-xs font-semibold text-gray-500 mb-1">রেট (৳/KG)</label>
+        {/* ── Rate ── */}
+        {showRate && (
+          <FieldGroup label="রেট (৳/KG)">
             {!ratePending && (
               <input
                 type="number"
@@ -341,116 +552,127 @@ export default function CashbookForm() {
                 placeholder="০.০০"
                 value={rate}
                 onChange={e => setRate(e.target.value)}
-                className="w-full border border-gray-300 rounded-xl px-3 py-2.5 text-sm bg-white focus:outline-none focus:border-blue-500"
+                className={inputCls}
               />
             )}
             {meta.rateCanBePending && (
-              <label className="flex items-center gap-2 mt-2 cursor-pointer">
+              <label className="flex items-center gap-2 mt-2 cursor-pointer select-none">
                 <input
                   type="checkbox"
                   checked={ratePending}
                   onChange={e => { setRatePending(e.target.checked); if (e.target.checked) setRate('') }}
                   className="w-4 h-4 accent-orange-600"
                 />
-                <span className="text-sm text-orange-600 font-medium">রেট পরে নির্ধারণ হবে</span>
+                <span className="text-sm text-orange-600 font-medium">রেট বাকি (পরে নির্ধারণ হবে)</span>
               </label>
             )}
+          </FieldGroup>
+        )}
+
+        {/* ── Discount ── */}
+        {showDiscount && (
+          <FieldGroup label="ছাড় (৳) — ঐচ্ছিক">
+            <input
+              type="number"
+              inputMode="decimal"
+              placeholder="০"
+              value={discount}
+              onChange={e => setDiscount(e.target.value)}
+              className={inputCls}
+            />
+          </FieldGroup>
+        )}
+
+        {/* ── Amount input (direct) ── */}
+        {showAmount && (
+          <FieldGroup label={showRate && !ratePending ? 'পরিমাণ (৳) — ঐচ্ছিক (qty×rate থেকে হিসাব হয়)' : 'পরিমাণ (৳)'}>
+            <input
+              type="number"
+              inputMode="decimal"
+              placeholder="০.০০"
+              value={amountInput}
+              onChange={e => setAmountInput(e.target.value)}
+              className={inputCls}
+            />
+          </FieldGroup>
+        )}
+
+        {/* ── Computed amount preview ── */}
+        {!ratePending && netAmount > 0 && (
+          <div className={`rounded-xl px-4 py-3 border ${meta.category === 'receipt' ? 'bg-green-50 border-green-200' : meta.category === 'payment' ? 'bg-red-50 border-red-200' : 'bg-purple-50 border-purple-200'}`}>
+            <div className="flex justify-between items-center">
+              <span className="text-sm text-gray-600">মোট</span>
+              <span className={`text-lg font-bold ${amountColor}`}>{formatBDT(netAmount)}</span>
+            </div>
+          </div>
+        )}
+        {ratePending && (
+          <div className="bg-orange-50 border border-orange-200 rounded-xl px-4 py-3">
+            <p className="text-sm font-semibold text-orange-700">রেট নির্ধারণ পরে — পরিমাণ অনির্ধারিত</p>
           </div>
         )}
 
-        {/* Amount override */}
-        <div>
-          <label className="block text-xs font-semibold text-gray-500 mb-1">
-            পরিমাণ (৳) {meta.needsRate && !ratePending ? '— ঐচ্ছিক (qty×rate থেকে হিসাব হয়)' : ''}
-          </label>
-          <input
-            type="number"
-            inputMode="decimal"
-            placeholder="০.০০"
-            value={amountInput}
-            onChange={e => setAmountInput(e.target.value)}
-            className="w-full border border-gray-300 rounded-xl px-3 py-2.5 text-sm bg-white focus:outline-none focus:border-blue-500"
-          />
-        </div>
-
-        {/* Discount */}
-        <div>
-          <label className="block text-xs font-semibold text-gray-500 mb-1">ছাড় (৳) — ঐচ্ছিক</label>
-          <input
-            type="number"
-            inputMode="decimal"
-            placeholder="০"
-            value={discount}
-            onChange={e => setDiscount(e.target.value)}
-            className="w-full border border-gray-300 rounded-xl px-3 py-2.5 text-sm bg-white focus:outline-none focus:border-blue-500"
-          />
-        </div>
-
-        {/* Amount preview */}
-        {(computed > 0 || ratePending) && (
-          <div className="bg-blue-50 border border-blue-200 rounded-xl px-4 py-3">
-            {ratePending ? (
-              <p className="text-sm font-semibold text-orange-600">রেট নির্ধারণ পরে — পরিমাণ অনির্ধারিত</p>
-            ) : (
-              <div className="flex justify-between text-sm">
-                <span className="text-gray-600">নিট পরিমাণ</span>
-                <span className="font-bold text-blue-800">৳ {net.toLocaleString('bn-BD', { maximumFractionDigits: 2 })}</span>
-              </div>
-            )}
-          </div>
+        {/* ── Bundle count ── */}
+        {showBundle && (
+          <FieldGroup label="বান্ডেল সংখ্যা — ঐচ্ছিক">
+            <input
+              type="number"
+              inputMode="numeric"
+              placeholder="০"
+              value={bundleCount}
+              onChange={e => setBundleCount(e.target.value)}
+              className={inputCls}
+            />
+          </FieldGroup>
         )}
 
-        {/* Payment Account */}
+        {/* ── Payment Account ── */}
         {meta.needsAccount && (
-          <div>
-            <label className="block text-xs font-semibold text-gray-500 mb-1">
-              পেমেন্ট অ্যাকাউন্ট {meta.accountOptional ? '— ঐচ্ছিক (ক্রেডিট হলে খালি রাখুন)' : ''}
-            </label>
+          <FieldGroup label={`পেমেন্ট অ্যাকাউন্ট${meta.accountOptional ? ' — ঐচ্ছিক (ক্রেডিট হলে খালি রাখুন)' : ''}`}>
             <select
               value={paymentAccountId}
               onChange={e => setPaymentAccountId(e.target.value)}
-              className="w-full border border-gray-300 rounded-xl px-3 py-2.5 text-sm bg-white focus:outline-none focus:border-blue-500"
+              className={selectCls}
             >
               <option value="">— ক্রেডিট / নগদ নয় —</option>
               {accounts.map(a => (
                 <option key={a.id} value={a.id}>{a.name}</option>
               ))}
             </select>
-          </div>
+          </FieldGroup>
         )}
 
-        {/* Cost Center */}
+        {/* ── Cost Center ── */}
         {meta.needsCostCenter && (
-          <div>
-            <label className="block text-xs font-semibold text-gray-500 mb-1">কস্ট সেন্টার</label>
+          <FieldGroup label="কস্ট সেন্টার">
             <select
               value={costCenterId}
               onChange={e => setCostCenterId(e.target.value)}
-              className="w-full border border-gray-300 rounded-xl px-3 py-2.5 text-sm bg-white focus:outline-none focus:border-blue-500"
+              className={selectCls}
             >
               <option value="">— নির্বাচন করুন —</option>
               {costCenters.map(c => (
                 <option key={c.id} value={c.id}>{c.name}</option>
               ))}
             </select>
-          </div>
+          </FieldGroup>
         )}
 
-        {/* Reference */}
-        <div>
-          <label className="block text-xs font-semibold text-gray-500 mb-1">রেফারেন্স — ঐচ্ছিক</label>
-          <input
-            type="text"
-            placeholder="চালান নম্বর / ব্যাচ..."
-            value={reference}
-            onChange={e => setReference(e.target.value)}
-            className="w-full border border-gray-300 rounded-xl px-3 py-2.5 text-sm bg-white focus:outline-none focus:border-blue-500"
-          />
-        </div>
+        {/* ── Reference ── */}
+        {showReference && (
+          <FieldGroup label="রেফারেন্স — ঐচ্ছিক">
+            <input
+              type="text"
+              placeholder="চালান নম্বর / ব্যাচ..."
+              value={reference}
+              onChange={e => setReference(e.target.value)}
+              className={inputCls}
+            />
+          </FieldGroup>
+        )}
 
-        {/* Description */}
-        <div>
-          <label className="block text-xs font-semibold text-gray-500 mb-1">বিবরণ — ঐচ্ছিক</label>
+        {/* ── Description ── */}
+        <FieldGroup label="বিবরণ — ঐচ্ছিক">
           <textarea
             rows={2}
             placeholder="অতিরিক্ত তথ্য..."
@@ -458,26 +680,71 @@ export default function CashbookForm() {
             onChange={e => setDescription(e.target.value)}
             className="w-full border border-gray-300 rounded-xl px-3 py-2.5 text-sm bg-white focus:outline-none focus:border-blue-500 resize-none"
           />
-        </div>
+        </FieldGroup>
 
+        {/* ── Document / memo link ── */}
+        {showPhoto && (
+          <FieldGroup label="মেমো / রসিদ / ভাউচার লিংক — ঐচ্ছিক">
+            <input
+              type="url"
+              inputMode="url"
+              placeholder="Google Drive / যেকোনো লিংক"
+              value={photoUrl}
+              onChange={e => setPhotoUrl(e.target.value)}
+              className={inputCls}
+            />
+            <p className="text-xs text-gray-400 mt-1">
+              Google Drive, Dropbox বা যেকোনো ডকুমেন্ট লিংক দিন
+            </p>
+          </FieldGroup>
+        )}
+
+        {/* ── Error ── */}
         {error && (
           <div className="bg-red-50 border border-red-200 rounded-xl px-4 py-3 text-red-700 text-sm">
             {error}
           </div>
         )}
+
       </div>
 
-      {/* Sticky footer */}
-      <div className="fixed bottom-0 left-0 right-0 bg-white border-t border-gray-200 px-4 py-4">
+      {/* ── Sticky footer ── */}
+      <div className="fixed bottom-0 left-0 right-0 bg-white border-t border-gray-200 px-4 py-4 safe-area-bottom">
         <button
-          onClick={handleSubmit}
-          disabled={saving || !online || success}
-          className={`w-full h-12 rounded-xl text-white text-base font-semibold flex items-center justify-center gap-2 disabled:opacity-60 ${categoryColors[meta.category]}`}
+          onClick={handleReview}
+          disabled={!online || success || photoUploading}
+          className={`w-full h-12 rounded-xl text-white text-base font-semibold flex items-center justify-center gap-2 disabled:opacity-60 ${headerBg}`}
         >
-          {saving
-            ? <span className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin" />
-            : success ? 'সংরক্ষিত ✓' : 'সংরক্ষণ করুন'}
+          {success ? 'সংরক্ষিত ✓' : 'পর্যালোচনা করুন'}
         </button>
+      </div>
+    </div>
+  )
+}
+
+// ─── Small helpers ────────────────────────────────────────────────────────────
+
+const inputCls  = 'w-full border border-gray-300 rounded-xl px-3 py-2.5 text-sm bg-white focus:outline-none focus:border-blue-500'
+const selectCls = 'w-full border border-gray-300 rounded-xl px-3 py-2.5 text-sm bg-white focus:outline-none focus:border-blue-500'
+
+function FieldGroup({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div>
+      <label className="block text-xs font-semibold text-gray-500 mb-1">{label}</label>
+      {children}
+    </div>
+  )
+}
+
+function Row({ label, value, bold, badge }: { label: string; value: string; bold?: boolean; badge?: string }) {
+  return (
+    <div className="flex items-start justify-between px-4 py-3 gap-3">
+      <span className="text-xs text-gray-500 w-32 shrink-0">{label}</span>
+      <div className="flex items-center gap-2 text-right">
+        <span className={`text-sm ${bold ? 'font-bold text-gray-900' : 'text-gray-800'}`}>{value}</span>
+        {badge && (
+          <span className="bg-orange-100 text-orange-700 text-xs font-semibold px-2 py-0.5 rounded-full">{badge}</span>
+        )}
       </div>
     </div>
   )
