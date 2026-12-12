@@ -45,15 +45,14 @@ export default function UserPanel() {
       setInactive((inactRes.data ?? []) as ProfileWithPerms[])
     } else {
       const all = (allProfiles ?? []) as ProfileWithPerms[]
-      // Fetch permissions for active users
+      // Fetch permissions for active users via RPC (bypasses RLS)
       const activeIds = all.filter(p => p.status === 'active' && p.role !== 'super_admin').map(p => p.id)
       let permsMap: Record<string, ProfileWithPerms['permissions']> = {}
       if (activeIds.length > 0) {
-        const { data: perms } = await supabase.from('permissions').select('*').in('user_id', activeIds)
-        for (const perm of perms ?? []) {
-          const p = perm as { user_id: string }
-          if (!permsMap[p.user_id]) permsMap[p.user_id] = []
-          ;(permsMap[p.user_id] as unknown[]).push(perm)
+        const { data: perms } = await supabase.rpc('get_permissions_for_admin', { p_user_ids: activeIds })
+        for (const perm of (perms ?? []) as { user_id: string }[]) {
+          if (!permsMap[perm.user_id]) permsMap[perm.user_id] = []
+          ;(permsMap[perm.user_id] as unknown[]).push(perm)
         }
       }
       setPending(all.filter(p => p.status === 'pending'))
