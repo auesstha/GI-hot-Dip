@@ -54,6 +54,8 @@ import AccountMaster from './pages/admin/master/AccountMaster'
 import CostCenterMaster from './pages/admin/master/CostCenterMaster'
 import OfflineScreen from './components/OfflineScreen'
 import InstallPrompt from './components/InstallPrompt'
+import HelpCenter from './pages/help/HelpCenter'
+import HelpDetail from './pages/help/HelpDetail'
 
 // Must be inside AuthProvider to call useAuth
 function RootRedirect() {
@@ -134,6 +136,8 @@ export default function App() {
           <Route path="/admin/master/accounts"    element={<AdminRoute><AccountMaster /></AdminRoute>} />
           <Route path="/admin/master/cost-centers" element={<AdminRoute><CostCenterMaster /></AdminRoute>} />
 
+          <Route path="/help"          element={<ProtectedRoute><HelpCenter /></ProtectedRoute>} />
+          <Route path="/help/:topicId" element={<ProtectedRoute><HelpDetail /></ProtectedRoute>} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
         <OfflineScreen />

@@ -66,7 +66,7 @@ const TABS = [
   { path: '/ledger/cashbook',label: 'ক্যাশবুক',  Icon: IconBook },
   { path: '/dashboard',      label: 'হোম',       Icon: IconHome },
   { path: '/stock/products', label: 'স্টক',      Icon: IconBox  },
-  { path: '/more',           label: 'আরও',       Icon: IconMenu },
+  { path: '/help',           label: 'গাইড',       Icon: IconMenu },
 ]
 
 interface Props { children: ReactNode }
@@ -91,9 +91,7 @@ export default function MobileLayout({ children }: Props) {
             {TABS.map(tab => {
               const active = tab.path === '/dashboard'
                 ? pathname === '/dashboard'
-                : tab.path === '/more'
-                  ? false   // 'more' page doesn't exist as a route yet
-                  : pathname.startsWith(tab.path)
+                : pathname.startsWith(tab.path)
 
               const isCenter = tab.path === '/dashboard'
 
