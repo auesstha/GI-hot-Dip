@@ -10,7 +10,7 @@ interface SupplierSummary {
   phone: string | null
   total_debit: number
   total_credit: number
-  balance: number  // positive = we owe, negative = we have advance
+  balance: number
 }
 
 export default function SupplierList() {
@@ -21,98 +21,56 @@ export default function SupplierList() {
 
   const fetchData = useCallback(async () => {
     setLoading(true)
-
-    // Get supplier summaries from v_supplier_ledger grouped
-    const { data: ledgerData } = await supabase
-      .from('v_supplier_ledger')
-      .select('party_id, party_name, debit, credit')
-
-    // Get phone from parties
-    const { data: partiesData } = await supabase
-      .from('parties')
-      .select('id, phone')
-      .eq('type', 'supplier')
+    const { data } = await supabase
+      .from('v_supplier_summary')
+      .select('party_id, party_name, phone, total_debit, total_credit, balance')
       .eq('status', 'active')
-
-    const phoneMap: Record<string, string | null> = {}
-    for (const p of (partiesData ?? [])) {
-      phoneMap[p.id] = p.phone ?? null
-    }
-
-    // Aggregate per party
-    const map: Record<string, SupplierSummary> = {}
-    for (const row of (ledgerData ?? []) as { party_id: string; party_name: string; debit: number; credit: number }[]) {
-      if (!map[row.party_id]) {
-        map[row.party_id] = {
-          party_id: row.party_id,
-          party_name: row.party_name,
-          phone: phoneMap[row.party_id] ?? null,
-          total_debit: 0,
-          total_credit: 0,
-          balance: 0,
-        }
-      }
-      map[row.party_id].total_debit += Number(row.debit ?? 0)
-      map[row.party_id].total_credit += Number(row.credit ?? 0)
-    }
-
-    const result = Object.values(map).map(s => ({
-      ...s,
-      balance: s.total_debit - s.total_credit,
-    })).sort((a, b) => a.party_name.localeCompare(b.party_name))
-
-    setRows(result)
+      .order('party_name', { ascending: true })
+    setRows((data ?? []) as SupplierSummary[])
     setLoading(false)
   }, [])
 
   useEffect(() => { fetchData() }, [fetchData])
 
   const filtered = search
-    ? rows.filter(r => r.party_name.toLowerCase().includes(search.toLowerCase()) || (r.phone ?? '').includes(search))
+    ? rows.filter(r =>
+        r.party_name.toLowerCase().includes(search.toLowerCase()) ||
+        (r.phone ?? '').includes(search)
+      )
     : rows
 
-  const totalBalance = filtered.reduce((s, r) => s + r.balance, 0)
+  const totalPayable = filtered.reduce((s, r) => s + Math.max(0, r.balance), 0)
+  const totalAdvance = filtered.reduce((s, r) => s + Math.max(0, -r.balance), 0)
 
   return (
     <MobileLayout>
       {/* Header */}
-      <div className="bg-blue-800 text-white px-4 py-4 flex items-center gap-3 sticky top-0 z-10">
-        <button onClick={() => navigate('/dashboard')} className="text-blue-200 active:text-white">
-          <svg xmlns="http://www.w3.org/2000/svg" className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-            <path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" />
-          </svg>
-        </button>
-        <h1 className="text-lg font-bold flex-1">সরবরাহকারী</h1>
-        <button
-          onClick={() => navigate('/ledger/customers')}
-          className="text-xs text-blue-200 border border-blue-500 px-2 py-1 rounded-lg"
-        >
-          ক্রেতা
-        </button>
+      <div className="bg-gradient-to-r from-orange-700 to-orange-600 text-white px-4 pt-5 pb-4 sticky top-0 z-10 shadow-sm">
+        <div className="flex items-center gap-3 mb-3">
+          <button onClick={() => navigate('/dashboard')} className="w-9 h-9 bg-white/15 rounded-full flex items-center justify-center active:bg-white/30 transition-colors flex-shrink-0">
+            <svg xmlns="http://www.w3.org/2000/svg" className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}><path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" /></svg>
+          </button>
+          <h1 className="text-base font-bold flex-1">সরবরাহকারী</h1>
+          {!loading && rows.length > 0 && (
+            <span className="bg-white/20 text-xs font-bold px-2.5 py-1 rounded-full">{rows.length}</span>
+          )}
+          <button onClick={() => navigate('/ledger/customers')} className="text-xs bg-white/15 text-white px-3 py-1.5 rounded-full active:bg-white/30">
+            ক্রেতা →
+          </button>
+        </div>
+        {!loading && filtered.length > 0 && (
+          <div className="grid grid-cols-2 gap-2">
+            <div className="bg-white/15 rounded-xl px-3 py-2 text-xs"><p className="text-orange-100 mb-0.5">আমরা দেব</p><p className="font-bold">{formatBDT(totalPayable)}</p></div>
+            {totalAdvance > 0 && <div className="bg-white/15 rounded-xl px-3 py-2 text-xs"><p className="text-orange-100 mb-0.5">অগ্রিম</p><p className="font-bold">{formatBDT(totalAdvance)}</p></div>}
+          </div>
+        )}
       </div>
 
       {/* Search */}
-      <div className="bg-white border-b border-gray-200 px-4 py-3">
-        <input
-          type="search"
-          placeholder="নাম বা ফোন দিয়ে খুঁজুন..."
-          value={search}
-          onChange={e => setSearch(e.target.value)}
-          className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:border-blue-400"
-        />
+      <div className="bg-white border-b border-gray-100 px-4 py-3">
+        <input type="search" placeholder="নাম বা ফোন দিয়ে খুঁজুন…" value={search} onChange={e => setSearch(e.target.value)}
+          className="w-full h-10 bg-gray-50 border border-gray-200 rounded-2xl px-4 text-sm focus:outline-none focus:ring-2 focus:ring-orange-400 focus:border-transparent" />
       </div>
-
-      {/* Summary bar */}
-      {!loading && filtered.length > 0 && (
-        <div className="bg-orange-50 border-b border-orange-100 px-4 py-2 flex gap-6 text-xs">
-          <div>
-            <span className="text-gray-400">মোট বাকি (আমরা দেব): </span>
-            <span className={`font-bold ${totalBalance > 0 ? 'text-red-700' : 'text-green-700'}`}>
-              {formatBDT(Math.abs(totalBalance))}
-            </span>
-          </div>
-        </div>
-      )}
 
       {/* List */}
       <div className="px-4 py-3 space-y-2">
@@ -123,17 +81,17 @@ export default function SupplierList() {
         ) : filtered.length === 0 ? (
           <div className="text-center py-16 text-gray-400">
             <p className="text-4xl mb-3">🏭</p>
-            <p className="text-sm">কোনো সরবরাহকারী নেই</p>
+            <p className="text-sm">{search ? 'কোনো ফলাফল নেই' : 'কোনো সরবরাহকারী নেই'}</p>
           </div>
         ) : (
           filtered.map(r => {
-            const weOwe = r.balance > 0
+            const weOwe  = r.balance > 0
             const advance = r.balance < 0
             return (
               <button
                 key={r.party_id}
                 onClick={() => navigate(`/ledger/supplier/${r.party_id}`)}
-                className="w-full bg-white rounded-2xl shadow-sm p-4 text-left active:bg-gray-50"
+                className="w-full bg-white rounded-2xl shadow-sm p-4 text-left press border border-gray-50"
               >
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex-1 min-w-0">

@@ -70,28 +70,21 @@ export default function LoanList() {
   return (
     <MobileLayout>
       {/* Header */}
-      <div className="bg-rose-800 text-white px-4 py-4 flex items-center gap-3 sticky top-0 z-10">
-        <button onClick={() => navigate(-1)} className="text-rose-200 active:text-white">
-          <svg xmlns="http://www.w3.org/2000/svg" className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-            <path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" />
-          </svg>
-        </button>
-        <h1 className="text-lg font-bold flex-1">ঋণ ও বিনিয়োগ</h1>
-      </div>
-
-      {/* Summary */}
-      {!loading && rows.length > 0 && (
-        <div className="bg-rose-50 border-b border-rose-100 px-4 py-2 flex gap-6 text-xs">
-          <div>
-            <span className="text-gray-400">সক্রিয় মোট: </span>
-            <span className="font-bold text-rose-700">{formatBDT(totalActive)}</span>
-          </div>
-          <div>
-            <span className="text-gray-400">মোট: </span>
-            <span className="font-bold text-gray-700">{rows.length}টি</span>
-          </div>
+      <div className="bg-gradient-to-r from-rose-800 to-rose-600 text-white px-4 pt-5 pb-4 sticky top-0 z-10 shadow-sm">
+        <div className="flex items-center gap-3 mb-3">
+          <button onClick={() => navigate(-1)} className="w-9 h-9 bg-white/15 rounded-full flex items-center justify-center active:bg-white/30 transition-colors flex-shrink-0">
+            <svg xmlns="http://www.w3.org/2000/svg" className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}><path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" /></svg>
+          </button>
+          <h1 className="text-base font-bold flex-1">ঋণ ও বিনিয়োগ</h1>
+          {!loading && rows.length > 0 && <span className="bg-white/20 text-xs font-bold px-2.5 py-1 rounded-full">{rows.length}টি</span>}
         </div>
-      )}
+        {!loading && rows.length > 0 && (
+          <div className="bg-white/15 rounded-xl px-3 py-2 text-xs flex justify-between">
+            <span className="text-rose-100">সক্রিয় মোট মূলধন</span>
+            <span className="font-bold">{formatBDT(totalActive)}</span>
+          </div>
+        )}
+      </div>
 
       {/* List */}
       <div className="px-4 py-3 space-y-4">
@@ -113,7 +106,7 @@ export default function LoanList() {
                   <button
                     key={r.id}
                     onClick={() => navigate(`/ledger/loan/${r.id}`)}
-                    className="w-full bg-white rounded-2xl shadow-sm p-4 text-left active:bg-gray-50"
+                    className="w-full bg-white rounded-2xl shadow-sm p-4 text-left press border border-gray-50"
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div className="flex-1 min-w-0">

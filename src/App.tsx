@@ -29,6 +29,8 @@ import PLReport from './pages/reports/PLReport'
 import ProductionReport from './pages/reports/ProductionReport'
 import PayrollReport from './pages/reports/PayrollReport'
 import BooksClosedAdmin from './pages/admin/BooksClosedAdmin'
+import LoanAdmin from './pages/admin/LoanAdmin'
+import AssetAdmin from './pages/admin/AssetAdmin'
 import AttendanceForm from './pages/entry/AttendanceForm'
 import OutsideLabourForm from './pages/entry/OutsideLabourForm'
 import TripForm from './pages/entry/TripForm'
@@ -117,6 +119,8 @@ export default function App() {
           <Route path="/ledger/bhatti/:id"         element={<ProtectedRoute><BhattiOwnerDetail /></ProtectedRoute>} />
 
           {/* Admin */}
+          <Route path="/admin/loans"        element={<AdminRoute><LoanAdmin /></AdminRoute>} />
+          <Route path="/admin/assets"       element={<AdminRoute><AssetAdmin /></AdminRoute>} />
           <Route path="/admin/users"        element={<AdminRoute><UserPanel /></AdminRoute>} />
           <Route path="/admin/books-closed" element={<AdminRoute><BooksClosedAdmin /></AdminRoute>} />
           <Route path="/admin/backup"       element={<AdminRoute><BackupExport /></AdminRoute>} />

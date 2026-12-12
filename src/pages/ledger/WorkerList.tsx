@@ -38,30 +38,23 @@ export default function WorkerList() {
   return (
     <MobileLayout>
       {/* Header */}
-      <div className="bg-purple-800 text-white px-4 py-4 flex items-center gap-3 sticky top-0 z-10">
-        <button onClick={() => navigate('/dashboard')} className="text-purple-200 active:text-white">
-          <svg xmlns="http://www.w3.org/2000/svg" className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-            <path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" />
-          </svg>
-        </button>
-        <h1 className="text-lg font-bold flex-1">শ্রমিক</h1>
-        <button
-          onClick={() => navigate('/entry/attendance')}
-          className="text-xs text-purple-200 border border-purple-500 px-2 py-1 rounded-lg"
-        >
-          + হাজিরা
-        </button>
+      <div className="bg-gradient-to-r from-purple-800 to-purple-600 text-white px-4 pt-5 pb-4 sticky top-0 z-10 shadow-sm">
+        <div className="flex items-center gap-3">
+          <button onClick={() => navigate('/dashboard')} className="w-9 h-9 bg-white/15 rounded-full flex items-center justify-center active:bg-white/30 transition-colors flex-shrink-0">
+            <svg xmlns="http://www.w3.org/2000/svg" className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}><path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" /></svg>
+          </button>
+          <h1 className="text-base font-bold flex-1">শ্রমিক</h1>
+          {!loading && rows.length > 0 && <span className="bg-white/20 text-xs font-bold px-2.5 py-1 rounded-full">{rows.length}</span>}
+          <button onClick={() => navigate('/entry/attendance')} className="text-xs bg-white/15 text-white px-3 py-1.5 rounded-full active:bg-white/30">
+            + হাজিরা
+          </button>
+        </div>
       </div>
 
       {/* Search */}
-      <div className="bg-white border-b border-gray-200 px-4 py-3">
-        <input
-          type="search"
-          placeholder="নাম দিয়ে খুঁজুন..."
-          value={search}
-          onChange={e => setSearch(e.target.value)}
-          className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:border-purple-400"
-        />
+      <div className="bg-white border-b border-gray-100 px-4 py-3">
+        <input type="search" placeholder="নাম দিয়ে খুঁজুন…" value={search} onChange={e => setSearch(e.target.value)}
+          className="w-full h-10 bg-gray-50 border border-gray-200 rounded-2xl px-4 text-sm focus:outline-none focus:ring-2 focus:ring-purple-400 focus:border-transparent" />
       </div>
 
       {/* List */}

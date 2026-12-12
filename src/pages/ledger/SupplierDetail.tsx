@@ -26,6 +26,7 @@ const ENTRY_TYPE_BN: Record<string, string> = {
   purchase_payment: 'পরিশোধ',
   supplier_advance: 'অগ্রিম',
   purchase_discount: 'ক্রয় ছাড়',
+  opening_balance: 'প্রারম্ভিক',
 }
 
 function formatDate(iso: string) {
@@ -75,12 +76,10 @@ export default function SupplierDetail() {
   return (
     <MobileLayout>
       {/* Header */}
-      <div className="bg-blue-800 text-white px-4 py-4 sticky top-0 z-10">
-        <div className="flex items-center gap-3 mb-1">
-          <button onClick={() => navigate('/ledger/suppliers')} className="text-blue-200 active:text-white">
-            <svg xmlns="http://www.w3.org/2000/svg" className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-              <path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" />
-            </svg>
+      <div className="bg-gradient-to-r from-orange-700 to-orange-600 text-white px-4 pt-5 pb-4 sticky top-0 z-10 shadow-sm">
+        <div className="flex items-center gap-3 mb-2">
+          <button onClick={() => navigate('/ledger/suppliers')} className="w-9 h-9 bg-white/15 rounded-full flex items-center justify-center active:bg-white/30 transition-colors flex-shrink-0">
+            <svg xmlns="http://www.w3.org/2000/svg" className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}><path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" /></svg>
           </button>
           <div className="flex-1 min-w-0">
             <h1 className="text-base font-bold truncate">{party?.name ?? '...'}</h1>
@@ -89,7 +88,7 @@ export default function SupplierDetail() {
         </div>
         {/* Balance summary */}
         {!loading && (
-          <div className="grid grid-cols-3 gap-2 mt-2 bg-blue-900/40 rounded-xl p-2 text-xs text-center">
+          <div className="grid grid-cols-3 gap-2 mt-2 bg-black/20 rounded-2xl p-2 text-xs text-center">
             <div>
               <p className="text-blue-300">মোট ক্রয়</p>
               <p className="font-bold">{formatBDT(totalDebit)}</p>

@@ -27,45 +27,79 @@ export default function EntrySelector() {
   return (
     <div className="min-h-screen bg-gray-50">
       {/* Header */}
-      <div className="bg-blue-800 text-white px-4 py-4 flex items-center gap-3">
-        <button onClick={() => navigate('/dashboard')} className="text-blue-200 active:text-white">
-          <svg xmlns="http://www.w3.org/2000/svg" className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-            <path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" />
-          </svg>
-        </button>
-        <h1 className="text-lg font-bold flex-1">এন্ট্রি নির্বাচন</h1>
+      <div className="bg-gradient-to-r from-green-700 to-green-600 text-white px-4 pt-5 pb-5 sticky top-0 z-10 shadow-sm">
+        <div className="flex items-center gap-3 mb-3">
+          <button
+            onClick={() => navigate('/dashboard')}
+            className="w-9 h-9 bg-white/15 rounded-full flex items-center justify-center active:bg-white/30 transition-colors flex-shrink-0"
+          >
+            <svg xmlns="http://www.w3.org/2000/svg" className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
+              <path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" />
+            </svg>
+          </button>
+          <h1 className="text-lg font-bold flex-1">এন্ট্রি নির্বাচন</h1>
+        </div>
+        {/* Cash balance chip */}
         {cashBalance !== null && (
-          <span className="bg-white/20 text-white text-xs font-semibold px-3 py-1 rounded-full">
-            হাতে নগদ: {formatBDT(cashBalance)}
-          </span>
+          <div className="bg-white/15 rounded-2xl px-4 py-2.5 flex items-center justify-between">
+            <span className="text-xs text-green-100">হাতে নগদ</span>
+            <span className="text-sm font-bold">{formatBDT(cashBalance)}</span>
+          </div>
         )}
       </div>
 
-      <div className="px-4 py-4 space-y-5">
+      <div className="px-4 py-4 space-y-5 pb-8">
         {ENTRY_CATEGORIES.map(cat => {
           const types = ENTRY_TYPES.filter(t => t.category === cat.key as EntryCategory)
           return (
             <div key={cat.key}>
-              <div className="flex items-center gap-2 mb-2">
-                <span className={`w-6 h-6 rounded-full ${cat.badgeColor} text-white text-sm flex items-center justify-center font-bold`}>
+              {/* Section header */}
+              <div className="flex items-center gap-2.5 mb-2.5">
+                <div className={`w-7 h-7 rounded-xl ${cat.badgeColor} flex items-center justify-center text-white text-sm font-bold flex-shrink-0`}>
                   {cat.icon}
-                </span>
-                <p className={`text-sm font-semibold ${cat.textColor}`}>{cat.label}</p>
+                </div>
+                <p className={`text-sm font-bold ${cat.textColor}`}>{cat.label}</p>
               </div>
+              {/* Entry type grid */}
               <div className="grid grid-cols-2 gap-2">
                 {types.map(t => (
                   <button
                     key={t.key}
                     onClick={() => handleSelect(t.key)}
-                    className={`border-2 ${cat.color} rounded-2xl px-3 py-3 text-left active:opacity-70`}
+                    className={`bg-white border border-gray-100 rounded-2xl px-3 py-3.5 text-left shadow-sm press`}
                   >
-                    <span className={`text-sm font-medium ${cat.textColor}`}>{t.label}</span>
+                    <span className={`text-sm font-semibold ${cat.textColor}`}>{t.label}</span>
                   </button>
                 ))}
               </div>
             </div>
           )
         })}
+
+        {/* Non-cashbook entry types */}
+        <div>
+          <div className="flex items-center gap-2.5 mb-2.5">
+            <div className="w-7 h-7 rounded-xl bg-slate-600 flex items-center justify-center text-white text-sm font-bold flex-shrink-0">🏭</div>
+            <p className="text-sm font-bold text-slate-700">অন্যান্য</p>
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            {[
+              { label: 'উৎপাদন', path: '/entry/production' },
+              { label: 'হাজিরা', path: '/entry/attendance' },
+              { label: 'বাইরের শ্রমিক', path: '/entry/outside-labour' },
+              { label: 'ট্রিপ রেজিস্টার', path: '/entry/trip' },
+              { label: 'বাটি পাঠানো/আনা', path: '/entry/bhatti' },
+            ].map(item => (
+              <button
+                key={item.path}
+                onClick={() => navigate(item.path)}
+                className="bg-white border border-slate-100 rounded-2xl px-3 py-3.5 text-left shadow-sm press"
+              >
+                <span className="text-sm font-semibold text-slate-700">{item.label}</span>
+              </button>
+            ))}
+          </div>
+        </div>
       </div>
     </div>
   )

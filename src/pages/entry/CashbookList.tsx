@@ -143,66 +143,54 @@ export default function CashbookList() {
     <div className="min-h-screen bg-gray-50 pb-4">
       {/* Toast */}
       {toast && (
-        <div className={`fixed top-4 left-4 right-4 z-50 px-4 py-3 rounded-xl text-white text-sm font-medium shadow-lg ${toast.ok ? 'bg-green-600' : 'bg-red-600'}`}>
+        <div className={`fixed top-4 left-1/2 -translate-x-1/2 w-[90%] max-w-[380px] z-50 px-4 py-3 rounded-2xl text-white text-sm font-semibold shadow-xl text-center ${toast.ok ? 'bg-green-600' : 'bg-red-600'}`}>
           {toast.msg}
         </div>
       )}
 
       {/* Header */}
-      <div className="bg-blue-800 text-white px-4 py-4 flex items-center gap-3 sticky top-0 z-10">
-        <button onClick={() => navigate('/dashboard')} className="text-blue-200 active:text-white">
-          <svg xmlns="http://www.w3.org/2000/svg" className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-            <path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" />
-          </svg>
-        </button>
-        <h1 className="text-lg font-bold flex-1">ক্যাশবুক</h1>
-        <button
-          onClick={() => navigate('/entry')}
-          className="bg-white text-blue-800 text-sm font-semibold px-3 py-1.5 rounded-lg active:opacity-80"
-        >
-          + নতুন
-        </button>
+      <div className="bg-gradient-to-r from-blue-800 to-blue-600 text-white px-4 pt-5 pb-4 sticky top-0 z-10 shadow-sm">
+        <div className="flex items-center gap-3 mb-3">
+          <button onClick={() => navigate('/dashboard')} className="w-9 h-9 bg-white/15 rounded-full flex items-center justify-center active:bg-white/30 transition-colors flex-shrink-0">
+            <svg xmlns="http://www.w3.org/2000/svg" className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}><path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" /></svg>
+          </button>
+          <h1 className="text-base font-bold flex-1">ক্যাশবুক</h1>
+          <button onClick={() => navigate('/entry')} className="bg-white text-blue-700 text-xs font-bold px-3 py-1.5 rounded-full press active:opacity-80">
+            + নতুন
+          </button>
+        </div>
+        {/* Summary row in header */}
+        {!loading && filtered.length > 0 && (
+          <div className="grid grid-cols-3 gap-2">
+            <div className="bg-white/15 rounded-xl px-2 py-1.5 text-xs text-center"><p className="text-blue-100 text-[10px]">আয়</p><p className="font-bold text-green-200">{formatBDT(totalIn)}</p></div>
+            <div className="bg-white/15 rounded-xl px-2 py-1.5 text-xs text-center"><p className="text-blue-100 text-[10px]">ব্যয়</p><p className="font-bold text-red-200">{formatBDT(totalOut)}</p></div>
+            <div className="bg-white/15 rounded-xl px-2 py-1.5 text-xs text-center"><p className="text-blue-100 text-[10px]">নিট</p><p className={`font-bold ${totalIn - totalOut >= 0 ? 'text-white' : 'text-red-200'}`}>{formatBDT(totalIn - totalOut)}</p></div>
+          </div>
+        )}
       </div>
 
       {/* Filters */}
-      <div className="bg-white border-b border-gray-200 px-4 py-3 space-y-2">
-        <input
-          type="search"
-          placeholder="খোঁজুন (TXN নম্বর, পার্টি, পণ্য...)"
-          value={search}
-          onChange={e => setSearch(e.target.value)}
-          className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:border-blue-400"
-        />
+      <div className="bg-white border-b border-gray-100 px-4 py-3 space-y-2">
+        <input type="search" placeholder="খোঁজুন — TXN, পার্টি, পণ্য…" value={search} onChange={e => setSearch(e.target.value)}
+          className="w-full h-10 bg-gray-50 border border-gray-200 rounded-2xl px-4 text-sm focus:outline-none focus:ring-2 focus:ring-blue-400 focus:border-transparent" />
         <div className="flex gap-2">
           <input type="date" value={dateFrom} onChange={e => setDateFrom(e.target.value)}
-            className="flex-1 border border-gray-200 rounded-xl px-2 py-1.5 text-xs focus:outline-none" />
-          <span className="text-gray-400 self-center">—</span>
+            className="flex-1 h-9 bg-gray-50 border border-gray-200 rounded-xl px-2 text-xs focus:outline-none focus:ring-2 focus:ring-blue-300" />
+          <span className="text-gray-400 self-center text-xs">—</span>
           <input type="date" value={dateTo} onChange={e => setDateTo(e.target.value)}
-            className="flex-1 border border-gray-200 rounded-xl px-2 py-1.5 text-xs focus:outline-none" />
+            className="flex-1 h-9 bg-gray-50 border border-gray-200 rounded-xl px-2 text-xs focus:outline-none focus:ring-2 focus:ring-blue-300" />
         </div>
-        <div className="flex gap-1.5 overflow-x-auto pb-1">
+        <div className="flex gap-1.5 overflow-x-auto scrollbar-none">
           {(['all','receipt','payment','noncash'] as const).map(f => (
-            <button
-              key={f}
-              onClick={() => setFilterType(f)}
-              className={`flex-shrink-0 text-xs px-3 py-1.5 rounded-full font-medium ${
-                filterType === f ? 'bg-blue-700 text-white' : 'bg-gray-100 text-gray-600'
-              }`}
-            >
-              {f === 'all' ? 'সব' : f === 'receipt' ? 'রসিদ' : f === 'payment' ? 'পরিশোধ' : 'নন-ক্যাশ'}
+            <button key={f} onClick={() => setFilterType(f)}
+              className={`flex-shrink-0 text-xs px-3 py-1.5 rounded-full font-semibold transition-colors ${
+                filterType === f ? 'bg-blue-700 text-white' : 'bg-gray-100 text-gray-500'
+              }`}>
+              {f === 'all' ? 'সব' : f === 'receipt' ? '↓ রসিদ' : f === 'payment' ? '↑ পরিশোধ' : '⇄ নন-ক্যাশ'}
             </button>
           ))}
         </div>
       </div>
-
-      {/* Summary bar */}
-      {!loading && filtered.length > 0 && (
-        <div className="flex bg-white border-b border-gray-100 px-4 py-2 gap-4 text-xs">
-          <div><span className="text-gray-400">আয়: </span><span className="text-green-700 font-semibold">{formatBDT(totalIn)}</span></div>
-          <div><span className="text-gray-400">ব্যয়: </span><span className="text-red-700 font-semibold">{formatBDT(totalOut)}</span></div>
-          <div><span className="text-gray-400">নিট: </span><span className={`font-semibold ${totalIn - totalOut >= 0 ? 'text-blue-800' : 'text-red-700'}`}>{formatBDT(totalIn - totalOut)}</span></div>
-        </div>
-      )}
 
       {/* List */}
       <div className="px-4 py-3 space-y-2">

@@ -4,7 +4,7 @@ import { supabase } from '../../supabase'
 import { useAuth } from '../../contexts/AuthContext'
 import { useOnline } from '../../hooks/useOnline'
 
-interface Product { id: string; code: string; name: string; type: string }
+interface Product { id: string; code: string; name: string; type: string; coating_kg_per_1000: number }
 
 function todayDhaka(): string {
   return new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Dhaka' })
@@ -35,7 +35,7 @@ export default function ProductionForm() {
     async function load() {
       const { data } = await supabase
         .from('products')
-        .select('id,code,name,type')
+        .select('id,code,name,type,coating_kg_per_1000')
         .eq('status', 'active')
         .order('name')
       const all = (data ?? []) as Product[]
@@ -58,11 +58,16 @@ export default function ProductionForm() {
   }
 
   const isJhar = selectedProduct?.type === 'jhar_wire'
+  const isGI   = selectedProduct?.type === 'gi_wire'
+  const showCoating = isJhar || isGI
 
   // Computed BW used preview
   const output = parseFloat(outputKg) || 0
-  const lead = parseFloat(leadKg) || 0
-  const bwUsed = isJhar ? output - lead : output  // simplified (coating calc needs coating_kg_per_1000)
+  const lead   = parseFloat(leadKg) || 0
+  const coating = selectedProduct?.coating_kg_per_1000 ?? 0
+  const bwUsed = isJhar
+    ? output - lead
+    : output * (1 - coating / 1000)
 
   async function handleSubmit() {
     if (!online) { setError('ইন্টারনেট সংযোগ নেই।'); return }
@@ -80,7 +85,7 @@ export default function ProductionForm() {
         product_id: productId,
         source_product_id: sourceProductId,
         output_kg: parseFloat(outputKg),
-        lead_kg: isJhar ? (parseFloat(leadKg) || 0) : 0,
+        lead_kg: showCoating ? (parseFloat(leadKg) || 0) : 0,
         note: note || null,
         created_by: profile!.id,
       })
@@ -156,13 +161,20 @@ export default function ProductionForm() {
             className="w-full border border-gray-300 rounded-xl px-3 py-2.5 text-sm bg-white focus:outline-none focus:border-blue-500" />
         </div>
 
-        {/* Lead KG — Jhar only */}
-        {isJhar && (
+        {/* Zinc (GI) or Lead (Jhar) — actual consumed */}
+        {showCoating && (
           <div>
-            <label className="block text-xs font-semibold text-gray-500 mb-1">শিশা/লেড (KG) — ঝার ওয়্যারের জন্য</label>
+            <label className="block text-xs font-semibold text-gray-500 mb-1">
+              {isJhar ? 'প্রকৃত সীসা/লেড (KG)' : 'প্রকৃত জিঙ্ক (KG)'}
+            </label>
             <input type="number" inputMode="decimal" placeholder="০"
               value={leadKg} onChange={e => setLeadKg(e.target.value)}
               className="w-full border border-gray-300 rounded-xl px-3 py-2.5 text-sm bg-white focus:outline-none focus:border-blue-500" />
+            <p className="text-xs text-gray-400 mt-1">
+              {isJhar
+                ? 'ঝার ওয়্যারে প্রকৃত সীসা ব্যবহার'
+                : 'জিআই ওয়্যারে প্রকৃত জিঙ্ক ব্যবহার (স্টক থেকে কাটা হবে)'}
+            </p>
           </div>
         )}
 
@@ -173,9 +185,9 @@ export default function ProductionForm() {
               <span className="text-gray-600">উৎপাদন</span>
               <span className="font-semibold text-blue-800">{output.toLocaleString()} KG</span>
             </div>
-            {isJhar && lead > 0 && (
+            {showCoating && lead > 0 && (
               <div className="flex justify-between">
-                <span className="text-gray-600">শিশা ব্যবহার</span>
+                <span className="text-gray-600">{isJhar ? 'সীসা ব্যবহার' : 'জিঙ্ক ব্যবহার'}</span>
                 <span className="font-semibold text-orange-700">{lead.toLocaleString()} KG</span>
               </div>
             )}

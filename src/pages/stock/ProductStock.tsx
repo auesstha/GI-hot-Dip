@@ -55,41 +55,38 @@ export default function ProductStock() {
 
   return (
     <MobileLayout>
-      <div className="bg-blue-800 text-white px-4 py-4 flex items-center gap-3 sticky top-0 z-10">
-        <button onClick={() => navigate('/dashboard')} className="text-blue-200 active:text-white">
-          <svg xmlns="http://www.w3.org/2000/svg" className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-            <path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" />
-          </svg>
-        </button>
-        <h1 className="text-lg font-bold flex-1">পণ্য স্টক</h1>
-        <button onClick={() => navigate('/stock/materials')}
-          className="text-xs text-blue-200 border border-blue-500 px-2 py-1 rounded-lg">
-          কাঁচামাল
-        </button>
+      <div className="bg-gradient-to-r from-teal-800 to-teal-600 text-white px-4 pt-5 pb-4 sticky top-0 z-10 shadow-sm">
+        <div className="flex items-center gap-3 mb-3">
+          <button onClick={() => navigate('/dashboard')} className="w-9 h-9 bg-white/15 rounded-full flex items-center justify-center active:bg-white/30 transition-colors flex-shrink-0">
+            <svg xmlns="http://www.w3.org/2000/svg" className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}><path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" /></svg>
+          </button>
+          <h1 className="text-base font-bold flex-1">পণ্য স্টক</h1>
+          <button onClick={() => navigate('/stock/materials')} className="text-xs bg-white/15 text-white px-3 py-1.5 rounded-full active:bg-white/30">
+            কাঁচামাল →
+          </button>
+        </div>
+        {!loading && filtered.length > 0 && (
+          <div className="grid grid-cols-3 gap-2">
+            <div className="bg-white/15 rounded-xl px-2 py-2 text-xs text-center"><p className="text-teal-100 mb-0.5">ফ্যাক্টরি</p><p className="font-bold">{fmt(totalFactory)} KG</p></div>
+            <div className="bg-white/15 rounded-xl px-2 py-2 text-xs text-center"><p className="text-teal-100 mb-0.5">ভাট্টি</p><p className="font-bold">{fmt(totalBhatti)} KG</p></div>
+            <div className="bg-white/15 rounded-xl px-2 py-2 text-xs text-center"><p className="text-teal-100 mb-0.5">মূল্য</p><p className="font-bold">{fmtBDT(totalValue)}</p></div>
+          </div>
+        )}
       </div>
 
       {/* Type filter */}
-      <div className="bg-white border-b border-gray-200 px-4 py-2">
-        <div className="flex gap-1.5 overflow-x-auto pb-1">
+      <div className="bg-white border-b border-gray-100 px-4 py-2.5">
+        <div className="flex gap-1.5 overflow-x-auto scrollbar-none">
           {types.map(t => (
             <button key={t} onClick={() => setFilterType(t)}
-              className={`flex-shrink-0 text-xs px-3 py-1.5 rounded-full font-medium ${
-                filterType === t ? 'bg-blue-700 text-white' : 'bg-gray-100 text-gray-600'
+              className={`flex-shrink-0 text-xs px-3 py-1.5 rounded-full font-semibold transition-colors ${
+                filterType === t ? 'bg-teal-700 text-white' : 'bg-gray-100 text-gray-500'
               }`}>
               {t === 'all' ? 'সব' : TYPE_LABEL[t] ?? t}
             </button>
           ))}
         </div>
       </div>
-
-      {/* Summary */}
-      {!loading && filtered.length > 0 && (
-        <div className="grid grid-cols-3 bg-blue-50 border-b border-blue-100 px-4 py-2 text-xs gap-2">
-          <div><p className="text-gray-400">ফ্যাক্টরি</p><p className="font-bold text-blue-800">{fmt(totalFactory)} KG</p></div>
-          <div><p className="text-gray-400">ভাট্টি</p><p className="font-bold text-orange-700">{fmt(totalBhatti)} KG</p></div>
-          <div><p className="text-gray-400">মূল্য</p><p className="font-bold text-green-700">{fmtBDT(totalValue)}</p></div>
-        </div>
-      )}
 
       <div className="px-4 py-3 space-y-2">
         {loading ? (

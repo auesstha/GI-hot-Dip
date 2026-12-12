@@ -1,1 +1,64 @@
 @import "tailwindcss";
+
+/* ── Global reset for native-app feel ─────────────────────────── */
+*, *::before, *::after {
+  -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
+  box-sizing: border-box;
+}
+
+html {
+  height: 100%;
+  height: -webkit-fill-available;
+}
+
+body {
+  min-height: 100vh;
+  min-height: -webkit-fill-available;
+  overscroll-behavior: none;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  background-color: #e5e7eb;
+}
+
+#root {
+  min-height: 100vh;
+}
+
+/* ── Safe-area utilities ───────────────────────────────────────── */
+.safe-top    { padding-top:    env(safe-area-inset-top);    }
+.safe-bottom { padding-bottom: env(safe-area-inset-bottom); }
+
+/* Bottom nav height + safe area padding for page content */
+.pb-nav {
+  padding-bottom: calc(68px + env(safe-area-inset-bottom));
+}
+
+/* Bottom nav itself sits above home indicator */
+.nav-safe {
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+/* ── Smooth scrolling ─────────────────────────────────────────── */
+.scroll-smooth {
+  -webkit-overflow-scrolling: touch;
+  scroll-behavior: smooth;
+}
+
+/* ── Hide scrollbar but keep scrollable ───────────────────────── */
+.scrollbar-none {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.scrollbar-none::-webkit-scrollbar {
+  display: none;
+}
+
+/* ── Press feedback ───────────────────────────────────────────── */
+.press {
+  transition: transform 0.1s, opacity 0.1s;
+}
+.press:active {
+  transform: scale(0.97);
+  opacity: 0.9;
+}

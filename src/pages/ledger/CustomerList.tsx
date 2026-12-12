@@ -9,9 +9,9 @@ interface CustomerSummary {
   party_name: string
   phone: string | null
   credit_limit: number
-  total_debit: number  // sales + opening
-  total_credit: number // received + discounts + returns
-  balance: number      // positive = customer owes us
+  total_debit: number
+  total_credit: number
+  balance: number
 }
 
 export default function CustomerList() {
@@ -22,96 +22,56 @@ export default function CustomerList() {
 
   const fetchData = useCallback(async () => {
     setLoading(true)
-
-    const [{ data: ledgerData }, { data: partiesData }] = await Promise.all([
-      supabase.from('v_customer_ledger').select('party_id, party_name, debit, credit'),
-      supabase.from('parties').select('id, phone, credit_limit').eq('type', 'customer').eq('status', 'active'),
-    ])
-
-    const partyMeta: Record<string, { phone: string | null; credit_limit: number }> = {}
-    for (const p of (partiesData ?? [])) {
-      partyMeta[p.id] = { phone: p.phone ?? null, credit_limit: Number(p.credit_limit ?? 0) }
-    }
-
-    const map: Record<string, CustomerSummary> = {}
-    for (const row of (ledgerData ?? []) as { party_id: string; party_name: string; debit: number; credit: number }[]) {
-      if (!map[row.party_id]) {
-        map[row.party_id] = {
-          party_id: row.party_id,
-          party_name: row.party_name,
-          phone: partyMeta[row.party_id]?.phone ?? null,
-          credit_limit: partyMeta[row.party_id]?.credit_limit ?? 0,
-          total_debit: 0,
-          total_credit: 0,
-          balance: 0,
-        }
-      }
-      map[row.party_id].total_debit += Number(row.debit ?? 0)
-      map[row.party_id].total_credit += Number(row.credit ?? 0)
-    }
-
-    const result = Object.values(map).map(s => ({
-      ...s,
-      balance: s.total_debit - s.total_credit,
-    })).sort((a, b) => a.party_name.localeCompare(b.party_name))
-
-    setRows(result)
+    const { data } = await supabase
+      .from('v_customer_summary')
+      .select('party_id, party_name, phone, credit_limit, total_debit, total_credit, balance')
+      .eq('status', 'active')
+      .order('party_name', { ascending: true })
+    setRows((data ?? []) as CustomerSummary[])
     setLoading(false)
   }, [])
 
   useEffect(() => { fetchData() }, [fetchData])
 
   const filtered = search
-    ? rows.filter(r => r.party_name.toLowerCase().includes(search.toLowerCase()) || (r.phone ?? '').includes(search))
+    ? rows.filter(r =>
+        r.party_name.toLowerCase().includes(search.toLowerCase()) ||
+        (r.phone ?? '').includes(search)
+      )
     : rows
 
   const totalReceivable = filtered.reduce((s, r) => s + Math.max(0, r.balance), 0)
-  const overLimitCount = filtered.filter(r => r.credit_limit > 0 && r.balance > r.credit_limit).length
+  const overLimitCount  = filtered.filter(r => r.credit_limit > 0 && r.balance > r.credit_limit).length
 
   return (
     <MobileLayout>
       {/* Header */}
-      <div className="bg-blue-800 text-white px-4 py-4 flex items-center gap-3 sticky top-0 z-10">
-        <button onClick={() => navigate('/dashboard')} className="text-blue-200 active:text-white">
-          <svg xmlns="http://www.w3.org/2000/svg" className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-            <path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" />
-          </svg>
-        </button>
-        <h1 className="text-lg font-bold flex-1">ক্রেতা</h1>
-        <button
-          onClick={() => navigate('/ledger/suppliers')}
-          className="text-xs text-blue-200 border border-blue-500 px-2 py-1 rounded-lg"
-        >
-          সরবরাহকারী
-        </button>
+      <div className="bg-gradient-to-r from-cyan-700 to-cyan-600 text-white px-4 pt-5 pb-4 sticky top-0 z-10 shadow-sm">
+        <div className="flex items-center gap-3 mb-3">
+          <button onClick={() => navigate('/dashboard')} className="w-9 h-9 bg-white/15 rounded-full flex items-center justify-center active:bg-white/30 transition-colors flex-shrink-0">
+            <svg xmlns="http://www.w3.org/2000/svg" className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}><path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" /></svg>
+          </button>
+          <h1 className="text-base font-bold flex-1">ক্রেতা</h1>
+          {!loading && rows.length > 0 && (
+            <span className="bg-white/20 text-xs font-bold px-2.5 py-1 rounded-full">{rows.length}</span>
+          )}
+          <button onClick={() => navigate('/ledger/suppliers')} className="text-xs bg-white/15 text-white px-3 py-1.5 rounded-full active:bg-white/30">
+            সরবরাহকারী →
+          </button>
+        </div>
+        {!loading && filtered.length > 0 && (
+          <div className="flex gap-2">
+            <div className="bg-white/15 rounded-xl px-3 py-2 text-xs flex-1"><p className="text-cyan-100 mb-0.5">মোট পাওনা</p><p className="font-bold">{formatBDT(totalReceivable)}</p></div>
+            {overLimitCount > 0 && <div className="bg-red-500/80 rounded-xl px-3 py-2 text-xs"><p className="text-red-100 mb-0.5">লিমিট অতিক্রম</p><p className="font-bold">{overLimitCount}জন</p></div>}
+          </div>
+        )}
       </div>
 
       {/* Search */}
-      <div className="bg-white border-b border-gray-200 px-4 py-3">
-        <input
-          type="search"
-          placeholder="নাম বা ফোন দিয়ে খুঁজুন..."
-          value={search}
-          onChange={e => setSearch(e.target.value)}
-          className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:border-blue-400"
-        />
+      <div className="bg-white border-b border-gray-100 px-4 py-3">
+        <input type="search" placeholder="নাম বা ফোন দিয়ে খুঁজুন…" value={search} onChange={e => setSearch(e.target.value)}
+          className="w-full h-10 bg-gray-50 border border-gray-200 rounded-2xl px-4 text-sm focus:outline-none focus:ring-2 focus:ring-cyan-400 focus:border-transparent" />
       </div>
-
-      {/* Summary */}
-      {!loading && filtered.length > 0 && (
-        <div className="bg-green-50 border-b border-green-100 px-4 py-2 flex items-center gap-6 text-xs">
-          <div>
-            <span className="text-gray-400">মোট পাওনা: </span>
-            <span className="font-bold text-green-700">{formatBDT(totalReceivable)}</span>
-          </div>
-          {overLimitCount > 0 && (
-            <div className="flex items-center gap-1">
-              <span className="w-2 h-2 rounded-full bg-red-500 inline-block" />
-              <span className="text-red-600 font-medium">{overLimitCount}জন লিমিট অতিক্রম</span>
-            </div>
-          )}
-        </div>
-      )}
 
       {/* List */}
       <div className="px-4 py-3 space-y-2">
@@ -122,25 +82,26 @@ export default function CustomerList() {
         ) : filtered.length === 0 ? (
           <div className="text-center py-16 text-gray-400">
             <p className="text-4xl mb-3">🛒</p>
-            <p className="text-sm">কোনো ক্রেতা নেই</p>
+            <p className="text-sm">{search ? 'কোনো ফলাফল নেই' : 'কোনো ক্রেতা নেই'}</p>
           </div>
         ) : (
           filtered.map(r => {
             const overLimit = r.credit_limit > 0 && r.balance > r.credit_limit
-            const usedPct = r.credit_limit > 0 ? Math.min(100, (r.balance / r.credit_limit) * 100) : 0
-
+            const usedPct   = r.credit_limit > 0 ? Math.min(100, (r.balance / r.credit_limit) * 100) : 0
             return (
               <button
                 key={r.party_id}
                 onClick={() => navigate(`/ledger/customer/${r.party_id}`)}
-                className={`w-full bg-white rounded-2xl shadow-sm p-4 text-left active:bg-gray-50 ${overLimit ? 'border border-red-200' : ''}`}
+                className={`w-full bg-white rounded-2xl shadow-sm p-4 text-left press ${overLimit ? 'border border-red-200' : 'border border-gray-50'}`}
               >
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2">
                       <p className="text-sm font-bold text-gray-800 truncate">{r.party_name}</p>
                       {overLimit && (
-                        <span className="text-[10px] bg-red-100 text-red-700 px-1.5 py-0.5 rounded-full flex-shrink-0">লিমিট অতিক্রম</span>
+                        <span className="text-[10px] bg-red-100 text-red-700 px-1.5 py-0.5 rounded-full flex-shrink-0">
+                          লিমিট অতিক্রম
+                        </span>
                       )}
                     </div>
                     {r.phone && <p className="text-xs text-gray-400 mt-0.5">{r.phone}</p>}
@@ -148,7 +109,6 @@ export default function CustomerList() {
                       <span>বিক্রয়: {formatBDT(r.total_debit)}</span>
                       <span>আদায়: {formatBDT(r.total_credit)}</span>
                     </div>
-                    {/* Credit limit bar */}
                     {r.credit_limit > 0 && (
                       <div className="mt-2">
                         <div className="flex justify-between text-[10px] text-gray-400 mb-0.5">
