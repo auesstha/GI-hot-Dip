@@ -31,6 +31,73 @@ const BLANK: Omit<Product, 'id'> = {
 
 interface Toast { message: string; type: 'success' | 'error' }
 
+function FormFields({ form, setForm, codeErr, nameErr }: {
+  form: Omit<Product, 'id'>
+  setForm: (f: Omit<Product, 'id'>) => void
+  codeErr: string; nameErr: string
+}) {
+  return (
+    <div className="space-y-3 mt-3">
+      <div>
+        <label className="text-xs text-gray-500 font-medium">কোড *</label>
+        <input className={`w-full border rounded-xl px-3 py-2 text-sm mt-1 ${codeErr ? 'border-red-400' : 'border-gray-200'}`}
+          value={form.code} onChange={e => setForm({ ...form, code: e.target.value })} placeholder="যেমন: BW-10" />
+        {codeErr && <p className="text-xs text-red-500 mt-1">{codeErr}</p>}
+      </div>
+      <div>
+        <label className="text-xs text-gray-500 font-medium">নাম *</label>
+        <input className={`w-full border rounded-xl px-3 py-2 text-sm mt-1 ${nameErr ? 'border-red-400' : 'border-gray-200'}`}
+          value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} placeholder="পণ্যের নাম" />
+        {nameErr && <p className="text-xs text-red-500 mt-1">{nameErr}</p>}
+      </div>
+      <div>
+        <label className="text-xs text-gray-500 font-medium">ধরন</label>
+        <select className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm mt-1 bg-white"
+          value={form.type} onChange={e => setForm({ ...form, type: e.target.value })}>
+          {Object.entries(TYPE_LABELS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+        </select>
+      </div>
+      <div className="grid grid-cols-2 gap-2">
+        <div>
+          <label className="text-xs text-gray-500 font-medium">সাইজ</label>
+          <input className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm mt-1"
+            value={form.size ?? ''} onChange={e => setForm({ ...form, size: e.target.value })} placeholder="যেমন: 10SWG" />
+        </div>
+        <div>
+          <label className="text-xs text-gray-500 font-medium">একক</label>
+          <input className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm mt-1"
+            value={form.unit} onChange={e => setForm({ ...form, unit: e.target.value })} placeholder="KG" />
+        </div>
+      </div>
+      <div className="grid grid-cols-2 gap-2">
+        <div>
+          <label className="text-xs text-gray-500 font-medium">প্রারম্ভিক পরিমাণ</label>
+          <input type="number" className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm mt-1"
+            value={form.opening_qty} onChange={e => setForm({ ...form, opening_qty: Number(e.target.value) })} />
+        </div>
+        <div>
+          <label className="text-xs text-gray-500 font-medium">প্রারম্ভিক দর</label>
+          <input type="number" className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm mt-1"
+            value={form.opening_rate} onChange={e => setForm({ ...form, opening_rate: Number(e.target.value) })} />
+        </div>
+      </div>
+      <div>
+        <label className="text-xs text-gray-500 font-medium">প্রতি ১০০০ কেজিতে আবরণ</label>
+        <input type="number" className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm mt-1"
+          value={form.coating_kg_per_1000} onChange={e => setForm({ ...form, coating_kg_per_1000: Number(e.target.value) })} />
+      </div>
+      <div className="flex items-center gap-3">
+        <label className="text-xs text-gray-500 font-medium">স্ট্যাটাস</label>
+        <button type="button"
+          onClick={() => setForm({ ...form, status: form.status === 'active' ? 'inactive' : 'active' })}
+          className={`px-3 py-1 rounded-full text-xs font-medium ${form.status === 'active' ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-500'}`}>
+          {form.status === 'active' ? 'সক্রিয়' : 'নিষ্ক্রিয়'}
+        </button>
+      </div>
+    </div>
+  )
+}
+
 export default function ProductMaster() {
   const { profile } = useAuth()
   const navigate = useNavigate()
@@ -133,71 +200,6 @@ export default function ProductMaster() {
     if (a.status === b.status) return a.name.localeCompare(b.name)
     return a.status === 'active' ? -1 : 1
   })
-
-  const FormFields = ({ form, setForm, codeErr, nameErr }: {
-    form: Omit<Product, 'id'>
-    setForm: (f: Omit<Product, 'id'>) => void
-    codeErr: string; nameErr: string
-  }) => (
-    <div className="space-y-3 mt-3">
-      <div>
-        <label className="text-xs text-gray-500 font-medium">কোড *</label>
-        <input className={`w-full border rounded-xl px-3 py-2 text-sm mt-1 ${codeErr ? 'border-red-400' : 'border-gray-200'}`}
-          value={form.code} onChange={e => setForm({ ...form, code: e.target.value })} placeholder="যেমন: BW-10" />
-        {codeErr && <p className="text-xs text-red-500 mt-1">{codeErr}</p>}
-      </div>
-      <div>
-        <label className="text-xs text-gray-500 font-medium">নাম *</label>
-        <input className={`w-full border rounded-xl px-3 py-2 text-sm mt-1 ${nameErr ? 'border-red-400' : 'border-gray-200'}`}
-          value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} placeholder="পণ্যের নাম" />
-        {nameErr && <p className="text-xs text-red-500 mt-1">{nameErr}</p>}
-      </div>
-      <div>
-        <label className="text-xs text-gray-500 font-medium">ধরন</label>
-        <select className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm mt-1 bg-white"
-          value={form.type} onChange={e => setForm({ ...form, type: e.target.value })}>
-          {Object.entries(TYPE_LABELS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-        </select>
-      </div>
-      <div className="grid grid-cols-2 gap-2">
-        <div>
-          <label className="text-xs text-gray-500 font-medium">সাইজ</label>
-          <input className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm mt-1"
-            value={form.size ?? ''} onChange={e => setForm({ ...form, size: e.target.value })} placeholder="যেমন: 10SWG" />
-        </div>
-        <div>
-          <label className="text-xs text-gray-500 font-medium">একক</label>
-          <input className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm mt-1"
-            value={form.unit} onChange={e => setForm({ ...form, unit: e.target.value })} placeholder="KG" />
-        </div>
-      </div>
-      <div className="grid grid-cols-2 gap-2">
-        <div>
-          <label className="text-xs text-gray-500 font-medium">প্রারম্ভিক পরিমাণ</label>
-          <input type="number" className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm mt-1"
-            value={form.opening_qty} onChange={e => setForm({ ...form, opening_qty: Number(e.target.value) })} />
-        </div>
-        <div>
-          <label className="text-xs text-gray-500 font-medium">প্রারম্ভিক দর</label>
-          <input type="number" className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm mt-1"
-            value={form.opening_rate} onChange={e => setForm({ ...form, opening_rate: Number(e.target.value) })} />
-        </div>
-      </div>
-      <div>
-        <label className="text-xs text-gray-500 font-medium">প্রতি ১০০০ কেজিতে আবরণ</label>
-        <input type="number" className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm mt-1"
-          value={form.coating_kg_per_1000} onChange={e => setForm({ ...form, coating_kg_per_1000: Number(e.target.value) })} />
-      </div>
-      <div className="flex items-center gap-3">
-        <label className="text-xs text-gray-500 font-medium">স্ট্যাটাস</label>
-        <button type="button"
-          onClick={() => setForm({ ...form, status: form.status === 'active' ? 'inactive' : 'active' })}
-          className={`px-3 py-1 rounded-full text-xs font-medium ${form.status === 'active' ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-500'}`}>
-          {form.status === 'active' ? 'সক্রিয়' : 'নিষ্ক্রিয়'}
-        </button>
-      </div>
-    </div>
-  )
 
   return (
     <div className="min-h-screen bg-gray-50">
