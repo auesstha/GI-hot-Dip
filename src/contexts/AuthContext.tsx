@@ -12,11 +12,23 @@ export interface Profile {
   updated_at: string
 }
 
+export interface UserPermission {
+  module: string
+  can_view: boolean
+  can_create: boolean
+  can_edit: boolean
+  can_delete: boolean
+  can_backdate: boolean
+  can_export: boolean
+}
+
 interface AuthContextValue {
   user: User | null
   profile: Profile | null
+  permissions: UserPermission[]
   loading: boolean
   signOut: () => Promise<void>
+  hasPermission: (module: string, action?: keyof Omit<UserPermission, 'module'>) => boolean
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null)
@@ -27,30 +39,41 @@ async function fetchProfile(_userId: string): Promise<Profile | null> {
   return data[0] as Profile
 }
 
+async function fetchPermissions(): Promise<UserPermission[]> {
+  const { data } = await supabase.rpc('get_my_permissions')
+  return (data ?? []) as UserPermission[]
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null)
   const [profile, setProfile] = useState<Profile | null>(null)
+  const [permissions, setPermissions] = useState<UserPermission[]>([])
   const [loading, setLoading] = useState(true)
 
+  async function loadUser(u: User) {
+    const [prof, perms] = await Promise.all([fetchProfile(u.id), fetchPermissions()])
+    setProfile(prof)
+    setPermissions(perms)
+  }
+
   useEffect(() => {
-    // Initial session
     supabase.auth.getSession().then(async ({ data: { session } }) => {
       if (session?.user) {
         setUser(session.user)
-        setProfile(await fetchProfile(session.user.id))
+        await loadUser(session.user)
       }
       setLoading(false)
     })
 
-    // Auth state changes
     const { data: { subscription } } = supabase.auth.onAuthStateChange(
       async (_event, session) => {
         if (session?.user) {
           setUser(session.user)
-          setProfile(await fetchProfile(session.user.id))
+          await loadUser(session.user)
         } else {
           setUser(null)
           setProfile(null)
+          setPermissions([])
         }
         setLoading(false)
       }
@@ -63,10 +86,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await supabase.auth.signOut()
     setUser(null)
     setProfile(null)
+    setPermissions([])
+  }
+
+  function hasPermission(module: string, action: keyof Omit<UserPermission, 'module'> = 'can_view'): boolean {
+    if (profile?.role === 'super_admin' || profile?.role === 'admin') return true
+    const perm = permissions.find(p => p.module === module)
+    if (!perm) return false
+    return perm[action]
   }
 
   return (
-    <AuthContext.Provider value={{ user, profile, loading, signOut }}>
+    <AuthContext.Provider value={{ user, profile, permissions, loading, signOut, hasPermission }}>
       {children}
     </AuthContext.Provider>
   )

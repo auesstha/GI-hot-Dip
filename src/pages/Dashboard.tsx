@@ -81,6 +81,7 @@ export default function Dashboard() {
 
   const isAdmin = profile?.role === 'super_admin' || profile?.role === 'admin'
   const firstName = (profile?.full_name ?? profile?.email ?? '').split(' ')[0]
+  const { hasPermission } = useAuth()
 
   const todayBn = new Date().toLocaleDateString('bn-BD', {
     weekday: 'long', day: 'numeric', month: 'long',
@@ -194,20 +195,31 @@ export default function Dashboard() {
         </div>
 
         {/* ── Quick Actions ─────────────────────────────────── */}
-        <div>
-          <p className="text-xs font-bold text-gray-400 uppercase tracking-widest mb-2.5 px-0.5">দ্রুত এক্সেস</p>
-          <div className="grid grid-cols-3 gap-2.5">
-            <ActionCard emoji="➕" label="নতুন এন্ট্রি"   sub="ক্যাশবুক"       color="bg-green-600"  onClick={() => navigate('/entry')} />
-            <ActionCard emoji="🏭" label="উৎপাদন"        sub="প্রোডাকশন লগ"  color="bg-indigo-700" onClick={() => navigate('/entry/production')} />
-            <ActionCard emoji="👷" label="হাজিরা"         sub="শ্রমিক ও বেতন" color="bg-purple-700" onClick={() => navigate('/entry/attendance')} />
-            <ActionCard emoji="🏪" label="সরবরাহকারী"    sub="হিসাব"          color="bg-orange-600" onClick={() => navigate('/ledger/suppliers')} />
-            <ActionCard emoji="🛒" label="ক্রেতা"         sub="হিসাব"          color="bg-cyan-700"   onClick={() => navigate('/ledger/customers')} />
-            <ActionCard emoji="📦" label="কাঁচামাল"      sub="স্টক"           color="bg-teal-700"   onClick={() => navigate('/stock/materials')} />
-            <ActionCard emoji="💰" label="ঋণ"            sub="ঋণ ও বিনিয়োগ" color="bg-rose-700"   onClick={() => navigate('/ledger/loans')} />
-            <ActionCard emoji="🏗️" label="সম্পদ"          sub="রেজিস্টার"      color="bg-slate-600"  onClick={() => navigate('/reports/assets')} />
-            <ActionCard emoji="🚚" label="ট্রিপ"          sub="গাড়ি লগ"       color="bg-amber-600"  onClick={() => navigate('/entry/trip')} />
-          </div>
-        </div>
+        {(() => {
+          const allCards = [
+            { module: 'cashbook',        emoji: '➕', label: 'নতুন এন্ট্রি',   sub: 'ক্যাশবুক',       color: 'bg-green-600',  path: '/entry' },
+            { module: 'production',      emoji: '🏭', label: 'উৎপাদন',        sub: 'প্রোডাকশন লগ',  color: 'bg-indigo-700', path: '/entry/production' },
+            { module: 'workers_payroll', emoji: '👷', label: 'হাজিরা',         sub: 'শ্রমিক ও বেতন', color: 'bg-purple-700', path: '/entry/attendance' },
+            { module: 'suppliers',       emoji: '🏪', label: 'সরবরাহকারী',    sub: 'হিসাব',          color: 'bg-orange-600', path: '/ledger/suppliers' },
+            { module: 'customers',       emoji: '🛒', label: 'ক্রেতা',         sub: 'হিসাব',          color: 'bg-cyan-700',   path: '/ledger/customers' },
+            { module: 'stock',           emoji: '📦', label: 'কাঁচামাল',      sub: 'স্টক',           color: 'bg-teal-700',   path: '/stock/materials' },
+            { module: 'loans',           emoji: '💰', label: 'ঋণ',            sub: 'ঋণ ও বিনিয়োগ', color: 'bg-rose-700',   path: '/ledger/loans' },
+            { module: 'assets',          emoji: '🏗️', label: 'সম্পদ',          sub: 'রেজিস্টার',      color: 'bg-slate-600',  path: '/reports/assets' },
+            { module: 'trips',           emoji: '🚚', label: 'ট্রিপ',          sub: 'গাড়ি লগ',       color: 'bg-amber-600',  path: '/entry/trip' },
+          ]
+          const visibleCards = allCards.filter(c => hasPermission(c.module))
+          if (visibleCards.length === 0) return null
+          return (
+            <div>
+              <p className="text-xs font-bold text-gray-400 uppercase tracking-widest mb-2.5 px-0.5">দ্রুত এক্সেস</p>
+              <div className="grid grid-cols-3 gap-2.5">
+                {visibleCards.map(c => (
+                  <ActionCard key={c.module} emoji={c.emoji} label={c.label} sub={c.sub} color={c.color} onClick={() => navigate(c.path)} />
+                ))}
+              </div>
+            </div>
+          )
+        })()}
 
         {/* ── Help section ─────────────────────────────────── */}
         <button
@@ -223,7 +235,7 @@ export default function Dashboard() {
         </button>
 
         {/* ── Reports list ─────────────────────────────────── */}
-        <div>
+        {hasPermission('reports') && <div>
           <p className="text-xs font-bold text-gray-400 uppercase tracking-widest mb-2.5 px-0.5">রিপোর্ট</p>
           <div className="bg-white rounded-2xl shadow-sm overflow-hidden border border-gray-100">
             {[
@@ -242,7 +254,7 @@ export default function Dashboard() {
               </button>
             ))}
           </div>
-        </div>
+        </div>}
 
         {/* ── Admin shortcuts ───────────────────────────────── */}
         {isAdmin && (
