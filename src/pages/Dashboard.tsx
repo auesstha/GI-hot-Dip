@@ -221,18 +221,20 @@ export default function Dashboard() {
           )
         })()}
 
-        {/* ── Help section ─────────────────────────────────── */}
-        <button
-          onClick={() => navigate('/help')}
-          className="w-full bg-indigo-50 rounded-2xl px-4 py-3.5 flex items-center gap-3 press border border-indigo-100"
-        >
-          <span className="text-2xl">📖</span>
-          <div className="flex-1 text-left">
-            <div className="text-sm font-semibold text-indigo-800">ব্যবহার নির্দেশিকা</div>
-            <div className="text-xs text-indigo-500">সব ফিচারের ধাপে ধাপে গাইড</div>
-          </div>
-          <ChevronRight />
-        </button>
+        {/* ── Help section (super_admin only) ──────────────── */}
+        {profile?.role === 'super_admin' && (
+          <button
+            onClick={() => navigate('/help')}
+            className="w-full bg-indigo-50 rounded-2xl px-4 py-3.5 flex items-center gap-3 press border border-indigo-100"
+          >
+            <span className="text-2xl">📖</span>
+            <div className="flex-1 text-left">
+              <div className="text-sm font-semibold text-indigo-800">ব্যবহার নির্দেশিকা</div>
+              <div className="text-xs text-indigo-500">সব ফিচারের ধাপে ধাপে গাইড</div>
+            </div>
+            <ChevronRight />
+          </button>
+        )}
 
         {/* ── Reports list ─────────────────────────────────── */}
         {hasPermission('reports') && <div>
