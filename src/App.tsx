@@ -20,6 +20,22 @@ import SupplierDetail from './pages/ledger/SupplierDetail'
 import CustomerList from './pages/ledger/CustomerList'
 import CustomerDetail from './pages/ledger/CustomerDetail'
 import PendingRatesList from './pages/ledger/PendingRatesList'
+import LoanList from './pages/ledger/LoanList'
+import LoanDetail from './pages/ledger/LoanDetail'
+import InvestorList from './pages/ledger/InvestorList'
+import InvestorDetail from './pages/ledger/InvestorDetail'
+import AssetRegister from './pages/reports/AssetRegister'
+import AttendanceForm from './pages/entry/AttendanceForm'
+import OutsideLabourForm from './pages/entry/OutsideLabourForm'
+import TripForm from './pages/entry/TripForm'
+import WorkerList from './pages/ledger/WorkerList'
+import WorkerDetail from './pages/ledger/WorkerDetail'
+import OutsideLabourList from './pages/ledger/OutsideLabourList'
+import OutsideLabourDetail from './pages/ledger/OutsideLabourDetail'
+import DriverList from './pages/ledger/DriverList'
+import DriverDetail from './pages/ledger/DriverDetail'
+import BhattiOwnerList from './pages/ledger/BhattiOwnerList'
+import BhattiOwnerDetail from './pages/ledger/BhattiOwnerDetail'
 
 // Must be inside AuthProvider to call useAuth
 function RootRedirect() {
@@ -64,6 +80,22 @@ export default function App() {
           <Route path="/ledger/customers"      element={<ProtectedRoute><CustomerList /></ProtectedRoute>} />
           <Route path="/ledger/customer/:id"   element={<ProtectedRoute><CustomerDetail /></ProtectedRoute>} />
           <Route path="/stock/pending-rates"   element={<ProtectedRoute><PendingRatesList /></ProtectedRoute>} />
+          <Route path="/ledger/loans"          element={<ProtectedRoute><LoanList /></ProtectedRoute>} />
+          <Route path="/ledger/loan/:id"       element={<ProtectedRoute><LoanDetail /></ProtectedRoute>} />
+          <Route path="/ledger/investors"      element={<ProtectedRoute><InvestorList /></ProtectedRoute>} />
+          <Route path="/ledger/investor/:id"   element={<ProtectedRoute><InvestorDetail /></ProtectedRoute>} />
+          <Route path="/reports/assets"        element={<ProtectedRoute><AssetRegister /></ProtectedRoute>} />
+          <Route path="/entry/attendance"      element={<ProtectedRoute><AttendanceForm /></ProtectedRoute>} />
+          <Route path="/entry/outside-labour"  element={<ProtectedRoute><OutsideLabourForm /></ProtectedRoute>} />
+          <Route path="/entry/trip"            element={<ProtectedRoute><TripForm /></ProtectedRoute>} />
+          <Route path="/ledger/workers"            element={<ProtectedRoute><WorkerList /></ProtectedRoute>} />
+          <Route path="/ledger/worker/:id"         element={<ProtectedRoute><WorkerDetail /></ProtectedRoute>} />
+          <Route path="/ledger/outside-labour"     element={<ProtectedRoute><OutsideLabourList /></ProtectedRoute>} />
+          <Route path="/ledger/outside-labour/:id" element={<ProtectedRoute><OutsideLabourDetail /></ProtectedRoute>} />
+          <Route path="/ledger/drivers"            element={<ProtectedRoute><DriverList /></ProtectedRoute>} />
+          <Route path="/ledger/driver/:id"         element={<ProtectedRoute><DriverDetail /></ProtectedRoute>} />
+          <Route path="/ledger/bhatti-owners"      element={<ProtectedRoute><BhattiOwnerList /></ProtectedRoute>} />
+          <Route path="/ledger/bhatti/:id"         element={<ProtectedRoute><BhattiOwnerDetail /></ProtectedRoute>} />
 
           {/* Admin */}
           <Route path="/admin/users" element={<AdminRoute><UserPanel /></AdminRoute>} />

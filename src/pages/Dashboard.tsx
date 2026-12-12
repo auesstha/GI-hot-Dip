@@ -89,6 +89,30 @@ export default function Dashboard() {
             <p className="text-sm font-bold">ক্রেতা</p>
             <p className="text-xs opacity-80">হিসাব ও ব্যালেন্স</p>
           </button>
+          <button
+            onClick={() => navigate('/ledger/loans')}
+            className="bg-rose-700 text-white rounded-2xl p-4 text-left active:opacity-80"
+          >
+            <p className="text-2xl mb-1">💰</p>
+            <p className="text-sm font-bold">ঋণ</p>
+            <p className="text-xs opacity-80">ঋণ ও বিনিয়োগ</p>
+          </button>
+          <button
+            onClick={() => navigate('/reports/assets')}
+            className="bg-slate-700 text-white rounded-2xl p-4 text-left active:opacity-80"
+          >
+            <p className="text-2xl mb-1">🏗️</p>
+            <p className="text-sm font-bold">সম্পদ</p>
+            <p className="text-xs opacity-80">সম্পদ রেজিস্টার</p>
+          </button>
+          <button
+            onClick={() => navigate('/ledger/workers')}
+            className="bg-purple-700 text-white rounded-2xl p-4 text-left active:opacity-80"
+          >
+            <p className="text-2xl mb-1">👷</p>
+            <p className="text-sm font-bold">শ্রমিক</p>
+            <p className="text-xs opacity-80">হাজিরা ও বেতন</p>
+          </button>
         </div>
 
         {/* Pending rates alert */}
