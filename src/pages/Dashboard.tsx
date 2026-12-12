@@ -267,6 +267,7 @@ export default function Dashboard() {
             <div className="bg-white rounded-2xl shadow-sm overflow-hidden border border-gray-100">
               {[
                 { emoji: '🗂', label: 'মাস্টার ডেটা',          sub: 'পণ্য, পার্টি, অ্যাকাউন্ট',  path: '/admin/master' },
+                { emoji: '📋', label: 'এন্ট্রি ব্যবস্থাপনা',  sub: 'সম্পাদনা, মুছুন, রেট নিশ্চিত', path: '/admin/transactions' },
                 { emoji: '👥', label: 'ব্যবহারকারী',           sub: 'অনুমোদন ও অনুমতি',         path: '/admin/users' },
                 { emoji: '💳', label: 'ঋণ ব্যবস্থাপনা',       sub: 'ঋণ তৈরি ও সম্পাদনা',        path: '/admin/loans' },
                 { emoji: '🏭', label: 'সম্পদ ব্যবস্থাপনা',    sub: 'সম্পদ তৈরি ও সম্পাদনা',     path: '/admin/assets' },

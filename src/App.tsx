@@ -29,6 +29,7 @@ import PLReport from './pages/reports/PLReport'
 import ProductionReport from './pages/reports/ProductionReport'
 import PayrollReport from './pages/reports/PayrollReport'
 import BooksClosedAdmin from './pages/admin/BooksClosedAdmin'
+import TransactionsAdmin from './pages/admin/TransactionsAdmin'
 import LoanAdmin from './pages/admin/LoanAdmin'
 import AssetAdmin from './pages/admin/AssetAdmin'
 import AttendanceForm from './pages/entry/AttendanceForm'
@@ -124,6 +125,7 @@ export default function App() {
           <Route path="/admin/loans"        element={<AdminRoute><LoanAdmin /></AdminRoute>} />
           <Route path="/admin/assets"       element={<AdminRoute><AssetAdmin /></AdminRoute>} />
           <Route path="/admin/users"        element={<AdminRoute><UserPanel /></AdminRoute>} />
+          <Route path="/admin/transactions" element={<AdminRoute><TransactionsAdmin /></AdminRoute>} />
           <Route path="/admin/books-closed" element={<AdminRoute><BooksClosedAdmin /></AdminRoute>} />
           <Route path="/admin/backup"       element={<AdminRoute><BackupExport /></AdminRoute>} />
           <Route path="/admin/import"       element={<AdminRoute><ImportWizard /></AdminRoute>} />
