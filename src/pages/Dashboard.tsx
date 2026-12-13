@@ -54,13 +54,19 @@ export default function Dashboard() {
   const navigate = useNavigate()
   const [dashData, setDashData] = useState<DashboardData | null>(null)
   const [pendingRateCount, setPendingRateCount] = useState<number | null>(null)
+  const [pendingOrders, setPendingOrders] = useState<{ count: number; remaining_kg: number } | null>(null)
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
+    const todayDhaka = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Dhaka' })
     Promise.all([
       supabase.from('v_pending_rates').select('id', { count: 'exact', head: true }),
       supabase.from('v_dashboard').select('*').maybeSingle(),
-    ]).then(([{ count }, { data }]) => {
+      supabase.from('v_market_orders')
+        .select('id,total_remaining_kg')
+        .eq('order_date', todayDhaka)
+        .not('status', 'in', '(cancelled,fully_delivered)'),
+    ]).then(([{ count }, { data }, { data: orders }]) => {
       setPendingRateCount(count ?? 0)
       if (data) {
         setDashData({
@@ -79,6 +85,12 @@ export default function Dashboard() {
           pl_net_profit_mtd:     Number(data.pl_net_profit_mtd ?? 0),
           integrity_issue_count: Number(data.integrity_issue_count ?? 0),
         })
+      }
+      if (orders && orders.length > 0) {
+        const remaining_kg = orders.reduce((s, o) => s + Number(o.total_remaining_kg ?? 0), 0)
+        setPendingOrders({ count: orders.length, remaining_kg })
+      } else {
+        setPendingOrders({ count: 0, remaining_kg: 0 })
       }
       setLoading(false)
     })
@@ -157,6 +169,31 @@ export default function Dashboard() {
               <p className="text-[11px] text-orange-500">এখনই নিশ্চিত করুন</p>
             </div>
             <span className="bg-orange-500 text-white text-xs font-bold px-2 py-0.5 rounded-full">!</span>
+          </button>
+        </div>
+      )}
+
+      {/* ── Pending orders widget ────────────────────────────── */}
+      {pendingOrders !== null && pendingOrders.count > 0 && (
+        <div className={`px-4 mb-1 z-10 relative ${!(pendingRateCount && pendingRateCount > 0) ? '-mt-3' : 'mt-1'}`}>
+          <button
+            onClick={() => navigate('/orders')}
+            className="w-full bg-indigo-50 border border-indigo-200 rounded-2xl px-4 py-3 flex items-center gap-3 press shadow-sm"
+          >
+            <div className="w-8 h-8 bg-indigo-100 rounded-xl flex items-center justify-center flex-shrink-0">
+              <span className="text-base">📋</span>
+            </div>
+            <div className="flex-1 text-left">
+              <p className="text-xs font-bold text-indigo-800">
+                আজকের {pendingOrders.count}টি অর্ডার বাকি
+              </p>
+              <p className="text-[11px] text-indigo-500">
+                {pendingOrders.remaining_kg.toLocaleString('en-IN', { maximumFractionDigits: 0 })} KG ডেলিভারি বাকি
+              </p>
+            </div>
+            <span className="bg-indigo-500 text-white text-xs font-bold px-2 py-0.5 rounded-full">
+              {pendingOrders.count}
+            </span>
           </button>
         </div>
       )}
