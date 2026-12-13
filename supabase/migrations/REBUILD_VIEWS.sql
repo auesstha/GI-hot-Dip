@@ -1,4 +1,43 @@
 -- ============================================================
+-- REBUILD_VIEWS.sql
+-- Drop all views/functions first, then recreate in correct order.
+-- Safe on existing data — does NOT touch tables or rows.
+-- ============================================================
+
+-- Drop views that cannot be replaced due to column renames
+drop view if exists v_integrity_checks        cascade;
+drop view if exists v_dashboard               cascade;
+drop view if exists v_pl_monthly              cascade;
+drop view if exists v_pending_rates           cascade;
+drop view if exists v_bhatti_open             cascade;
+drop view if exists v_product_avg_cost        cascade;
+drop view if exists v_material_stock          cascade;
+drop view if exists v_product_stock           cascade;
+drop view if exists v_cashbook                cascade;
+drop view if exists v_cash_position           cascade;
+drop view if exists v_weekly_payroll          cascade;
+drop view if exists v_monthly_payroll         cascade;
+drop view if exists v_outside_labour_weekly   cascade;
+drop view if exists v_trip_weekly             cascade;
+drop view if exists v_production_daily        cascade;
+drop view if exists v_production_monthly      cascade;
+drop view if exists v_bhatti_statement        cascade;
+drop view if exists v_supplier_ledger         cascade;
+drop view if exists v_customer_ledger         cascade;
+drop view if exists v_worker_ledger           cascade;
+drop view if exists v_outside_labour_ledger   cascade;
+drop view if exists v_driver_ledger           cascade;
+drop view if exists v_bhatti_owner_ledger     cascade;
+drop view if exists v_loan_ledger             cascade;
+drop view if exists v_investor_ledger         cascade;
+drop view if exists v_supplier_summary        cascade;
+drop view if exists v_customer_summary        cascade;
+
+-- Drop functions that will be recreated
+drop function if exists fn_pl_summary(date, date) cascade;
+drop function if exists fn_net_position()          cascade;
+
+-- ============================================================
 -- 003_views.sql
 -- All computed views — NO balances stored in tables
 -- Run AFTER 002_rls.sql
