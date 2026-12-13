@@ -17,6 +17,9 @@ interface CostCenter { id: string; name: string }
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
+// STRICT PARTY SEPARATION: each entry type maps to ONLY its own party category.
+// Never mix customer / supplier / worker names in the same dropdown.
+// 'any' is used only for job_work entries (sub-contracted work can be any external party).
 const PARTY_TYPE_MAP: Record<string, string[]> = {
   supplier:       ['supplier'],
   customer:       ['customer'],
@@ -25,8 +28,8 @@ const PARTY_TYPE_MAP: Record<string, string[]> = {
   driver:         ['driver'],
   bhatti_owner:   ['bhatti_owner'],
   lender:         ['lender', 'investor', 'borrower'],
-  any:            ['supplier','customer','worker','outside_labour','driver',
-                   'bhatti_owner','lender','investor','borrower','internal'],
+  // job_work: sub-contractors can be supplier, bhatti_owner, or outside_labour — NOT customers or workers
+  any:            ['supplier', 'outside_labour', 'bhatti_owner'],
 }
 
 function todayDhaka(): string {
@@ -212,6 +215,22 @@ export default function CashbookForm() {
   }, [meta])
 
   useEffect(() => { loadLookups() }, [loadLookups])
+
+  // ── Pre-fill from URL params after lookups load ──────────────────────────
+  // Supports: ?party_id=X &product_id=Y &qty=Z &ref=ORD-... &desc=...
+  useEffect(() => {
+    const pid    = params.get('party_id')
+    const prdId  = params.get('product_id')
+    const qty    = params.get('qty')
+    const ref    = params.get('ref')
+    const desc   = params.get('desc')
+    if (pid)   setPartyId(pid)
+    if (prdId) setProductId(prdId)
+    if (qty)   { showQtyIn ? setQtyInKg(qty) : setQtyOutKg(qty) }
+    if (ref)   setReference(ref)
+    if (desc)  setDescription(desc)
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [parties, products])   // runs once after lookups are populated
 
   // ── Computed amount preview ──────────────────────────────────────────────
   const qtyVal      = parseFloat((showQtyIn ? qtyInKg : qtyOutKg) || '0') || 0

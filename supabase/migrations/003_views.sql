@@ -4,6 +4,24 @@
 -- Run AFTER 002_rls.sql
 -- ============================================================
 
+-- Drop all views in reverse-dependency order before recreating
+-- (required when column names change between runs)
+drop view if exists v_dashboard              cascade;
+drop view if exists v_production_monthly     cascade;
+drop view if exists v_production_daily       cascade;
+drop view if exists v_bhatti_statement       cascade;
+drop view if exists v_worker_ledger          cascade;
+drop view if exists v_customer_ledger        cascade;
+drop view if exists v_supplier_ledger        cascade;
+drop view if exists v_pending_rates          cascade;
+drop view if exists v_material_stock         cascade;
+drop view if exists v_product_stock          cascade;
+drop view if exists v_production_derived     cascade;
+drop view if exists v_material_avg_cost      cascade;
+drop view if exists v_product_avg_cost       cascade;
+drop view if exists v_cash_position          cascade;
+drop view if exists v_cashbook               cascade;
+
 -- ============================================================
 -- COMPUTED COLUMNS HELPER
 -- gross = amount_input if set, else qty × rate

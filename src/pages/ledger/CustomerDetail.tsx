@@ -4,6 +4,36 @@ import { supabase } from '../../supabase'
 import MobileLayout from '../../components/layout/MobileLayout'
 import { formatBDT } from '../../utils/formatBDT'
 
+interface OrderSummaryRow {
+  id: string
+  order_no: string
+  order_date: string
+  status: string
+  total_ordered_kg: number
+  total_ordered_pieces: number
+  total_delivered_kg: number
+  total_remaining_kg: number
+}
+
+const ORDER_STATUS_COLOR: Record<string, string> = {
+  confirmed:           'bg-blue-100 text-blue-700',
+  stock_shortage:      'bg-red-100 text-red-700',
+  pending_delivery:    'bg-orange-100 text-orange-700',
+  partially_delivered: 'bg-purple-100 text-purple-700',
+  fully_delivered:     'bg-emerald-100 text-emerald-700',
+  cancelled:           'bg-gray-100 text-gray-400',
+}
+
+const ORDER_STATUS_BN: Record<string, string> = {
+  draft:               'ড্রাফট',
+  confirmed:           'নিশ্চিত',
+  stock_shortage:      'স্টক ঘাটতি',
+  pending_delivery:    'ডেলিভারি বাকি',
+  partially_delivered: 'আংশিক',
+  fully_delivered:     'সম্পূর্ণ',
+  cancelled:           'বাতিল',
+}
+
 interface LedgerRow {
   id: string
   txn_no: string
@@ -41,13 +71,15 @@ export default function CustomerDetail() {
 
   const [party, setParty] = useState<PartyInfo | null>(null)
   const [rows, setRows] = useState<LedgerRow[]>([])
+  const [orders, setOrders] = useState<OrderSummaryRow[]>([])
+  const [activeTab, setActiveTab] = useState<'ledger' | 'orders'>('ledger')
   const [loading, setLoading] = useState(true)
 
   const fetchData = useCallback(async () => {
     if (!id) return
     setLoading(true)
 
-    const [{ data: partyData }, { data: ledgerData }] = await Promise.all([
+    const [{ data: partyData }, { data: ledgerData }, { data: orderData }] = await Promise.all([
       supabase.from('parties').select('name, phone, address, credit_limit').eq('id', id).single(),
       supabase
         .from('v_customer_ledger')
@@ -55,10 +87,16 @@ export default function CustomerDetail() {
         .eq('party_id', id)
         .order('entry_date', { ascending: true })
         .order('txn_no', { ascending: true }),
+      supabase
+        .from('v_market_orders')
+        .select('id,order_no,order_date,status,total_ordered_kg,total_ordered_pieces,total_delivered_kg,total_remaining_kg')
+        .eq('party_id', id)
+        .order('order_date', { ascending: false }),
     ])
 
     if (partyData) setParty({ ...(partyData as PartyInfo), credit_limit: Number((partyData as { credit_limit: unknown }).credit_limit ?? 0) })
     setRows((ledgerData ?? []) as LedgerRow[])
+    setOrders((orderData ?? []) as OrderSummaryRow[])
     setLoading(false)
   }, [id])
 
@@ -142,6 +180,76 @@ export default function CustomerDetail() {
         </div>
       )}
 
+      {/* Tab switcher */}
+      <div className="flex border-b border-gray-200 bg-white sticky top-[88px] z-10">
+        <button
+          onClick={() => setActiveTab('ledger')}
+          className={`flex-1 py-2.5 text-xs font-bold transition-colors ${activeTab === 'ledger' ? 'text-blue-700 border-b-2 border-blue-700' : 'text-gray-400'}`}>
+          লেজার
+        </button>
+        <button
+          onClick={() => setActiveTab('orders')}
+          className={`flex-1 py-2.5 text-xs font-bold transition-colors flex items-center justify-center gap-1.5 ${activeTab === 'orders' ? 'text-indigo-700 border-b-2 border-indigo-700' : 'text-gray-400'}`}>
+          অর্ডার
+          {orders.filter(o => !['cancelled','fully_delivered'].includes(o.status)).length > 0 && (
+            <span className="bg-indigo-600 text-white text-[9px] font-bold w-4 h-4 rounded-full flex items-center justify-center">
+              {orders.filter(o => !['cancelled','fully_delivered'].includes(o.status)).length}
+            </span>
+          )}
+        </button>
+      </div>
+
+      {/* Orders tab */}
+      {activeTab === 'orders' && (
+        <div className="p-4 space-y-3">
+          <div className="flex justify-between items-center">
+            <span className="text-xs text-gray-500 font-medium">{orders.length}টি অর্ডার</span>
+            <button
+              onClick={() => navigate('/orders/new')}
+              className="text-xs font-bold text-indigo-600 bg-indigo-50 px-3 py-1.5 rounded-full active:bg-indigo-100">
+              + নতুন অর্ডার
+            </button>
+          </div>
+          {orders.length === 0 ? (
+            <div className="text-center py-10 text-gray-400">
+              <p className="text-3xl mb-2">📋</p>
+              <p className="text-sm">এই কাস্টমারের কোনো অর্ডার নেই</p>
+            </div>
+          ) : (
+            orders.map(o => {
+              const pct = o.total_ordered_kg > 0
+                ? Math.round((o.total_delivered_kg / o.total_ordered_kg) * 100)
+                : 0
+              return (
+                <button key={o.id} onClick={() => navigate(`/orders/${o.id}`)}
+                  className="w-full bg-white border border-gray-100 rounded-2xl p-4 shadow-sm text-left active:bg-gray-50">
+                  <div className="flex items-start justify-between mb-1">
+                    <div>
+                      <span className="text-xs text-gray-400">{o.order_no}</span>
+                      <div className="text-sm font-bold text-gray-800">{o.order_date}</div>
+                    </div>
+                    <span className={`text-xs font-bold px-2 py-0.5 rounded-full ${ORDER_STATUS_COLOR[o.status] ?? 'bg-gray-100 text-gray-500'}`}>
+                      {ORDER_STATUS_BN[o.status] ?? o.status}
+                    </span>
+                  </div>
+                  <div className="flex justify-between text-xs text-gray-600 mb-1.5">
+                    <span>অর্ডার: {o.total_ordered_kg?.toFixed(0)} KG</span>
+                    <span className="text-emerald-600">ডেলিভারি: {o.total_delivered_kg?.toFixed(0)} KG</span>
+                    <span className="text-orange-600">বাকি: {o.total_remaining_kg?.toFixed(0)} KG</span>
+                  </div>
+                  <div className="h-1.5 bg-gray-100 rounded-full overflow-hidden">
+                    <div className="h-full bg-emerald-400 rounded-full" style={{ width: `${pct}%` }} />
+                  </div>
+                </button>
+              )
+            })
+          )}
+        </div>
+      )}
+
+      {/* Ledger tab */}
+      {activeTab === 'ledger' && <>
+
       {/* Table header */}
       <div className="bg-gray-100 border-b border-gray-200 px-4 py-2 grid grid-cols-12 gap-1 text-[10px] text-gray-500 font-medium">
         <div className="col-span-3">তারিখ</div>
@@ -222,6 +330,8 @@ export default function CustomerDetail() {
           </div>
         </div>
       )}
+
+      </>} {/* end ledger tab */}
     </MobileLayout>
   )
 }

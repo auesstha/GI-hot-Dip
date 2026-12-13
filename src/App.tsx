@@ -60,6 +60,10 @@ import HelpCenter from './pages/help/HelpCenter'
 import AuditLog from './pages/admin/AuditLog'
 import IntegrityCheck from './pages/admin/IntegrityCheck'
 import HelpDetail from './pages/help/HelpDetail'
+import OrderList from './pages/orders/OrderList'
+import OrderNew from './pages/orders/OrderNew'
+import OrderDetail from './pages/orders/OrderDetail'
+import OrderEdit from './pages/orders/OrderEdit'
 
 // Must be inside AuthProvider to call useAuth
 function RootRedirect() {
@@ -143,6 +147,11 @@ export default function App() {
           <Route path="/admin/master/workers"     element={<AdminRoute><WorkerMaster /></AdminRoute>} />
           <Route path="/admin/master/accounts"    element={<AdminRoute><AccountMaster /></AdminRoute>} />
           <Route path="/admin/master/cost-centers" element={<AdminRoute><CostCenterMaster /></AdminRoute>} />
+
+          <Route path="/orders"           element={<ProtectedRoute><OrderList /></ProtectedRoute>} />
+          <Route path="/orders/new"      element={<ProtectedRoute><OrderNew /></ProtectedRoute>} />
+          <Route path="/orders/:id"      element={<ProtectedRoute><OrderDetail /></ProtectedRoute>} />
+          <Route path="/orders/:id/edit" element={<ProtectedRoute><OrderEdit /></ProtectedRoute>} />
 
           <Route path="/help"          element={<ProtectedRoute><HelpCenter /></ProtectedRoute>} />
           <Route path="/help/:topicId" element={<ProtectedRoute><HelpDetail /></ProtectedRoute>} />

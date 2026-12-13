@@ -76,6 +76,28 @@ export default function EntrySelector() {
           )
         })}
 
+        {/* Market Orders — quick access */}
+        <div>
+          <div className="flex items-center gap-2.5 mb-2.5">
+            <div className="w-7 h-7 rounded-xl bg-indigo-600 flex items-center justify-center text-white text-sm font-bold flex-shrink-0">📋</div>
+            <p className="text-sm font-bold text-indigo-700">মার্কেট অর্ডার</p>
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            {[
+              { label: 'নতুন অর্ডার', path: '/orders/new' },
+              { label: 'অর্ডার তালিকা', path: '/orders' },
+            ].map(item => (
+              <button
+                key={item.path}
+                onClick={() => navigate(item.path)}
+                className="bg-indigo-50 border border-indigo-100 rounded-2xl px-3 py-3.5 text-left shadow-sm press"
+              >
+                <span className="text-sm font-semibold text-indigo-700">{item.label}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+
         {/* Non-cashbook entry types */}
         <div>
           <div className="flex items-center gap-2.5 mb-2.5">

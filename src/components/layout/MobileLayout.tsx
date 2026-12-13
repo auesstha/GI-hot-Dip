@@ -8,6 +8,7 @@ const TAB_MODULES: Record<string, string[]> = {
   '/entry':           ['cashbook', 'production', 'workers_payroll', 'outside_labour', 'trips', 'bhatti'],
   '/ledger/cashbook': ['cashbook', 'suppliers', 'customers', 'loans', 'assets'],
   '/stock/products':  ['stock', 'production', 'bhatti'],
+  '/orders':          ['cashbook', 'customers'],
 }
 
 // ── Icons ───────────────────────────────────────────────────────
@@ -69,13 +70,29 @@ function IconMenu({ active }: { active: boolean }) {
   )
 }
 
+function IconClipboard({ active }: { active: boolean }) {
+  return (
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none"
+      stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round"
+      className="w-[22px] h-[22px]">
+      {active
+        ? <><rect x="8" y="2" width="8" height="4" rx="1" fill="currentColor" fillOpacity="0.3" stroke="currentColor"/>
+            <rect x="3" y="4" width="18" height="18" rx="2" fill="currentColor" fillOpacity="0.15" stroke="currentColor"/>
+            <path d="M8 11h8M8 15h5"/></>
+        : <><rect x="8" y="2" width="8" height="4" rx="1"/>
+            <rect x="3" y="4" width="18" height="18" rx="2"/>
+            <path d="M8 11h8M8 15h5"/></>}
+    </svg>
+  )
+}
+
 // ── Tab config ──────────────────────────────────────────────────
 const TABS = [
   { path: '/entry',          label: 'এন্ট্রি',   Icon: IconPlus },
   { path: '/ledger/cashbook',label: 'ক্যাশবুক',  Icon: IconBook },
   { path: '/dashboard',      label: 'হোম',       Icon: IconHome },
+  { path: '/orders',         label: 'অর্ডার',    Icon: IconClipboard },
   { path: '/stock/products', label: 'স্টক',      Icon: IconBox  },
-  { path: '/help',           label: 'গাইড',       Icon: IconMenu },
 ]
 
 interface Props { children: ReactNode }

@@ -32,6 +32,10 @@ drop view if exists v_loan_ledger             cascade;
 drop view if exists v_investor_ledger         cascade;
 drop view if exists v_supplier_summary        cascade;
 drop view if exists v_customer_summary        cascade;
+drop view if exists v_market_orders           cascade;
+drop view if exists v_market_order_items_detail cascade;
+drop view if exists v_market_stock_live       cascade;
+drop view if exists v_market_reserved         cascade;
 
 -- Drop functions that will be recreated
 drop function if exists fn_pl_summary(date, date) cascade;
