@@ -51,13 +51,17 @@ export default function BhattiForm() {
   const [error, setError] = useState<string | null>(null)
   const [success, setSuccess] = useState(false)
 
+  const [closedUpTo, setClosedUpTo] = useState<string | null>(null)
+
   useEffect(() => {
     async function load() {
-      const [ownersRes, productsRes, openRes] = await Promise.all([
+      const [ownersRes, productsRes, openRes, bcRes] = await Promise.all([
         supabase.from('parties').select('id,name').eq('type','bhatti_owner').eq('status','active').order('name'),
         supabase.from('products').select('id,code,name').eq('status','active').order('name'),
         supabase.from('v_bhatti_statement').select('id,send_date,owner_name,product_code,sent_kg,returned_kg,at_bhatti_kg,status').neq('status','closed').order('send_date'),
+        supabase.from('books_closed').select('closed_up_to').order('closed_up_to', { ascending: false }).limit(1).maybeSingle(),
       ])
+      if (bcRes.data) setClosedUpTo((bcRes.data as { closed_up_to: string }).closed_up_to)
       setOwners((ownersRes.data ?? []) as Party[])
       setProducts((productsRes.data ?? []) as Product[])
       setOpenRows((openRes.data ?? []).map((r: Record<string,unknown>) => ({
@@ -81,6 +85,7 @@ export default function BhattiForm() {
       setError('সব তথ্য দিন।'); return
     }
     if (!isAdmin && sendDate !== todayDhaka()) { setError('আজকের তারিখ ছাড়া এন্ট্রি করা যাবে না।'); return }
+    if (closedUpTo && sendDate <= closedUpTo) { setError(`বই বন্ধ আছে (${closedUpTo} পর্যন্ত) — এই তারিখে এন্ট্রি করা যাবে না`); return }
     setSaving(true)
     try {
       const { error: err } = await supabase.from('bhatti_log').insert({
@@ -166,6 +171,7 @@ export default function BhattiForm() {
               <input type="date" value={sendDate} max={todayDhaka()} readOnly={!isAdmin}
                 onChange={e => setSendDate(e.target.value)}
                 className="w-full border border-gray-300 rounded-xl px-3 py-2.5 text-sm bg-white focus:outline-none focus:border-orange-500" />
+              {closedUpTo && <p className="text-xs text-orange-600 mt-1">বই বন্ধ: {closedUpTo} পর্যন্ত</p>}
             </div>
             <div>
               <label className="block text-xs font-semibold text-gray-500 mb-1">ভাট্টি মালিক</label>

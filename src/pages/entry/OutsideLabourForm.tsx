@@ -31,15 +31,18 @@ export default function OutsideLabourForm() {
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [success, setSuccess] = useState(false)
+  const [closedUpTo, setClosedUpTo] = useState<string | null>(null)
 
   useEffect(() => {
     async function load() {
-      const [{ data: p }, { data: cc }] = await Promise.all([
+      const [{ data: p }, { data: cc }, { data: bc }] = await Promise.all([
         supabase.from('parties').select('id,name').eq('type', 'outside_labour').eq('status', 'active').order('name'),
         supabase.from('cost_centers').select('id,name').eq('status', 'active').order('name'),
+        supabase.from('books_closed').select('closed_up_to').order('closed_up_to', { ascending: false }).limit(1).maybeSingle(),
       ])
       setParties((p ?? []) as Party[])
       setCostCenters((cc ?? []) as CostCenter[])
+      if (bc) setClosedUpTo((bc as { closed_up_to: string }).closed_up_to)
     }
     load()
   }, [])
@@ -57,6 +60,7 @@ export default function OutsideLabourForm() {
     if (billType === 'daily' && (!days || !rate)) { setError('দিন ও হার দিন।'); return }
     if (billType === 'lump' && !lumpSum) { setError('একমুঠো পরিমাণ দিন।'); return }
     if (!isAdmin && entryDate !== todayDhaka()) { setError('আজকের তারিখ ছাড়া এন্ট্রি করা যাবে না।'); return }
+    if (closedUpTo && entryDate <= closedUpTo) { setError(`বই বন্ধ আছে (${closedUpTo} পর্যন্ত) — এই তারিখে এন্ট্রি করা যাবে না`); return }
 
     setSaving(true)
     try {
@@ -111,6 +115,7 @@ export default function OutsideLabourForm() {
             onChange={e => setEntryDate(e.target.value)}
             readOnly={!isAdmin}
             className={inputCls} />
+          {closedUpTo && <p className="text-xs text-orange-600 mt-1">বই বন্ধ: {closedUpTo} পর্যন্ত</p>}
         </div>
 
         <div>

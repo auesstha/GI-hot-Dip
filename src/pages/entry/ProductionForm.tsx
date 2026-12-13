@@ -30,15 +30,23 @@ export default function ProductionForm() {
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [success, setSuccess] = useState(false)
+  const [closedUpTo, setClosedUpTo] = useState<string | null>(null)
 
   useEffect(() => {
     async function load() {
-      const { data } = await supabase
-        .from('products')
-        .select('id,code,name,type,coating_kg_per_1000')
-        .eq('status', 'active')
-        .order('name')
-      const all = (data ?? []) as Product[]
+      const [{ data: products }, { data: bc }] = await Promise.all([
+        supabase.from('products')
+          .select('id,code,name,type,coating_kg_per_1000')
+          .eq('status', 'active')
+          .order('name'),
+        supabase.from('books_closed')
+          .select('closed_up_to')
+          .order('closed_up_to', { ascending: false })
+          .limit(1)
+          .maybeSingle(),
+      ])
+      if (bc) setClosedUpTo((bc as { closed_up_to: string }).closed_up_to)
+      const all = (products ?? []) as Product[]
       setFinishedProducts(all.filter(p => p.type === 'gi_wire' || p.type === 'jhar_wire'))
       setBlackWireProducts(all.filter(p => p.type === 'black_wire' || p.type === 'black_wire_pora'))
     }
@@ -77,6 +85,7 @@ export default function ProductionForm() {
     if (!sourceProductId) { setError('কাঁচামাল (BW) নির্বাচন করুন।'); return }
     if (!outputKg || parseFloat(outputKg) <= 0) { setError('উৎপাদন (KG) দিন।'); return }
     if (!isAdmin && entryDate !== todayDhaka()) { setError('আজকের তারিখ ছাড়া এন্ট্রি করা যাবে না।'); return }
+    if (closedUpTo && entryDate <= closedUpTo) { setError(`বই বন্ধ আছে (${closedUpTo} পর্যন্ত) — এই তারিখে এন্ট্রি করা যাবে না`); return }
 
     setSaving(true)
     try {
@@ -127,6 +136,7 @@ export default function ProductionForm() {
             onChange={e => setEntryDate(e.target.value)}
             readOnly={!isAdmin}
             className="w-full border border-gray-300 rounded-xl px-3 py-2.5 text-sm bg-white focus:outline-none focus:border-blue-500" />
+          {closedUpTo && <p className="text-xs text-orange-600 mt-1">বই বন্ধ: {closedUpTo} পর্যন্ত</p>}
         </div>
 
         {/* Finished product */}

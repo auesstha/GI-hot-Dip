@@ -58,6 +58,7 @@ import OfflineScreen from './components/OfflineScreen'
 import InstallPrompt from './components/InstallPrompt'
 import HelpCenter from './pages/help/HelpCenter'
 import AuditLog from './pages/admin/AuditLog'
+import IntegrityCheck from './pages/admin/IntegrityCheck'
 import HelpDetail from './pages/help/HelpDetail'
 
 // Must be inside AuthProvider to call useAuth
@@ -130,6 +131,7 @@ export default function App() {
           <Route path="/admin/users"        element={<AdminRoute><UserPanel /></AdminRoute>} />
           <Route path="/admin/transactions" element={<AdminRoute><TransactionsAdmin /></AdminRoute>} />
           <Route path="/admin/audit-log"    element={<AdminRoute><AuditLog /></AdminRoute>} />
+          <Route path="/admin/integrity"    element={<AdminRoute><IntegrityCheck /></AdminRoute>} />
           <Route path="/admin/books-closed" element={<AdminRoute><BooksClosedAdmin /></AdminRoute>} />
           <Route path="/admin/backup"       element={<AdminRoute><BackupExport /></AdminRoute>} />
           <Route path="/admin/import"       element={<AdminRoute><ImportWizard /></AdminRoute>} />

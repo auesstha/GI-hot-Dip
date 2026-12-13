@@ -15,6 +15,11 @@ interface DashboardData {
   kg_at_bhatti: number
   wire_stock_value: number
   raw_stock_value: number
+  receivables_total: number
+  payables_total: number
+  net_position: number
+  pl_net_profit_mtd: number
+  integrity_issue_count: number
 }
 
 // ── Chevron icon ─────────────────────────────────────────────
@@ -59,15 +64,20 @@ export default function Dashboard() {
       setPendingRateCount(count ?? 0)
       if (data) {
         setDashData({
-          cash_in_hand:       Number(data.cash_in_hand ?? 0),
-          bank_total:         Number(data.bank_total ?? 0),
-          today_date:         data.today_date ?? '',
-          today_sales:        Number(data.today_sales ?? 0),
-          today_production_kg:Number(data.today_production_kg ?? 0),
-          pending_rate_count: Number(data.pending_rate_count ?? 0),
-          kg_at_bhatti:       Number(data.kg_at_bhatti ?? 0),
-          wire_stock_value:   Number(data.wire_stock_value ?? 0),
-          raw_stock_value:    Number(data.raw_stock_value ?? 0),
+          cash_in_hand:          Number(data.cash_in_hand ?? 0),
+          bank_total:            Number(data.bank_total ?? 0),
+          today_date:            data.today_date ?? '',
+          today_sales:           Number(data.today_sales ?? 0),
+          today_production_kg:   Number(data.today_production_kg ?? 0),
+          pending_rate_count:    Number(data.pending_rate_count ?? 0),
+          kg_at_bhatti:          Number(data.kg_at_bhatti ?? 0),
+          wire_stock_value:      Number(data.wire_stock_value ?? 0),
+          raw_stock_value:       Number(data.raw_stock_value ?? 0),
+          receivables_total:     Number(data.receivables_total ?? 0),
+          payables_total:        Number(data.payables_total ?? 0),
+          net_position:          Number(data.net_position ?? 0),
+          pl_net_profit_mtd:     Number(data.pl_net_profit_mtd ?? 0),
+          integrity_issue_count: Number(data.integrity_issue_count ?? 0),
         })
       }
       setLoading(false)
@@ -152,6 +162,55 @@ export default function Dashboard() {
       )}
 
       <div className="px-4 py-4 space-y-5">
+
+        {/* ── Integrity alert (admin only) ──────────────────── */}
+        {isAdmin && dashData && dashData.integrity_issue_count > 0 && (
+          <button
+            onClick={() => navigate('/admin/integrity')}
+            className="w-full bg-red-50 border border-red-200 rounded-2xl px-4 py-3 flex items-center gap-3 press shadow-sm"
+          >
+            <div className="w-8 h-8 bg-red-100 rounded-xl flex items-center justify-center flex-shrink-0">
+              <span className="text-base">⚠️</span>
+            </div>
+            <div className="flex-1 text-left">
+              <p className="text-xs font-bold text-red-800">{dashData.integrity_issue_count}টি ডেটা সমস্যা পাওয়া গেছে</p>
+              <p className="text-[11px] text-red-500">ইন্টিগ্রিটি চেক দেখুন</p>
+            </div>
+            <span className="bg-red-500 text-white text-xs font-bold px-2 py-0.5 rounded-full">!</span>
+          </button>
+        )}
+
+        {/* ── Receivables / Payables / Net Position (admin) ─── */}
+        {isAdmin && (
+          <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
+            <div className="px-4 pt-3 pb-1">
+              <p className="text-xs font-bold text-gray-400 uppercase tracking-widest">আর্থিক অবস্থান</p>
+            </div>
+            <div className="grid grid-cols-3 divide-x divide-gray-100">
+              {[
+                { label: 'পাওনা', value: dashData?.receivables_total ?? 0, color: 'text-teal-700' },
+                { label: 'দেনা',  value: dashData?.payables_total ?? 0,    color: 'text-rose-700' },
+                { label: 'নেট',   value: dashData?.net_position ?? 0,      color: 'text-indigo-700' },
+              ].map(item => (
+                <div key={item.label} className="px-3 py-3 text-center">
+                  <p className="text-[11px] text-gray-400 mb-0.5">{item.label}</p>
+                  {loading
+                    ? <div className="h-4 bg-gray-100 rounded animate-pulse mx-auto w-16" />
+                    : <p className={`text-sm font-bold ${item.color}`}>{formatBDT(item.value)}</p>}
+                </div>
+              ))}
+            </div>
+            <div className="border-t border-gray-100 px-4 py-2.5 flex items-center justify-between">
+              <p className="text-xs text-gray-400">এই মাসের মুনাফা</p>
+              {loading
+                ? <div className="h-4 bg-gray-100 rounded animate-pulse w-20" />
+                : <p className={`text-sm font-bold ${(dashData?.pl_net_profit_mtd ?? 0) >= 0 ? 'text-green-700' : 'text-red-700'}`}>
+                    {formatBDT(dashData?.pl_net_profit_mtd ?? 0)}
+                  </p>}
+            </div>
+          </div>
+        )}
+
         {/* ── Today stats row ───────────────────────────────── */}
         {(() => {
           const statCards = [
@@ -271,6 +330,7 @@ export default function Dashboard() {
                 { emoji: '👥', label: 'ব্যবহারকারী',           sub: 'অনুমোদন ও অনুমতি',         path: '/admin/users' },
                 { emoji: '💳', label: 'ঋণ ব্যবস্থাপনা',       sub: 'ঋণ তৈরি ও সম্পাদনা',        path: '/admin/loans' },
                 { emoji: '🏭', label: 'সম্পদ ব্যবস্থাপনা',    sub: 'সম্পদ তৈরি ও সম্পাদনা',     path: '/admin/assets' },
+                { emoji: '🔍', label: 'ইন্টিগ্রিটি চেক',        sub: 'ডেটা সমস্যা যাচাই',         path: '/admin/integrity' },
                 { emoji: '📜', label: 'অডিট লগ',               sub: 'সকল অ্যাডমিন কার্যকলাপ',   path: '/admin/audit-log' },
                 { emoji: '📥', label: 'ব্যাকআপ ও এক্সপোর্ট',  sub: 'ডেটা ডাউনলোড',              path: '/admin/backup' },
               ].map((item, i, arr) => (

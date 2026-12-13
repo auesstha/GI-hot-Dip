@@ -62,9 +62,14 @@ export default function AttendanceForm() {
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [success, setSuccess] = useState(false)
+  const [closedUpTo, setClosedUpTo] = useState<string | null>(null)
 
   useEffect(() => {
     async function load() {
+      // Load books_closed in parallel
+      supabase.from('books_closed').select('closed_up_to').order('closed_up_to', { ascending: false }).limit(1).maybeSingle()
+        .then(({ data: bc }) => { if (bc) setClosedUpTo((bc as { closed_up_to: string }).closed_up_to) })
+
       // Get workers with latest salary_history
       const { data: wData } = await supabase
         .from('workers')
@@ -143,6 +148,7 @@ export default function AttendanceForm() {
     if (!wWorkerId) { setError('শ্রমিক নির্বাচন করুন।'); return }
     if (!weekStart) { setError('সপ্তাহের শুরু দিন।'); return }
     if (daysWorked === '') { setError('কাজের দিন দিন।'); return }
+    if (closedUpTo && weekStart <= closedUpTo) { setError(`বই বন্ধ আছে (${closedUpTo} পর্যন্ত) — এই সপ্তাহে এন্ট্রি করা যাবে না`); return }
 
     setSaving(true)
     try {
@@ -172,6 +178,7 @@ export default function AttendanceForm() {
     setError(null)
     if (!mWorkerId) { setError('শ্রমিক নির্বাচন করুন।'); return }
     if (!month) { setError('মাস নির্বাচন করুন।'); return }
+    if (closedUpTo && month <= closedUpTo) { setError(`বই বন্ধ আছে (${closedUpTo} পর্যন্ত) — এই মাসে এন্ট্রি করা যাবে না`); return }
 
     setSaving(true)
     try {
@@ -251,6 +258,7 @@ export default function AttendanceForm() {
             <div>
               <label className={labelCls}>সপ্তাহের শুরু (শনিবার)</label>
               <input type="date" value={weekStart} onChange={e => setWeekStart(e.target.value)} max={todayDhaka()} className={inputCls} />
+              {closedUpTo && <p className="text-xs text-orange-600 mt-1">বই বন্ধ: {closedUpTo} পর্যন্ত</p>}
               <p className="text-xs text-gray-400 mt-1">সপ্তাহ শেষ: {weekEnd}</p>
             </div>
 
