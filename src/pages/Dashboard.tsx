@@ -271,6 +271,7 @@ export default function Dashboard() {
                 { emoji: '👥', label: 'ব্যবহারকারী',           sub: 'অনুমোদন ও অনুমতি',         path: '/admin/users' },
                 { emoji: '💳', label: 'ঋণ ব্যবস্থাপনা',       sub: 'ঋণ তৈরি ও সম্পাদনা',        path: '/admin/loans' },
                 { emoji: '🏭', label: 'সম্পদ ব্যবস্থাপনা',    sub: 'সম্পদ তৈরি ও সম্পাদনা',     path: '/admin/assets' },
+                { emoji: '📜', label: 'অডিট লগ',               sub: 'সকল অ্যাডমিন কার্যকলাপ',   path: '/admin/audit-log' },
                 { emoji: '📥', label: 'ব্যাকআপ ও এক্সপোর্ট',  sub: 'ডেটা ডাউনলোড',              path: '/admin/backup' },
               ].map((item, i, arr) => (
                 <button
