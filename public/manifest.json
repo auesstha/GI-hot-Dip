@@ -1,14 +1,17 @@
 {
-  "name": "AMA Metal — হিসাব",
+  "id": "/",
+  "name": "AMA Metal হিসাব",
   "short_name": "AMA Metal",
-  "description": "AMA Metal GI Wire Factory — হিসাব ও উৎপাদন",
+  "description": "AMA METAL GI Wire Factory — হিসাব ও উৎপাদন",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
   "orientation": "portrait",
-  "theme_color": "#1e40af",
-  "background_color": "#1e40af",
+  "theme_color": "#166534",
+  "background_color": "#166534",
   "lang": "bn",
+  "dir": "ltr",
+  "categories": ["business", "productivity"],
   "icons": [
     {
       "src": "/icons/icon-192.png",
