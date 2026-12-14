@@ -7,6 +7,7 @@
 -- ============================================================
 -- P&L SUMMARY  fn_pl_summary(start_date, end_date)
 -- ============================================================
+drop function if exists fn_pl_summary(date, date);
 create or replace function fn_pl_summary(p_start date, p_end date)
 returns table (
   gross_sales              numeric,
