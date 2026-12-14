@@ -131,11 +131,12 @@ export default function PartyMaster() {
       opening_due: newForm.opening_due,
       credit_limit: newForm.type === 'customer' ? newForm.credit_limit : 0,
       status: newForm.status,
+      created_by: profile!.id,
     })
     setSaving(false)
     if (error) {
       if (error.code === '23505') setNameError('এই নামটি ইতিমধ্যে আছে')
-      else showToast('সংরক্ষণ ব্যর্থ হয়েছে', 'error')
+      else showToast(`সংরক্ষণ ব্যর্থ হয়েছে: ${error.message}`, 'error')
       return
     }
     showToast('সফলভাবে যোগ করা হয়েছে', 'success')
@@ -157,7 +158,7 @@ export default function PartyMaster() {
     setSaving(false)
     if (error) {
       if (error.code === '23505') setNameError('এই নামটি ইতিমধ্যে আছে')
-      else showToast('আপডেট ব্যর্থ হয়েছে', 'error')
+      else showToast(`আপডেট ব্যর্থ হয়েছে: ${error.message}`, 'error')
       return
     }
     showToast('আপডেট হয়েছে', 'success')
