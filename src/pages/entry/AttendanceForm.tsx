@@ -75,6 +75,7 @@ export default function AttendanceForm() {
   // ── Weekly attendance fields ──
   const [wWorkerId, setWWorkerId] = useState('')
   const [weekStart, setWeekStart] = useState(nearestSaturday())
+  const [weekEndOverride, setWeekEndOverride] = useState(addDays(nearestSaturday(), 6))
   const [daysWorked, setDaysWorked] = useState('')
   const [fridayExtra, setFridayExtra] = useState('0')
   const [wBonus, setWBonus] = useState('0')
@@ -142,7 +143,7 @@ export default function AttendanceForm() {
     load()
   }, [])
 
-  const weekEnd = addDays(weekStart, 6)
+  const weekEnd = weekEndOverride || addDays(weekStart, 6)
 
   const selectedWeeklyWorker = weeklyWorkers.find(w => w.id === wWorkerId) ?? null
   const effectiveSal = selectedWeeklyWorker ? getEffectiveSalary(selectedWeeklyWorker.salaryRows, weekEnd) : null
@@ -467,9 +468,16 @@ export default function AttendanceForm() {
 
               <div>
                 <label className={labelCls}>সপ্তাহের শুরু (শনিবার)</label>
-                <input type="date" value={weekStart} onChange={e => setWeekStart(e.target.value)} max={todayDhaka()} className={inputCls} />
+                <input type="date" value={weekStart} onChange={e => {
+                  setWeekStart(e.target.value)
+                  setWeekEndOverride(addDays(e.target.value, 6))
+                }} max={todayDhaka()} className={inputCls} />
                 {closedUpTo && <p className="text-xs text-orange-600 mt-1">বই বন্ধ: {closedUpTo} পর্যন্ত</p>}
-                <p className="text-xs text-gray-400 mt-1">সপ্তাহ শেষ: {weekEnd}</p>
+              </div>
+
+              <div>
+                <label className={labelCls}>সপ্তাহের শেষ (শুক্রবার)</label>
+                <input type="date" value={weekEnd} onChange={e => setWeekEndOverride(e.target.value)} className={inputCls} />
               </div>
 
               {/* Show which salary rate is being applied */}
