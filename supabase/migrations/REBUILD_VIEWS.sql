@@ -1691,13 +1691,13 @@ create or replace function fn_net_position()
 returns numeric
 language sql stable as $$
   select
-    -- Assets
+    -- Assets: cash + net customer receivables + stock
     coalesce((select sum(balance) from v_cash_position), 0)
-    + coalesce((select sum(balance) from v_customer_ledger), 0)
+    + coalesce((select sum(debit - credit) from v_customer_ledger), 0)
     + coalesce((select sum(stock_value) from v_product_stock), 0)
-    + coalesce((select sum(value) from v_material_stock), 0)
-    -- Liabilities
-    - coalesce((select sum(balance) from v_supplier_ledger where balance > 0), 0)
+    + coalesce((select sum(stock_value) from v_material_stock), 0)
+    -- Liabilities: net supplier payables + loans
+    - coalesce((select sum(debit - credit) from v_supplier_ledger), 0)
     - coalesce((select sum(outstanding) from v_loan_outstanding where status = 'active'), 0)
 $$;
 
