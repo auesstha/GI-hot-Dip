@@ -102,7 +102,8 @@ export default function ProductionForm() {
       setSuccess(true)
       setTimeout(() => navigate(-1), 1200)
     } catch (e: unknown) {
-      setError(e instanceof Error ? e.message : 'সংরক্ষণ ব্যর্থ হয়েছে।')
+      const msg = (e as { message?: string })?.message ?? 'সংরক্ষণ ব্যর্থ হয়েছে।'
+      setError(msg)
     } finally {
       setSaving(false)
     }
