@@ -310,7 +310,7 @@ export default function OrderNew() {
                 ? 'bg-gray-800 border-gray-800 text-white shadow-md'
                 : 'bg-white border-gray-200 text-gray-500'
             }`}>
-            ⚫ ব্ল্যাক ওয়্যার
+            ⚫ এমএস ওয়্যার
             {bwRows.filter(r => rowKg(r) > 0).length > 0 && (
               <span className={`ml-2 text-xs px-2 py-0.5 rounded-full ${wireCategory === 'black_wire' ? 'bg-white/20' : 'bg-gray-100 text-gray-700'}`}>
                 {bwRows.filter(r => rowKg(r) > 0).length}

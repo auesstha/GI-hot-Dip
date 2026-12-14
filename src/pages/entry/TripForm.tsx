@@ -153,7 +153,7 @@ export default function TripForm() {
         <div>
           <label className={labelCls}>মালামাল — ঐচ্ছিক</label>
           <input type="text" value={goods} onChange={e => setGoods(e.target.value)}
-            placeholder="GI Wire, Black Wire..."
+            placeholder="GI Wire, MS Wire..."
             className={inputCls} />
         </div>
 

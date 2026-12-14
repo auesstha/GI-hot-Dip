@@ -182,7 +182,7 @@ export default function BhattiForm() {
               </select>
             </div>
             <div>
-              <label className="block text-xs font-semibold text-gray-500 mb-1">পণ্য (Black Wire)</label>
+              <label className="block text-xs font-semibold text-gray-500 mb-1">পণ্য (MS Wire)</label>
               <select value={productId} onChange={e => setProductId(e.target.value)}
                 className="w-full border border-gray-300 rounded-xl px-3 py-2.5 text-sm bg-white focus:outline-none focus:border-orange-500">
                 <option value="">— নির্বাচন করুন —</option>

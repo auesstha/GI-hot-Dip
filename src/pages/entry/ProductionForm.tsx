@@ -98,7 +98,12 @@ export default function ProductionForm() {
         note: note || null,
         created_by: profile!.id,
       })
-      if (err) throw err
+      if (err) {
+        if (err.code === '23505') {
+          throw new Error('এই তারিখে এই পণ্যের উৎপাদন ইতিমধ্যে এন্ট্রি করা হয়েছে। একই দিনে একই পণ্য দুইবার দেওয়া যাবে না।')
+        }
+        throw err
+      }
       setSuccess(true)
       setTimeout(() => navigate(-1), 1200)
     } catch (e: unknown) {
@@ -154,7 +159,7 @@ export default function ProductionForm() {
 
         {/* Source BW */}
         <div>
-          <label className="block text-xs font-semibold text-gray-500 mb-1">কাঁচামাল (Black Wire)</label>
+          <label className="block text-xs font-semibold text-gray-500 mb-1">কাঁচামাল (MS Wire)</label>
           <select value={sourceProductId} onChange={e => setSourceProductId(e.target.value)}
             className="w-full border border-gray-300 rounded-xl px-3 py-2.5 text-sm bg-white focus:outline-none focus:border-blue-500">
             <option value="">— নির্বাচন করুন —</option>

@@ -42,8 +42,8 @@ function fmt(n: number) {
 }
 
 const PRODUCT_TYPE_LABEL: Record<string, string> = {
-  black_wire:      'ব্ল্যাক ওয়্যার',
-  black_wire_pora: 'ব্ল্যাক ওয়্যার (পোড়া)',
+  black_wire:      'এমএস ওয়্যার',
+  black_wire_pora: 'এমএস ওয়্যার (পোড়া)',
   gi_wire:         'জিআই ওয়্যার',
   jhar_wire:       'ঝার ওয়্যার',
   scrap:           'স্ক্র্যাপ',

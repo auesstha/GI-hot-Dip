@@ -17,8 +17,8 @@ interface Product {
 }
 
 const TYPE_LABELS: Record<string, string> = {
-  black_wire: 'কালো তার',
-  black_wire_pora: 'পোড়া কালো তার',
+  black_wire: 'এমএস ওয়্যার',
+  black_wire_pora: 'এমএস ওয়্যার (পোড়া)',
   gi_wire: 'জিআই তার',
   jhar_wire: 'ঝার তার',
   scrap: 'স্ক্র্যাপ',
