@@ -38,11 +38,9 @@ export function usePushNotifications() {
   const subscribe = useCallback(async (): Promise<boolean> => {
     if (!supported || !user) return false
 
+    // Public VAPID key — safe to hardcode (it is not a secret)
     const vapidKey = import.meta.env.VITE_VAPID_PUBLIC_KEY as string | undefined
-    if (!vapidKey) {
-      console.warn('VITE_VAPID_PUBLIC_KEY not set')
-      return false
-    }
+      ?? 'BCMfTLr9S2kIyvzxjKhwMLJPcec9mV2EBaYexsqochv8Uhmfsx7o0aHBMUxY5SPYJrny1ginWUIKTDCC5YMLv4Y'
 
     setLoading(true)
     try {
