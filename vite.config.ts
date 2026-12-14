@@ -12,12 +12,15 @@ export default defineConfig({
       registerType: 'autoUpdate',
       injectRegister: 'auto',
       manifest: false,          // use our static public/manifest.json
+      strategies: 'injectManifest',
+      srcDir: 'src',
+      filename: 'sw.ts',
       includeAssets: ['icons/*.png', 'manifest.json', '_redirects', '_headers'],
-      workbox: {
+      injectManifest: {
         globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2}'],
-        runtimeCaching: [],
-        navigateFallback: '/index.html',
-        navigateFallbackDenylist: [/^\/api/, /^\/sw\.js/],
+      },
+      devOptions: {
+        enabled: false,
       },
     }),
     cloudflare(),

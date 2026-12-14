@@ -54,6 +54,14 @@ const NAV_SECTIONS = [
     ],
   },
   {
+    header: 'কাজ',
+    links: [
+      { label: 'আমার কাজ',           path: '/tasks',          icon: '✅' },
+      { label: 'ক্যালেন্ডার',         path: '/tasks/calendar', icon: '📅' },
+      { label: 'সব কাজ (অ্যাডমিন)',  path: '/admin/tasks',    icon: '📋' },
+    ],
+  },
+  {
     header: 'অ্যাডমিন',
     links: [
       { label: 'ব্যবহারকারী',      path: '/admin/users',   icon: '👥' },

@@ -66,6 +66,12 @@ import OrderList from './pages/orders/OrderList'
 import OrderNew from './pages/orders/OrderNew'
 import OrderDetail from './pages/orders/OrderDetail'
 import OrderEdit from './pages/orders/OrderEdit'
+import TaskList from './pages/tasks/TaskList'
+import TaskCalendar from './pages/tasks/TaskCalendar'
+import TaskNew from './pages/tasks/TaskNew'
+import TaskDetail from './pages/tasks/TaskDetail'
+import TaskEdit from './pages/tasks/TaskEdit'
+import AdminTaskList from './pages/admin/tasks/AdminTaskList'
 
 // Must be inside AuthProvider to call useAuth
 function RootRedirect() {
@@ -156,6 +162,13 @@ export default function App() {
           <Route path="/orders/new"      element={<ProtectedRoute><OrderNew /></ProtectedRoute>} />
           <Route path="/orders/:id"      element={<ProtectedRoute><OrderDetail /></ProtectedRoute>} />
           <Route path="/orders/:id/edit" element={<ProtectedRoute><OrderEdit /></ProtectedRoute>} />
+
+          <Route path="/tasks"              element={<ProtectedRoute><TaskList /></ProtectedRoute>} />
+          <Route path="/tasks/calendar"     element={<ProtectedRoute><TaskCalendar /></ProtectedRoute>} />
+          <Route path="/tasks/new"          element={<ProtectedRoute><TaskNew /></ProtectedRoute>} />
+          <Route path="/tasks/:id/edit"     element={<ProtectedRoute><TaskEdit /></ProtectedRoute>} />
+          <Route path="/tasks/:id"          element={<ProtectedRoute><TaskDetail /></ProtectedRoute>} />
+          <Route path="/admin/tasks"        element={<AdminRoute><AdminTaskList /></AdminRoute>} />
 
           <Route path="/help"          element={<ProtectedRoute><HelpCenter /></ProtectedRoute>} />
           <Route path="/help/:topicId" element={<ProtectedRoute><HelpDetail /></ProtectedRoute>} />
