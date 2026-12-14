@@ -674,36 +674,45 @@ begin
   from v_production_daily pd
   where pd.entry_date between p_start and p_end;
 
-  -- Bhatti loss cost
+  -- Bhatti LOSS: only closed lots; use return_date for period attribution
+  -- (open/partial lots are not a confirmed loss yet)
   select coalesce(sum((bl.sent_kg - bl.returned_kg) * coalesce(ac.avg_cost,0)), 0)
   into v_bhatti_loss_cost
   from bhatti_log bl
   join v_product_avg_cost ac on ac.product_id = bl.product_id
-  where bl.send_date between p_start and p_end;
+  where bl.status = 'closed'
+    and bl.return_date between p_start and p_end;
 
-  -- Worker weekly bills
+  -- Worker weekly bills: lateral join prevents duplicate salary rows
   select coalesce(sum(
     (aw.days_worked + aw.friday_extra_days) * (sh.salary / sh.paid_days_per_week) + aw.bonus
   ), 0)
   into v_worker_bill_cost
   from attendance_weekly aw
-  join salary_history sh on sh.worker_id = aw.worker_id
-    and sh.effective_from = (
-      select max(effective_from) from salary_history
-      where worker_id = aw.worker_id and effective_from <= aw.week_end
-    )
+  join lateral (
+    select salary, paid_days_per_week
+    from salary_history sh2
+    where sh2.worker_id = aw.worker_id and sh2.effective_from <= aw.week_end
+    order by sh2.effective_from desc limit 1
+  ) sh on true
   where aw.week_start between p_start and p_end;
 
-  -- Staff monthly bills
-  select coalesce(sum(sh.salary - sh.salary/30.0 * am.absent_days + am.bonus), 0)
+  -- Staff monthly bills: salary / (work_days_per_week × 52/12) per absent day
+  -- Consistent with v_monthly_payroll and AttendanceForm.tsx preview
+  select coalesce(sum(
+    sh.salary
+    - am.absent_days * (sh.salary / (sh.work_days_per_week * 52.0 / 12.0))
+    + am.bonus
+  ), 0)
   into v_staff_bill_cost
   from attendance_monthly am
-  join salary_history sh on sh.worker_id = am.worker_id
-    and sh.effective_from = (
-      select max(effective_from) from salary_history
-      where worker_id = am.worker_id
-        and effective_from <= (am.month + interval '1 month - 1 day')::date
-    )
+  join lateral (
+    select salary, work_days_per_week
+    from salary_history sh2
+    where sh2.worker_id = am.worker_id
+      and sh2.effective_from <= (am.month + interval '1 month - 1 day')::date
+    order by sh2.effective_from desc limit 1
+  ) sh on true
   where am.month between p_start and p_end;
 
   -- Outside labour bills
@@ -712,11 +721,12 @@ begin
   from outside_labour_bills
   where entry_date between p_start and p_end;
 
-  -- Bhatti job bills
+  -- Bhatti BILL: non-open lots (partial/closed); use return_date
   select coalesce(sum(bl.sent_kg * coalesce(bl.rate_per_kg,0)), 0)
   into v_bhatti_bill_cost
   from bhatti_log bl
-  where bl.send_date between p_start and p_end;
+  where bl.status <> 'open'
+    and bl.return_date between p_start and p_end;
 
   -- Truck from trips register (add to opex_truck)
   select v_opex_truck + coalesce(sum(tr.trip_count * tr.fare_per_trip), 0)
@@ -780,11 +790,21 @@ $$;
 create or replace function fn_net_position()
 returns numeric language sql stable as $$
   select
+    -- cash
     coalesce((select sum(balance) from v_cash_position), 0)
+    -- receivables (customers owe us)
     + coalesce((select sum(debit - credit) from v_customer_ledger), 0)
+    -- minus payables (we owe suppliers)
     - coalesce((select sum(debit - credit) from v_supplier_ledger), 0)
+    -- stock value
     + coalesce((select sum(stock_value) from v_product_stock), 0)
-    + coalesce((select sum(stock_value) from v_material_stock), 0);
+    + coalesce((select sum(stock_value) from v_material_stock), 0)
+    -- minus outstanding loan balances (money the company still owes)
+    - coalesce((
+        select sum(outstanding)
+        from v_loan_outstanding
+        where status = 'active'
+      ), 0);
 $$;
 
 -- ============================================================
@@ -1172,7 +1192,7 @@ select
     select sum(
       am.bonus
       + sh_m.salary
-      - am.absent_days * (sh_m.salary / sh_m.work_days_per_week)
+      - am.absent_days * (sh_m.salary / (sh_m.work_days_per_week * 52.0 / 12.0))
     )
     from attendance_monthly am
     join lateral (
@@ -1217,7 +1237,7 @@ select
     ), 0)
     +
     coalesce((
-      select sum(sh_m.salary - am.absent_days * (sh_m.salary / sh_m.work_days_per_week) + am.bonus)
+      select sum(sh_m.salary - am.absent_days * (sh_m.salary / (sh_m.work_days_per_week * 52.0 / 12.0)) + am.bonus)
       from attendance_monthly am
       join lateral (select salary, work_days_per_week from salary_history sh2
         where sh2.worker_id = am.worker_id
@@ -1320,11 +1340,12 @@ select
   p.name                                                                    as worker_name,
   am.month,
   sh.salary,
-  -- daily rate for absent deduction: salary ÷ work_days_per_week (stored as monthly work days)
-  am.absent_days * (sh.salary / sh.work_days_per_week)                     as absent_deduct,
+  -- daily rate = salary ÷ (work_days_per_week × 52/12)
+  -- 6 days/week → 26 working days/month; 5 days/week → 21.67 days/month
+  am.absent_days * (sh.salary / (sh.work_days_per_week * 52.0 / 12.0))    as absent_deduct,
   am.bonus,
   -- bill = salary − absent_deduct + bonus
-  sh.salary - am.absent_days * (sh.salary / sh.work_days_per_week) + am.bonus as bill,
+  sh.salary - am.absent_days * (sh.salary / (sh.work_days_per_week * 52.0 / 12.0)) + am.bonus as bill,
   -- cash payments in calendar month
   coalesce((
     select sum(coalesce(t.amount_input,
@@ -1337,7 +1358,7 @@ select
       and t.is_deleted = false
   ), 0)                                                                     as cash_paid,
   -- balance = bill - cash_paid - advance_this_month
-  ( sh.salary - am.absent_days * (sh.salary / sh.work_days_per_week) + am.bonus )
+  ( sh.salary - am.absent_days * (sh.salary / (sh.work_days_per_week * 52.0 / 12.0)) + am.bonus )
   - coalesce((
       select sum(coalesce(t.amount_input,
         greatest(coalesce(t.qty_in_kg,0),coalesce(t.qty_out_kg,0),0)*coalesce(t.rate,0)

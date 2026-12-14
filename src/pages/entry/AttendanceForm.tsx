@@ -146,8 +146,9 @@ export default function AttendanceForm() {
 
   const selectedWeeklyWorker = weeklyWorkers.find(w => w.id === wWorkerId) ?? null
   const effectiveSal = selectedWeeklyWorker ? getEffectiveSalary(selectedWeeklyWorker.salaryRows, weekEnd) : null
+  // Use paid_days_per_week (days company pays for) — matches v_weekly_payroll SQL
   const dailyRate = effectiveSal
-    ? effectiveSal.salary / (effectiveSal.work_days_per_week || 6)
+    ? effectiveSal.salary / (effectiveSal.paid_days_per_week || effectiveSal.work_days_per_week || 6)
     : 0
   const wDays = parseFloat(daysWorked) || 0
   const wFriday = parseFloat(fridayExtra) || 0

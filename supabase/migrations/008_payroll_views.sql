@@ -44,7 +44,7 @@ select
     select sum(
       am.bonus
       + sh_m.salary
-      - am.absent_days * (sh_m.salary / sh_m.work_days_per_week)
+      - am.absent_days * (sh_m.salary / (sh_m.work_days_per_week * 52.0 / 12.0))
     )
     from attendance_monthly am
     join lateral (
@@ -89,7 +89,7 @@ select
     ), 0)
     +
     coalesce((
-      select sum(sh_m.salary - am.absent_days * (sh_m.salary / sh_m.work_days_per_week) + am.bonus)
+      select sum(sh_m.salary - am.absent_days * (sh_m.salary / (sh_m.work_days_per_week * 52.0 / 12.0)) + am.bonus)
       from attendance_monthly am
       join lateral (select salary, work_days_per_week from salary_history sh2
         where sh2.worker_id = am.worker_id
@@ -192,11 +192,12 @@ select
   p.name                                                                    as worker_name,
   am.month,
   sh.salary,
-  -- daily rate for absent deduction: salary ÷ work_days_per_week (stored as monthly work days)
-  am.absent_days * (sh.salary / sh.work_days_per_week)                     as absent_deduct,
+  -- daily rate = salary ÷ (work_days_per_week × 52/12)
+  -- 6 days/week → 26 working days/month; 5 days/week → 21.67 days/month
+  am.absent_days * (sh.salary / (sh.work_days_per_week * 52.0 / 12.0))    as absent_deduct,
   am.bonus,
   -- bill = salary − absent_deduct + bonus
-  sh.salary - am.absent_days * (sh.salary / sh.work_days_per_week) + am.bonus as bill,
+  sh.salary - am.absent_days * (sh.salary / (sh.work_days_per_week * 52.0 / 12.0)) + am.bonus as bill,
   -- cash payments in calendar month
   coalesce((
     select sum(coalesce(t.amount_input,
@@ -209,7 +210,7 @@ select
       and t.is_deleted = false
   ), 0)                                                                     as cash_paid,
   -- balance = bill - cash_paid - advance_this_month
-  ( sh.salary - am.absent_days * (sh.salary / sh.work_days_per_week) + am.bonus )
+  ( sh.salary - am.absent_days * (sh.salary / (sh.work_days_per_week * 52.0 / 12.0)) + am.bonus )
   - coalesce((
       select sum(coalesce(t.amount_input,
         greatest(coalesce(t.qty_in_kg,0),coalesce(t.qty_out_kg,0),0)*coalesce(t.rate,0)

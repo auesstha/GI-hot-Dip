@@ -36,12 +36,12 @@ interface PLRow {
 }
 
 function todayStr() {
-  return new Date().toISOString().slice(0, 10)
+  return new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Dhaka' })
 }
 
 function firstOfMonthStr() {
-  const d = new Date()
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-01`
+  const s = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Dhaka' })
+  return s.slice(0, 7) + '-01'
 }
 
 function AmountRow({ label, value, bold, indent }: { label: string; value: number; bold?: boolean; indent?: boolean }) {
