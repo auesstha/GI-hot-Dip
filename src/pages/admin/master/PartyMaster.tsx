@@ -36,6 +36,61 @@ const BLANK: Omit<Party, 'id'> = {
 
 interface Toast { message: string; type: 'success' | 'error' }
 
+// ── Extracted outside component to prevent remount on every render ──
+function FormFields({ form, setForm, nameErr }: {
+  form: Omit<Party, 'id'>
+  setForm: (f: Omit<Party, 'id'>) => void
+  nameErr: string
+}) {
+  return (
+    <div className="space-y-3 mt-3">
+      <div>
+        <label className="text-xs text-gray-500 font-medium">নাম *</label>
+        <input className={`w-full border rounded-xl px-3 py-2 text-sm mt-1 ${nameErr ? 'border-red-400' : 'border-gray-200'}`}
+          value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} placeholder="পার্টির নাম" />
+        {nameErr && <p className="text-xs text-red-500 mt-1">{nameErr}</p>}
+      </div>
+      <div>
+        <label className="text-xs text-gray-500 font-medium">ধরন</label>
+        <select className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm mt-1 bg-white"
+          value={form.type} onChange={e => setForm({ ...form, type: e.target.value })}>
+          {Object.entries(TYPE_LABELS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+        </select>
+      </div>
+      <div>
+        <label className="text-xs text-gray-500 font-medium">ফোন</label>
+        <input className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm mt-1"
+          value={form.phone ?? ''} onChange={e => setForm({ ...form, phone: e.target.value })} placeholder="মোবাইল নম্বর" />
+      </div>
+      <div>
+        <label className="text-xs text-gray-500 font-medium">ঠিকানা</label>
+        <input className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm mt-1"
+          value={form.address ?? ''} onChange={e => setForm({ ...form, address: e.target.value })} placeholder="ঠিকানা" />
+      </div>
+      <div>
+        <label className="text-xs text-gray-500 font-medium">প্রারম্ভিক বকেয়া</label>
+        <input type="number" className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm mt-1"
+          value={form.opening_due} onChange={e => setForm({ ...form, opening_due: Number(e.target.value) })} />
+      </div>
+      {form.type === 'customer' && (
+        <div>
+          <label className="text-xs text-gray-500 font-medium">ক্রেডিট লিমিট</label>
+          <input type="number" className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm mt-1"
+            value={form.credit_limit} onChange={e => setForm({ ...form, credit_limit: Number(e.target.value) })} />
+        </div>
+      )}
+      <div className="flex items-center gap-3">
+        <label className="text-xs text-gray-500 font-medium">স্ট্যাটাস</label>
+        <button type="button"
+          onClick={() => setForm({ ...form, status: form.status === 'active' ? 'inactive' : 'active' })}
+          className={`px-3 py-1 rounded-full text-xs font-medium ${form.status === 'active' ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-500'}`}>
+          {form.status === 'active' ? 'সক্রিয়' : 'নিষ্ক্রিয়'}
+        </button>
+      </div>
+    </div>
+  )
+}
+
 export default function PartyMaster() {
   const { profile } = useAuth()
   const navigate = useNavigate()
@@ -140,58 +195,6 @@ export default function PartyMaster() {
     { key: 'worker', label: 'শ্রমিক' },
     { key: 'others', label: 'অন্যান্য' },
   ]
-
-  const FormFields = ({ form, setForm, nameErr }: {
-    form: Omit<Party, 'id'>
-    setForm: (f: Omit<Party, 'id'>) => void
-    nameErr: string
-  }) => (
-    <div className="space-y-3 mt-3">
-      <div>
-        <label className="text-xs text-gray-500 font-medium">নাম *</label>
-        <input className={`w-full border rounded-xl px-3 py-2 text-sm mt-1 ${nameErr ? 'border-red-400' : 'border-gray-200'}`}
-          value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} placeholder="পার্টির নাম" />
-        {nameErr && <p className="text-xs text-red-500 mt-1">{nameErr}</p>}
-      </div>
-      <div>
-        <label className="text-xs text-gray-500 font-medium">ধরন</label>
-        <select className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm mt-1 bg-white"
-          value={form.type} onChange={e => setForm({ ...form, type: e.target.value })}>
-          {Object.entries(TYPE_LABELS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-        </select>
-      </div>
-      <div>
-        <label className="text-xs text-gray-500 font-medium">ফোন</label>
-        <input className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm mt-1"
-          value={form.phone ?? ''} onChange={e => setForm({ ...form, phone: e.target.value })} placeholder="মোবাইল নম্বর" />
-      </div>
-      <div>
-        <label className="text-xs text-gray-500 font-medium">ঠিকানা</label>
-        <input className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm mt-1"
-          value={form.address ?? ''} onChange={e => setForm({ ...form, address: e.target.value })} placeholder="ঠিকানা" />
-      </div>
-      <div>
-        <label className="text-xs text-gray-500 font-medium">প্রারম্ভিক বকেয়া</label>
-        <input type="number" className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm mt-1"
-          value={form.opening_due} onChange={e => setForm({ ...form, opening_due: Number(e.target.value) })} />
-      </div>
-      {form.type === 'customer' && (
-        <div>
-          <label className="text-xs text-gray-500 font-medium">ক্রেডিট লিমিট</label>
-          <input type="number" className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm mt-1"
-            value={form.credit_limit} onChange={e => setForm({ ...form, credit_limit: Number(e.target.value) })} />
-        </div>
-      )}
-      <div className="flex items-center gap-3">
-        <label className="text-xs text-gray-500 font-medium">স্ট্যাটাস</label>
-        <button type="button"
-          onClick={() => setForm({ ...form, status: form.status === 'active' ? 'inactive' : 'active' })}
-          className={`px-3 py-1 rounded-full text-xs font-medium ${form.status === 'active' ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-500'}`}>
-          {form.status === 'active' ? 'সক্রিয়' : 'নিষ্ক্রিয়'}
-        </button>
-      </div>
-    </div>
-  )
 
   return (
     <div className="min-h-screen bg-gray-50">

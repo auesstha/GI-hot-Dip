@@ -13,6 +13,32 @@ const BLANK: Omit<CostCenter, 'id'> = { name: '', status: 'active' }
 
 interface Toast { message: string; type: 'success' | 'error' }
 
+// ── Extracted outside component to prevent remount on every render ──
+function FormFields({ form, setForm, nameErr }: {
+  form: Omit<CostCenter, 'id'>
+  setForm: (f: Omit<CostCenter, 'id'>) => void
+  nameErr: string
+}) {
+  return (
+    <div className="space-y-3 mt-3">
+      <div>
+        <label className="text-xs text-gray-500 font-medium">নাম *</label>
+        <input className={`w-full border rounded-xl px-3 py-2 text-sm mt-1 ${nameErr ? 'border-red-400' : 'border-gray-200'}`}
+          value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} placeholder="কস্ট সেন্টারের নাম" />
+        {nameErr && <p className="text-xs text-red-500 mt-1">{nameErr}</p>}
+      </div>
+      <div className="flex items-center gap-3">
+        <label className="text-xs text-gray-500 font-medium">স্ট্যাটাস</label>
+        <button type="button"
+          onClick={() => setForm({ ...form, status: form.status === 'active' ? 'inactive' : 'active' })}
+          className={`px-3 py-1 rounded-full text-xs font-medium ${form.status === 'active' ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-500'}`}>
+          {form.status === 'active' ? 'সক্রিয়' : 'নিষ্ক্রিয়'}
+        </button>
+      </div>
+    </div>
+  )
+}
+
 export default function CostCenterMaster() {
   const { profile } = useAuth()
   const navigate = useNavigate()
@@ -87,29 +113,6 @@ export default function CostCenterMaster() {
     if (a.status === b.status) return a.name.localeCompare(b.name)
     return a.status === 'active' ? -1 : 1
   })
-
-  const FormFields = ({ form, setForm, nameErr }: {
-    form: Omit<CostCenter, 'id'>
-    setForm: (f: Omit<CostCenter, 'id'>) => void
-    nameErr: string
-  }) => (
-    <div className="space-y-3 mt-3">
-      <div>
-        <label className="text-xs text-gray-500 font-medium">নাম *</label>
-        <input className={`w-full border rounded-xl px-3 py-2 text-sm mt-1 ${nameErr ? 'border-red-400' : 'border-gray-200'}`}
-          value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} placeholder="কস্ট সেন্টারের নাম" />
-        {nameErr && <p className="text-xs text-red-500 mt-1">{nameErr}</p>}
-      </div>
-      <div className="flex items-center gap-3">
-        <label className="text-xs text-gray-500 font-medium">স্ট্যাটাস</label>
-        <button type="button"
-          onClick={() => setForm({ ...form, status: form.status === 'active' ? 'inactive' : 'active' })}
-          className={`px-3 py-1 rounded-full text-xs font-medium ${form.status === 'active' ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-500'}`}>
-          {form.status === 'active' ? 'সক্রিয়' : 'নিষ্ক্রিয়'}
-        </button>
-      </div>
-    </div>
-  )
 
   return (
     <div className="min-h-screen bg-gray-50">

@@ -89,7 +89,7 @@ export default function PLReport() {
     setLoading(false)
   }
 
-  const grossProfit = data ? data.net_income - data.total_production_cost : 0
+  const grossProfit = data?.gross_profit ?? 0
   const isNetPos = data ? data.net_profit >= 0 : true
 
   return (

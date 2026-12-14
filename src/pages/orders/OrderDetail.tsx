@@ -272,10 +272,15 @@ export default function OrderDetail() {
     const totalDelivered = (its as Array<{ delivered_kg: number }>).reduce((s, i) => s + i.delivered_kg, 0)
     const totalRemaining = (its as Array<{ remaining_kg: number }>).reduce((s, i) => s + i.remaining_kg, 0)
 
-    let status = 'confirmed'
-    if (totalDelivered === 0) status = 'pending_delivery'
-    else if (totalRemaining <= 0) status = 'fully_delivered'
+    // Fetch current status so we don't clobber 'stock_shortage' or other flags
+    const { data: currentOrder } = await supabase
+      .from('market_orders').select('status').eq('id', id).single()
+    const currentStatus = (currentOrder as { status: string } | null)?.status ?? 'confirmed'
+
+    let status = currentStatus
+    if (totalRemaining <= 0) status = 'fully_delivered'
     else if (totalDelivered > 0) status = 'partially_delivered'
+    else status = 'pending_delivery'
 
     await supabase.from('market_orders').update({ status, updated_by: profile!.id, updated_at: new Date().toISOString() }).eq('id', id)
   }
@@ -417,7 +422,7 @@ export default function OrderDetail() {
             </div>
             <div className="flex justify-between">
               <span className="text-gray-500">বাকি</span>
-              <span className="font-bold text-orange-600">{fmt1(order.total_remaining_kg / (items[0]?.kg_per_piece || 50))} পিস ({fmt1(order.total_remaining_kg)} KG)</span>
+              <span className="font-bold text-orange-600">{fmt1(items.reduce((s, i) => s + i.remaining_pieces, 0))} পিস ({fmt1(order.total_remaining_kg)} KG)</span>
             </div>
           </div>
           {order.notes && (
@@ -505,7 +510,8 @@ export default function OrderDetail() {
                 const totalKg = d.items.reduce((s, di) => s + di.delivered_kg, 0)
                 const totalPieces = d.items.reduce((s, di) => {
                   const item = items.find(i => i.id === di.order_item_id)
-                  return s + di.delivered_kg / (item?.kg_per_piece ?? 50)
+                  if (!item || item.kg_per_piece <= 0) return s
+                  return s + di.delivered_kg / item.kg_per_piece
                 }, 0)
                 return (
                   <div key={d.id} className="px-4 py-3">

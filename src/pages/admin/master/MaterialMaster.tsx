@@ -24,6 +24,58 @@ const BLANK: Omit<Material, 'id'> = {
 
 interface Toast { message: string; type: 'success' | 'error' }
 
+// ── Extracted outside component to prevent remount on every render ──
+function FormFields({ form, setForm, nameErr }: {
+  form: Omit<Material, 'id'>
+  setForm: (f: Omit<Material, 'id'>) => void
+  nameErr: string
+}) {
+  return (
+    <div className="space-y-3 mt-3">
+      <div>
+        <label className="text-xs text-gray-500 font-medium">নাম *</label>
+        <input className={`w-full border rounded-xl px-3 py-2 text-sm mt-1 ${nameErr ? 'border-red-400' : 'border-gray-200'}`}
+          value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} placeholder="উপাদানের নাম" />
+        {nameErr && <p className="text-xs text-red-500 mt-1">{nameErr}</p>}
+      </div>
+      <div className="grid grid-cols-2 gap-2">
+        <div>
+          <label className="text-xs text-gray-500 font-medium">একক</label>
+          <input className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm mt-1"
+            value={form.unit} onChange={e => setForm({ ...form, unit: e.target.value })} placeholder="KG" />
+        </div>
+        <div>
+          <label className="text-xs text-gray-500 font-medium">ক্যাটাগরি</label>
+          <select className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm mt-1 bg-white"
+            value={form.category} onChange={e => setForm({ ...form, category: e.target.value })}>
+            {Object.entries(CAT_LABELS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+          </select>
+        </div>
+      </div>
+      <div className="grid grid-cols-2 gap-2">
+        <div>
+          <label className="text-xs text-gray-500 font-medium">প্রারম্ভিক পরিমাণ</label>
+          <input type="number" className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm mt-1"
+            value={form.opening_qty} onChange={e => setForm({ ...form, opening_qty: Number(e.target.value) })} />
+        </div>
+        <div>
+          <label className="text-xs text-gray-500 font-medium">প্রারম্ভিক দর</label>
+          <input type="number" className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm mt-1"
+            value={form.opening_rate} onChange={e => setForm({ ...form, opening_rate: Number(e.target.value) })} />
+        </div>
+      </div>
+      <div className="flex items-center gap-3">
+        <label className="text-xs text-gray-500 font-medium">স্ট্যাটাস</label>
+        <button type="button"
+          onClick={() => setForm({ ...form, status: form.status === 'active' ? 'inactive' : 'active' })}
+          className={`px-3 py-1 rounded-full text-xs font-medium ${form.status === 'active' ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-500'}`}>
+          {form.status === 'active' ? 'সক্রিয়' : 'নিষ্ক্রিয়'}
+        </button>
+      </div>
+    </div>
+  )
+}
+
 export default function MaterialMaster() {
   const { profile } = useAuth()
   const navigate = useNavigate()
@@ -103,55 +155,6 @@ export default function MaterialMaster() {
     if (a.status === b.status) return a.name.localeCompare(b.name)
     return a.status === 'active' ? -1 : 1
   })
-
-  const FormFields = ({ form, setForm, nameErr }: {
-    form: Omit<Material, 'id'>
-    setForm: (f: Omit<Material, 'id'>) => void
-    nameErr: string
-  }) => (
-    <div className="space-y-3 mt-3">
-      <div>
-        <label className="text-xs text-gray-500 font-medium">নাম *</label>
-        <input className={`w-full border rounded-xl px-3 py-2 text-sm mt-1 ${nameErr ? 'border-red-400' : 'border-gray-200'}`}
-          value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} placeholder="উপাদানের নাম" />
-        {nameErr && <p className="text-xs text-red-500 mt-1">{nameErr}</p>}
-      </div>
-      <div className="grid grid-cols-2 gap-2">
-        <div>
-          <label className="text-xs text-gray-500 font-medium">একক</label>
-          <input className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm mt-1"
-            value={form.unit} onChange={e => setForm({ ...form, unit: e.target.value })} placeholder="KG" />
-        </div>
-        <div>
-          <label className="text-xs text-gray-500 font-medium">ক্যাটাগরি</label>
-          <select className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm mt-1 bg-white"
-            value={form.category} onChange={e => setForm({ ...form, category: e.target.value })}>
-            {Object.entries(CAT_LABELS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-          </select>
-        </div>
-      </div>
-      <div className="grid grid-cols-2 gap-2">
-        <div>
-          <label className="text-xs text-gray-500 font-medium">প্রারম্ভিক পরিমাণ</label>
-          <input type="number" className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm mt-1"
-            value={form.opening_qty} onChange={e => setForm({ ...form, opening_qty: Number(e.target.value) })} />
-        </div>
-        <div>
-          <label className="text-xs text-gray-500 font-medium">প্রারম্ভিক দর</label>
-          <input type="number" className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm mt-1"
-            value={form.opening_rate} onChange={e => setForm({ ...form, opening_rate: Number(e.target.value) })} />
-        </div>
-      </div>
-      <div className="flex items-center gap-3">
-        <label className="text-xs text-gray-500 font-medium">স্ট্যাটাস</label>
-        <button type="button"
-          onClick={() => setForm({ ...form, status: form.status === 'active' ? 'inactive' : 'active' })}
-          className={`px-3 py-1 rounded-full text-xs font-medium ${form.status === 'active' ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-500'}`}>
-          {form.status === 'active' ? 'সক্রিয়' : 'নিষ্ক্রিয়'}
-        </button>
-      </div>
-    </div>
-  )
 
   return (
     <div className="min-h-screen bg-gray-50">

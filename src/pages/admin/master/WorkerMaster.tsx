@@ -34,6 +34,51 @@ const BLANK_SALARY = { effective_from: '', salary: 0, work_days_per_week: 6, pai
 
 interface Toast { message: string; type: 'success' | 'error' }
 
+// ── Extracted outside component to prevent remount on every render ──
+function WorkerFormFields({ form, setForm, parties }: {
+  form: typeof BLANK_WORKER; setForm: (f: typeof BLANK_WORKER) => void; parties: Party[]
+}) {
+  return (
+    <div className="space-y-3 mt-3">
+      <div>
+        <label className="text-xs text-gray-500 font-medium">শ্রমিক (পার্টি) *</label>
+        <select className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm mt-1 bg-white"
+          value={form.party_id} onChange={e => setForm({ ...form, party_id: e.target.value })}>
+          <option value="">-- বাছাই করুন --</option>
+          {parties.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+        </select>
+      </div>
+      <div>
+        <label className="text-xs text-gray-500 font-medium">পদবি</label>
+        <input className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm mt-1"
+          value={form.designation ?? ''} onChange={e => setForm({ ...form, designation: e.target.value })} placeholder="যেমন: অপারেটর" />
+      </div>
+      <div className="grid grid-cols-2 gap-2">
+        <div>
+          <label className="text-xs text-gray-500 font-medium">বেতনের ধরন</label>
+          <select className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm mt-1 bg-white"
+            value={form.pay_type} onChange={e => setForm({ ...form, pay_type: e.target.value })}>
+            {Object.entries(PAY_LABELS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+          </select>
+        </div>
+        <div>
+          <label className="text-xs text-gray-500 font-medium">টিম</label>
+          <input className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm mt-1"
+            value={form.team ?? ''} onChange={e => setForm({ ...form, team: e.target.value })} placeholder="টিম নাম" />
+        </div>
+      </div>
+      <div className="flex items-center gap-3">
+        <label className="text-xs text-gray-500 font-medium">স্ট্যাটাস</label>
+        <button type="button"
+          onClick={() => setForm({ ...form, status: form.status === 'active' ? 'inactive' : 'active' })}
+          className={`px-3 py-1 rounded-full text-xs font-medium ${form.status === 'active' ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-500'}`}>
+          {form.status === 'active' ? 'সক্রিয়' : 'নিষ্ক্রিয়'}
+        </button>
+      </div>
+    </div>
+  )
+}
+
 export default function WorkerMaster() {
   const { profile } = useAuth()
   const navigate = useNavigate()
@@ -147,48 +192,6 @@ export default function WorkerMaster() {
     })
   }
 
-  const WorkerFormFields = ({ form, setForm }: {
-    form: typeof BLANK_WORKER; setForm: (f: typeof BLANK_WORKER) => void
-  }) => (
-    <div className="space-y-3 mt-3">
-      <div>
-        <label className="text-xs text-gray-500 font-medium">শ্রমিক (পার্টি) *</label>
-        <select className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm mt-1 bg-white"
-          value={form.party_id} onChange={e => setForm({ ...form, party_id: e.target.value })}>
-          <option value="">-- বাছাই করুন --</option>
-          {parties.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
-        </select>
-      </div>
-      <div>
-        <label className="text-xs text-gray-500 font-medium">পদবি</label>
-        <input className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm mt-1"
-          value={form.designation ?? ''} onChange={e => setForm({ ...form, designation: e.target.value })} placeholder="যেমন: অপারেটর" />
-      </div>
-      <div className="grid grid-cols-2 gap-2">
-        <div>
-          <label className="text-xs text-gray-500 font-medium">বেতনের ধরন</label>
-          <select className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm mt-1 bg-white"
-            value={form.pay_type} onChange={e => setForm({ ...form, pay_type: e.target.value })}>
-            {Object.entries(PAY_LABELS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-          </select>
-        </div>
-        <div>
-          <label className="text-xs text-gray-500 font-medium">টিম</label>
-          <input className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm mt-1"
-            value={form.team ?? ''} onChange={e => setForm({ ...form, team: e.target.value })} placeholder="টিম নাম" />
-        </div>
-      </div>
-      <div className="flex items-center gap-3">
-        <label className="text-xs text-gray-500 font-medium">স্ট্যাটাস</label>
-        <button type="button"
-          onClick={() => setForm({ ...form, status: form.status === 'active' ? 'inactive' : 'active' })}
-          className={`px-3 py-1 rounded-full text-xs font-medium ${form.status === 'active' ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-500'}`}>
-          {form.status === 'active' ? 'সক্রিয়' : 'নিষ্ক্রিয়'}
-        </button>
-      </div>
-    </div>
-  )
-
   const sorted = [...workers].sort((a, b) => {
     if (a.status === b.status) return (a.party?.name ?? '').localeCompare(b.party?.name ?? '')
     return a.status === 'active' ? -1 : 1
@@ -223,7 +226,7 @@ export default function WorkerMaster() {
         {showNew && (
           <div className="bg-white rounded-2xl shadow-sm p-4 mb-4">
             <p className="text-sm font-bold text-gray-700">নতুন শ্রমিক</p>
-            <WorkerFormFields form={newForm} setForm={setNewForm} />
+            <WorkerFormFields form={newForm} setForm={setNewForm} parties={parties} />
             <div className="flex gap-2 mt-4">
               <button onClick={handleCreate} disabled={saving}
                 className="flex-1 bg-blue-700 text-white rounded-xl py-2.5 text-sm font-semibold disabled:opacity-60 active:opacity-80">
@@ -275,7 +278,7 @@ export default function WorkerMaster() {
                 {/* Edit form */}
                 {editId === w.id && isAdmin && (
                   <div className="px-4 pb-4 border-t border-gray-100">
-                    <WorkerFormFields form={editForm} setForm={setEditForm} />
+                    <WorkerFormFields form={editForm} setForm={setEditForm} parties={parties} />
                     <div className="flex gap-2 mt-4">
                       <button onClick={handleUpdate} disabled={saving}
                         className="flex-1 bg-blue-700 text-white rounded-xl py-2.5 text-sm font-semibold disabled:opacity-60 active:opacity-80">

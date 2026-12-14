@@ -135,8 +135,9 @@ export default function AttendanceForm() {
   const selectedMonthlyWorker = monthlyWorkers.find(w => w.id === mWorkerId) ?? null
   const mAbsent = parseFloat(absentDays) || 0
   const mBonusVal = parseFloat(mBonus) || 0
+  // Monthly daily rate = salary ÷ (work_days_per_week × 4.33 weeks/month ≈ 26 days)
   const monthlyDailyRate = selectedMonthlyWorker
-    ? selectedMonthlyWorker.salary / (selectedMonthlyWorker.work_days_per_week || 26)
+    ? selectedMonthlyWorker.salary / ((selectedMonthlyWorker.work_days_per_week || 6) * 4.33)
     : 0
   const monthlyBill = selectedMonthlyWorker
     ? selectedMonthlyWorker.salary - mAbsent * monthlyDailyRate + mBonusVal
