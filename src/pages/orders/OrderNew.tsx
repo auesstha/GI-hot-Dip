@@ -27,8 +27,11 @@ interface StockInfo {
   available_pieces: number
 }
 
+type WireCategory = 'gi_wire' | 'black_wire'
+
 interface OrderItem {
   key: number
+  wire_category: WireCategory
   product_id: string
   product_name: string
   product_size: string
@@ -165,6 +168,7 @@ export default function OrderNew() {
   function addItem() {
     setItems(prev => [...prev, {
       key: nextKey(),
+      wire_category: 'gi_wire',
       product_id: '',
       product_name: '',
       product_size: '',
@@ -174,6 +178,13 @@ export default function OrderNew() {
       mode: 'pieces',
       stock: null,
     }])
+  }
+
+  function handleWireCategoryChange(key: number, cat: WireCategory) {
+    setItems(prev => prev.map(i => i.key === key
+      ? { ...i, wire_category: cat, product_id: '', product_name: '', product_size: '', stock: null }
+      : i
+    ))
   }
 
   function removeItem(key: number) {
@@ -372,19 +383,52 @@ export default function OrderNew() {
                     className="w-7 h-7 bg-red-50 text-red-500 rounded-full flex items-center justify-center active:bg-red-100 text-lg leading-none">×</button>
                 </div>
 
-                {/* Product select */}
+                {/* Wire category toggle */}
                 <div>
-                  <label className="block text-xs font-semibold text-gray-500 mb-1">পণ্য (SWG) *</label>
+                  <label className="block text-xs font-semibold text-gray-500 mb-1.5">তারের ধরন *</label>
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      onClick={() => handleWireCategoryChange(item.key, 'gi_wire')}
+                      className={`flex-1 py-2 rounded-xl text-xs font-bold border-2 transition-colors ${
+                        item.wire_category === 'gi_wire'
+                          ? 'bg-indigo-600 border-indigo-600 text-white'
+                          : 'bg-white border-gray-200 text-gray-500'
+                      }`}>
+                      🔩 জিআই ওয়্যার
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleWireCategoryChange(item.key, 'black_wire')}
+                      className={`flex-1 py-2 rounded-xl text-xs font-bold border-2 transition-colors ${
+                        item.wire_category === 'black_wire'
+                          ? 'bg-gray-700 border-gray-700 text-white'
+                          : 'bg-white border-gray-200 text-gray-500'
+                      }`}>
+                      ⚫ ব্ল্যাক ওয়্যার
+                    </button>
+                  </div>
+                </div>
+
+                {/* Product select — filtered by wire category */}
+                <div>
+                  <label className="block text-xs font-semibold text-gray-500 mb-1">
+                    {item.wire_category === 'gi_wire' ? 'সাইজ (SWG) *' : 'পণ্য (SWG) *'}
+                  </label>
                   <select value={item.product_id} onChange={e => handleProductChange(item.key, e.target.value)}
                     className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm bg-gray-50 focus:outline-none focus:border-indigo-400 focus:bg-white">
-                    <option value="">— পণ্য বেছে নিন —</option>
-                    {products.map(p => (
-                      <option key={p.id} value={p.id}
-                        disabled={usedProductIds.has(p.id) && p.id !== item.product_id}>
-                        {p.name} {p.size ? `(${p.size} SWG)` : ''}
-                        {usedProductIds.has(p.id) && p.id !== item.product_id ? ' ✓' : ''}
-                      </option>
-                    ))}
+                    <option value="">— {item.wire_category === 'gi_wire' ? 'সাইজ বেছে নিন' : 'পণ্য বেছে নিন'} —</option>
+                    {products
+                      .filter(p => p.type === item.wire_category)
+                      .map(p => (
+                        <option key={p.id} value={p.id}
+                          disabled={usedProductIds.has(p.id) && p.id !== item.product_id}>
+                          {item.wire_category === 'gi_wire'
+                            ? `${p.size} SWG`
+                            : `${p.name}${p.size ? ` (${p.size} SWG)` : ''}`}
+                          {usedProductIds.has(p.id) && p.id !== item.product_id ? ' ✓' : ''}
+                        </option>
+                      ))}
                   </select>
                 </div>
 
@@ -449,7 +493,11 @@ export default function OrderNew() {
             <h3 className="text-xs font-bold text-indigo-700 mb-2 uppercase tracking-wide">অর্ডার সারসংক্ষেপ</h3>
             {items.filter(i => i.product_id && resolvedKg(i) > 0).map(i => (
               <div key={i.key} className="flex justify-between text-sm py-0.5">
-                <span className="text-gray-700">{i.product_name || '—'}</span>
+                <span className="text-gray-700">
+                  {i.wire_category === 'gi_wire' && i.product_size
+                    ? `জিআই ${i.product_size} SWG`
+                    : i.product_name || '—'}
+                </span>
                 <span className="font-semibold text-gray-800">
                   {fmt1(resolvedPieces(i))} পিস ({fmt1(resolvedKg(i))} KG)
                 </span>
