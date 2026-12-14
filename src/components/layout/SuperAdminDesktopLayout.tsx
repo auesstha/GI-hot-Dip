@@ -1,6 +1,7 @@
 import { useNavigate, useLocation } from 'react-router'
 import type { ReactNode } from 'react'
 import { useAuth } from '../../contexts/AuthContext'
+import { CHANGELOG } from '../../data/changelog'
 
 // ── Nav structure ────────────────────────────────────────────────
 const NAV_SECTIONS = [
@@ -147,6 +148,16 @@ export default function SuperAdminDesktopLayout({ children }: Props) {
             <div className="min-w-0 flex-1">
               <p className="text-white text-xs font-semibold truncate">{displayName}</p>
               <p className="text-green-400 text-[10px] truncate">{email}</p>
+              <button
+                onClick={() => navigate('/admin/version')}
+                className="mt-1 flex items-center gap-1 group"
+                title="ভার্সন ইতিহাস দেখুন"
+              >
+                <span className="w-1.5 h-1.5 rounded-full bg-green-400 animate-pulse flex-shrink-0" />
+                <span className="text-green-300 text-[10px] font-bold group-hover:text-white transition-colors">
+                  {CHANGELOG[0].version}
+                </span>
+              </button>
             </div>
           </div>
           <button
