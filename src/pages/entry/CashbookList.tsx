@@ -41,7 +41,11 @@ export default function CashbookList() {
   const [dateFrom, setDateFrom] = useState('')
   const [dateTo, setDateTo] = useState('')
   const [deleteTarget, setDeleteTarget] = useState<TxnRow | null>(null)
-  const [toast, setToast] = useState<{ msg: string; ok: boolean } | null>(null)
+  const [toast,        setToast]        = useState<{ msg: string; ok: boolean } | null>(null)
+  const [expandedId,   setExpandedId]   = useState<string | null>(null)
+  const [rateEditId,   setRateEditId]   = useState<string | null>(null)
+  const [rateInput,    setRateInput]    = useState('')
+  const [rateSaving,   setRateSaving]   = useState(false)
 
   function showToast(msg: string, ok: boolean) {
     setToast({ msg, ok })
@@ -110,6 +114,25 @@ export default function CashbookList() {
     })
     showToast('এন্ট্রি মুছে ফেলা হয়েছে।', true)
     setDeleteTarget(null)
+    fetchRows()
+  }
+
+  async function handleSaveRate(txn: TxnRow) {
+    const rateVal = parseFloat(rateInput)
+    if (!rateVal || rateVal <= 0) { showToast('সঠিক রেট দিন', false); return }
+    setRateSaving(true)
+    const { error } = await supabase
+      .from('transactions')
+      .update({ rate: rateVal, rate_status: 'confirmed', updated_by: profile!.id, updated_at: new Date().toISOString() })
+      .eq('id', txn.id)
+    setRateSaving(false)
+    if (error) { showToast('সংরক্ষণ ব্যর্থ হয়েছে', false); return }
+    await supabase.from('audit_log').insert({
+      performed_by: profile!.id, action: 'confirm_rate', target_table: 'transactions', target_id: txn.id,
+      old_value: { rate: null, rate_status: 'pending' }, new_value: { rate: rateVal, rate_status: 'confirmed' },
+    })
+    showToast('রেট সংরক্ষিত হয়েছে ✓', true)
+    setRateEditId(null); setRateInput('')
     fetchRows()
   }
 
@@ -208,55 +231,108 @@ export default function CashbookList() {
             const isNonCash = !isReceipt && !PAYMENT_TYPES.has(r.entry_type)
             const amount = isReceipt ? r.cash_in : isNonCash ? r.net : r.cash_out
 
+            const isExpanded = expandedId === r.id
+            const isRateEdit = rateEditId === r.id
+            const previewAmt = rateInput && parseFloat(rateInput) > 0
+              ? parseFloat(rateInput) * (r.gross > 0 ? r.gross / (r.net || 1) : 1)
+              : null
+
             return (
-              <div key={r.id} className="bg-white rounded-2xl shadow-sm p-3">
-                <div className="flex items-start gap-3">
-                  {/* Color dot */}
-                  <div className={`w-2 h-2 rounded-full mt-1.5 flex-shrink-0 ${
-                    isReceipt ? 'bg-green-500' : isNonCash ? 'bg-purple-500' : 'bg-red-500'
-                  }`} />
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="min-w-0">
-                        <p className="text-sm font-semibold text-gray-800 truncate">
-                          {typeMeta?.label ?? r.entry_type}
-                          {r.rate_status === 'pending' && (
-                            <span className="ml-1.5 text-[10px] bg-orange-100 text-orange-700 px-1.5 py-0.5 rounded-full">রেট পেন্ডিং</span>
-                          )}
-                        </p>
-                        {r.party_name && <p className="text-xs text-gray-500 truncate">{r.party_name}</p>}
-                        {r.product_name && <p className="text-xs text-gray-400 truncate">{r.product_name}</p>}
-                        {r.material_name && <p className="text-xs text-gray-400 truncate">{r.material_name}</p>}
-                        {r.description && <p className="text-xs text-gray-400 truncate">{r.description}</p>}
-                      </div>
-                      <div className="text-right flex-shrink-0">
-                        <p className={`text-sm font-bold ${
-                          isReceipt ? 'text-green-700' : isNonCash ? 'text-purple-700' : 'text-red-700'
-                        }`}>
-                          {r.rate_status === 'pending' ? '—' : formatBDT(amount)}
-                        </p>
-                        <p className="text-[10px] text-gray-400">{formatDate(r.entry_date)}</p>
-                        <p className="text-[10px] text-gray-300">{r.txn_no}</p>
+              <div key={r.id} className={`bg-white rounded-2xl shadow-sm overflow-hidden ${isExpanded ? 'ring-1 ring-blue-200' : ''}`}>
+                {/* Main row — tap to expand */}
+                <div className="p-3 cursor-pointer active:bg-gray-50"
+                  onClick={() => { setExpandedId(isExpanded ? null : r.id); setRateEditId(null) }}>
+                  <div className="flex items-start gap-3">
+                    <div className={`w-2 h-2 rounded-full mt-1.5 flex-shrink-0 ${
+                      isReceipt ? 'bg-green-500' : isNonCash ? 'bg-purple-500' : 'bg-red-500'
+                    }`} />
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <p className="text-sm font-semibold text-gray-800 truncate">
+                            {typeMeta?.label ?? r.entry_type}
+                            {r.rate_status === 'pending' && (
+                              <span className="ml-1.5 text-[10px] bg-orange-100 text-orange-700 px-1.5 py-0.5 rounded-full">রেট বাকি</span>
+                            )}
+                          </p>
+                          {r.party_name   && <p className="text-xs text-gray-500 truncate">{r.party_name}</p>}
+                          {r.product_name && <p className="text-xs text-gray-400 truncate">{r.product_name}</p>}
+                          {r.material_name && <p className="text-xs text-gray-400 truncate">{r.material_name}</p>}
+                          {r.description  && <p className="text-xs text-gray-400 truncate">{r.description}</p>}
+                        </div>
+                        <div className="text-right flex-shrink-0">
+                          <p className={`text-sm font-bold ${isReceipt ? 'text-green-700' : isNonCash ? 'text-purple-700' : 'text-red-700'}`}>
+                            {r.rate_status === 'pending' ? '—' : formatBDT(amount)}
+                          </p>
+                          <p className="text-[10px] text-gray-400">{formatDate(r.entry_date)}</p>
+                          <p className="text-[10px] text-gray-300">{r.txn_no}</p>
+                        </div>
                       </div>
                     </div>
                   </div>
                 </div>
 
-                {/* Delete confirm */}
-                {deleteTarget?.id === r.id ? (
-                  <div className="flex items-center gap-2 mt-2 bg-red-50 rounded-xl px-3 py-2">
-                    <span className="text-sm text-red-700 flex-1">মুছে ফেলব?</span>
-                    <button onClick={() => handleSoftDelete(r)} className="text-sm bg-red-600 text-white px-3 py-1 rounded-lg">হ্যাঁ</button>
-                    <button onClick={() => setDeleteTarget(null)} className="text-sm border border-gray-300 text-gray-600 px-3 py-1 rounded-lg">না</button>
-                  </div>
-                ) : isAdmin && (
-                  <div className="flex justify-end mt-1">
-                    <button
-                      onClick={() => setDeleteTarget(r)}
-                      className="text-xs text-gray-400 active:text-red-600 px-2 py-1"
-                    >
-                      মুছুন
-                    </button>
+                {/* Expanded detail */}
+                {isExpanded && (
+                  <div className="border-t border-gray-100 bg-gray-50 px-4 py-3 space-y-1.5">
+                    <Detail label="এন্ট্রি ধরন"  value={typeMeta?.label ?? r.entry_type} />
+                    <Detail label="তারিখ"         value={r.entry_date} />
+                    {r.party_name    && <Detail label="পার্টি"       value={r.party_name} />}
+                    {r.product_name  && <Detail label="পণ্য"         value={r.product_name} />}
+                    {r.material_name && <Detail label="কাঁচামাল"    value={r.material_name} />}
+                    {r.account_name  && <Detail label="অ্যাকাউন্ট"  value={r.account_name} />}
+                    {r.reference     && <Detail label="রেফারেন্স"   value={r.reference} />}
+                    {r.description   && <Detail label="বিবরণ"        value={r.description} />}
+                    {r.rate_status === 'pending' && <Detail label="রেট" value="বাকি (পরে নির্ধারণ)" highlight />}
+                    {r.gross > 0 && r.rate_status !== 'pending' && <Detail label="পরিমাণ" value={formatBDT(r.gross)} bold />}
+                    <Detail label="TXN নম্বর" value={r.txn_no} />
+
+                    {/* Actions */}
+                    <div className="flex gap-2 pt-2" onClick={e => e.stopPropagation()}>
+                      {isAdmin && r.rate_status === 'pending' && !isRateEdit && (
+                        <button onClick={() => { setRateEditId(r.id); setRateInput('') }}
+                          className="flex-1 bg-orange-600 text-white text-xs font-semibold py-2 rounded-xl active:bg-orange-700">
+                          রেট দিন
+                        </button>
+                      )}
+                      {isAdmin && deleteTarget?.id !== r.id && (
+                        <button onClick={() => setDeleteTarget(r)}
+                          className="flex-1 border border-red-200 text-red-600 text-xs font-semibold py-2 rounded-xl active:bg-red-50">
+                          মুছুন
+                        </button>
+                      )}
+                      {deleteTarget?.id === r.id && (
+                        <>
+                          <button onClick={() => handleSoftDelete(r)} className="flex-1 bg-red-600 text-white text-xs font-semibold py-2 rounded-xl">নিশ্চিত মুছুন</button>
+                          <button onClick={() => setDeleteTarget(null)} className="flex-1 border border-gray-300 text-gray-600 text-xs font-semibold py-2 rounded-xl">বাতিল</button>
+                        </>
+                      )}
+                    </div>
+
+                    {/* Inline rate input */}
+                    {isRateEdit && (
+                      <div className="bg-orange-50 border border-orange-200 rounded-xl p-3 mt-2" onClick={e => e.stopPropagation()}>
+                        <p className="text-xs font-semibold text-orange-700 mb-2">রেট দিন — {r.product_name}</p>
+                        <div className="flex gap-2">
+                          <input type="number" inputMode="decimal" placeholder="৳/KG" autoFocus
+                            value={rateInput} onChange={e => setRateInput(e.target.value)}
+                            className="flex-1 border border-orange-300 rounded-xl px-3 py-2 text-sm bg-white focus:outline-none focus:border-orange-500" />
+                          <button onClick={() => handleSaveRate(r)} disabled={rateSaving}
+                            className="bg-orange-600 text-white px-4 py-2 rounded-xl text-sm font-semibold disabled:opacity-60">
+                            {rateSaving ? '...' : 'সেভ'}
+                          </button>
+                          <button onClick={() => setRateEditId(null)}
+                            className="text-gray-500 px-3 py-2 rounded-xl text-sm font-semibold active:bg-gray-100">
+                            বাতিল
+                          </button>
+                        </div>
+                        {previewAmt !== null && rateInput && (
+                          <p className="text-xs text-orange-700 font-semibold mt-1.5">
+                            আনুমানিক মোট: {formatBDT(parseFloat(rateInput) * (r.cash_in || r.cash_out || 0))}
+                          </p>
+                        )}
+                      </div>
+                    )}
                   </div>
                 )}
               </div>
@@ -269,6 +345,17 @@ export default function CashbookList() {
       {deleteTarget && (
         <div className="fixed inset-0 bg-black/20 z-30" onClick={() => setDeleteTarget(null)} />
       )}
+    </div>
+  )
+}
+
+function Detail({ label, value, bold, highlight }: { label: string; value: string; bold?: boolean; highlight?: boolean }) {
+  return (
+    <div className="flex justify-between items-start gap-3">
+      <span className="text-xs text-gray-400 w-28 flex-shrink-0">{label}</span>
+      <span className={`text-xs text-right flex-1 ${bold ? 'font-bold text-gray-900' : highlight ? 'text-orange-600 font-semibold' : 'text-gray-700'}`}>
+        {value}
+      </span>
     </div>
   )
 }
