@@ -18,3 +18,13 @@ create policy "workers_write"       on workers          for all using (fn_is_adm
 create policy "salary_history_write" on salary_history  for all using (fn_is_admin(auth.uid()));
 create policy "payment_accounts_write" on payment_accounts for all using (fn_is_admin(auth.uid()));
 create policy "cost_centers_write"  on cost_centers     for all using (fn_is_admin(auth.uid()));
+
+-- Ensure authenticated and service_role have table-level access
+grant select, insert, update, delete on public.parties          to authenticated, service_role;
+grant select, insert, update, delete on public.products         to authenticated, service_role;
+grant select, insert, update, delete on public.materials        to authenticated, service_role;
+grant select, insert, update, delete on public.expense_items    to authenticated, service_role;
+grant select, insert, update, delete on public.workers          to authenticated, service_role;
+grant select, insert, update, delete on public.salary_history   to authenticated, service_role;
+grant select, insert, update, delete on public.payment_accounts to authenticated, service_role;
+grant select, insert, update, delete on public.cost_centers     to authenticated, service_role;
