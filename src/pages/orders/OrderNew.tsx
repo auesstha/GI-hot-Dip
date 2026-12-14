@@ -424,7 +424,7 @@ export default function OrderNew() {
                         <option key={p.id} value={p.id}
                           disabled={usedProductIds.has(p.id) && p.id !== item.product_id}>
                           {item.wire_category === 'gi_wire'
-                            ? `${p.size} SWG`
+                            ? `GI-${p.size} SWG`
                             : `${p.name}${p.size ? ` (${p.size} SWG)` : ''}`}
                           {usedProductIds.has(p.id) && p.id !== item.product_id ? ' ✓' : ''}
                         </option>
@@ -495,7 +495,7 @@ export default function OrderNew() {
               <div key={i.key} className="flex justify-between text-sm py-0.5">
                 <span className="text-gray-700">
                   {i.wire_category === 'gi_wire' && i.product_size
-                    ? `জিআই ${i.product_size} SWG`
+                    ? `GI-${i.product_size} SWG`
                     : i.product_name || '—'}
                 </span>
                 <span className="font-semibold text-gray-800">
