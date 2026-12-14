@@ -39,9 +39,6 @@ interface EditItem {
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
-function todayDhaka() {
-  return new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Dhaka' })
-}
 
 function fmt1(n: number) { return n.toLocaleString('en-BD', { maximumFractionDigits: 1 }) }
 
@@ -149,7 +146,7 @@ export default function OrderEdit() {
       const [
         { data: ord },
         { data: its },
-        { data: delivSums },
+        {},
         { data: custs },
         { data: prods },
       ] = await Promise.all([

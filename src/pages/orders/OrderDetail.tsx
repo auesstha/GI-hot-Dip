@@ -269,7 +269,6 @@ export default function OrderDetail() {
 
     if (!its || its.length === 0) return
 
-    const totalOrdered = (its as Array<{ qty_kg: number }>).reduce((s, i) => s + i.qty_kg, 0)
     const totalDelivered = (its as Array<{ delivered_kg: number }>).reduce((s, i) => s + i.delivered_kg, 0)
     const totalRemaining = (its as Array<{ remaining_kg: number }>).reduce((s, i) => s + i.remaining_kg, 0)
 
