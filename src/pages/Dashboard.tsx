@@ -50,7 +50,7 @@ function ActionCard({ emoji, label, sub, color, onClick }: ActionProps) {
 }
 
 export default function Dashboard() {
-  const { profile, signOut } = useAuth()
+  const { profile, signOut, hasAnyPermission } = useAuth()
   const navigate = useNavigate()
   const [dashData, setDashData] = useState<DashboardData | null>(null)
   const [pendingRateCount, setPendingRateCount] = useState<number | null>(null)
@@ -103,7 +103,6 @@ export default function Dashboard() {
 
   const isAdmin = profile?.role === 'super_admin' || profile?.role === 'admin'
   const firstName = (profile?.full_name ?? profile?.email ?? '').split(' ')[0]
-  const { hasAnyPermission } = useAuth()
 
   const todayBn = new Date().toLocaleDateString('bn-BD', {
     weekday: 'long', day: 'numeric', month: 'long',

@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router'
 import { supabase } from '../../supabase'
 import { useAuth } from '../../contexts/AuthContext'
 import { ENTRY_TYPE_MAP, type EntryType } from './entryTypes'
+import { formatBDT } from '../../utils/formatBDT'
 
 interface TxnRow {
   id: string
@@ -27,9 +28,6 @@ function formatDate(iso: string) {
   return new Date(iso).toLocaleDateString('bn-BD', { day: 'numeric', month: 'short' })
 }
 
-function formatBDT(n: number) {
-  return '৳' + Math.abs(n).toLocaleString('en-BD', { maximumFractionDigits: 0 })
-}
 
 export default function CashbookList() {
   const navigate = useNavigate()

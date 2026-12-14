@@ -85,22 +85,22 @@ begin
       and c.material_id is not null
       then coalesce(c.amount_input, coalesce(c.rate,0)) - c.discount else 0 end), 0),
     coalesce(sum(case when c.entry_type = 'sale' then c.qty_out_kg else 0 end), 0),
-    -- Opex by pl_group
-    coalesce(sum(case when c.pl_group = 'repairs_spares'
+    -- Opex by pl_group (join expense_items to get pl_group)
+    coalesce(sum(case when ei.pl_group = 'repairs_spares'
       then coalesce(c.amount_input, coalesce(c.rate,0)) - c.discount else 0 end), 0),
-    coalesce(sum(case when c.pl_group = 'utilities_rent'
+    coalesce(sum(case when ei.pl_group = 'utilities_rent'
       then coalesce(c.amount_input, coalesce(c.rate,0)) - c.discount else 0 end), 0),
-    coalesce(sum(case when c.pl_group = 'food'
+    coalesce(sum(case when ei.pl_group = 'food'
       then coalesce(c.amount_input, coalesce(c.rate,0)) - c.discount else 0 end), 0),
-    coalesce(sum(case when c.pl_group = 'local_transport'
+    coalesce(sum(case when ei.pl_group = 'local_transport'
       then coalesce(c.amount_input, coalesce(c.rate,0)) - c.discount else 0 end), 0),
-    coalesce(sum(case when c.pl_group = 'truck'
+    coalesce(sum(case when ei.pl_group = 'truck'
       then coalesce(c.amount_input, coalesce(c.rate,0)) - c.discount else 0 end), 0),
-    coalesce(sum(case when c.pl_group = 'wages_expense'
+    coalesce(sum(case when ei.pl_group = 'wages_expense'
       then coalesce(c.amount_input, coalesce(c.rate,0)) - c.discount else 0 end), 0),
-    coalesce(sum(case when c.pl_group = 'office_other'
+    coalesce(sum(case when ei.pl_group = 'office_other'
       then coalesce(c.amount_input, coalesce(c.rate,0)) - c.discount else 0 end), 0),
-    coalesce(sum(case when c.pl_group = 'finance'
+    coalesce(sum(case when ei.pl_group = 'finance'
       then coalesce(c.amount_input, coalesce(c.rate,0)) - c.discount else 0 end), 0)
   into
     v_gross_sales, v_sales_discount, v_sales_returns,
@@ -110,6 +110,7 @@ begin
     v_opex_local_transport, v_opex_truck,
     v_opex_wages_expense, v_opex_office_other, v_finance_cost
   from transactions c
+  left join expense_items ei on ei.id = c.expense_item_id
   where c.entry_date between p_start and p_end
     and c.is_deleted = false;
 
