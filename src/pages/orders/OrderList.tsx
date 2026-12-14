@@ -12,6 +12,7 @@ interface OrderRow {
   delivery_date: string | null
   notes: string | null
   status: string
+  party_id: string | null
   party_name: string | null
   party_phone: string | null
   total_ordered_kg: number
@@ -116,6 +117,7 @@ function OrderCard({
   showDate,
   onNavigate,
   onCopy,
+  onCollect,
 }: {
   order: OrderRow
   items: OrderItemRow[]
@@ -123,6 +125,7 @@ function OrderCard({
   showDate: boolean
   onNavigate: () => void
   onCopy: () => void
+  onCollect: () => void
 }) {
   const myItems = items.filter(i => i.order_id === order.id)
   const pct = order.total_ordered_kg > 0
@@ -195,12 +198,21 @@ function OrderCard({
       <div className="flex border-t border-gray-100">
         <button onClick={onNavigate}
           className="flex-1 py-2.5 text-sm font-semibold text-indigo-600 active:bg-indigo-50">
-          বিস্তারিত দেখুন
+          বিস্তারিত
         </button>
         <div className="w-px bg-gray-100" />
+        {!['cancelled', 'fully_delivered'].includes(order.status) && order.total_delivered_kg > 0 && (
+          <>
+            <button onClick={onCollect}
+              className="flex-1 py-2.5 text-sm font-bold text-emerald-700 bg-emerald-50 active:bg-emerald-100">
+              💰 কালেকশন
+            </button>
+            <div className="w-px bg-gray-100" />
+          </>
+        )}
         <button onClick={onCopy}
-          className="px-5 py-2.5 text-sm font-semibold text-gray-600 active:bg-gray-50 flex items-center gap-1">
-          {copiedId === order.id ? '✓' : '📋'} কপি
+          className="px-4 py-2.5 text-sm font-semibold text-gray-600 active:bg-gray-50 flex items-center gap-1">
+          {copiedId === order.id ? '✓' : '📋'}
         </button>
       </div>
     </div>
@@ -254,7 +266,7 @@ export default function OrderList() {
     setLoading(true)
     const { data } = await supabase
       .from('v_market_orders')
-      .select('id,order_no,order_date,delivery_date,notes,status,party_name,party_phone,total_ordered_kg,total_ordered_pieces,total_delivered_kg,total_delivered_pieces,total_remaining_kg,created_at')
+      .select('id,order_no,order_date,delivery_date,notes,status,party_id,party_name,party_phone,total_ordered_kg,total_ordered_pieces,total_delivered_kg,total_delivered_pieces,total_remaining_kg,created_at')
       .eq('order_date', date)
       .order('created_at', { ascending: false })
     const rows = (data ?? []) as OrderRow[]
@@ -269,7 +281,7 @@ export default function OrderList() {
 
     let q = supabase
       .from('v_market_orders')
-      .select('id,order_no,order_date,delivery_date,notes,status,party_name,party_phone,total_ordered_kg,total_ordered_pieces,total_delivered_kg,total_delivered_pieces,total_remaining_kg,created_at', { count: 'exact' })
+      .select('id,order_no,order_date,delivery_date,notes,status,party_id,party_name,party_phone,total_ordered_kg,total_ordered_pieces,total_delivered_kg,total_delivered_pieces,total_remaining_kg,created_at', { count: 'exact' })
       .order('order_date', { ascending: false })
       .order('created_at', { ascending: false })
       .limit(LIMIT)
@@ -577,6 +589,15 @@ export default function OrderList() {
                 showDate={mode === 'search'}
                 onNavigate={() => navigate(`/orders/${order.id}`)}
                 onCopy={() => copyOrder(order)}
+                onCollect={() => {
+                  const url = new URLSearchParams({
+                    type: 'customer_collection',
+                    ...(order.party_id ? { party_id: order.party_id } : {}),
+                    ref: order.order_no,
+                    desc: `কালেকশন: ${order.order_no}${order.party_name ? ` — ${order.party_name}` : ''}`,
+                  })
+                  navigate(`/entry/cashbook?${url.toString()}`)
+                }}
               />
             ))}
 

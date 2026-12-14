@@ -370,6 +370,23 @@ export default function OrderDetail() {
 
       <div className="px-4 py-4 space-y-4 pb-24">
 
+        {/* Quick collection button */}
+        {!['cancelled'].includes(order.status) && order.total_delivered_kg > 0 && (
+          <button
+            onClick={() => {
+              const url = new URLSearchParams({
+                type: 'customer_collection',
+                ...(order.party_id ? { party_id: order.party_id } : {}),
+                ref: order.order_no,
+                desc: `কালেকশন: ${order.order_no}${order.party_name ? ` — ${order.party_name}` : ''}`,
+              })
+              navigate(`/entry/cashbook?${url.toString()}`)
+            }}
+            className="w-full bg-emerald-500 text-white font-bold py-3.5 rounded-2xl text-sm active:bg-emerald-600 shadow-sm flex items-center justify-center gap-2">
+            💰 কালেকশন এন্ট্রি করুন
+          </button>
+        )}
+
         {/* Order summary */}
         <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-4">
           <h2 className="text-xs font-bold text-gray-500 uppercase tracking-wide mb-3">অর্ডার তথ্য</h2>
