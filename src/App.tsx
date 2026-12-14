@@ -59,6 +59,7 @@ import InstallPrompt from './components/InstallPrompt'
 import HelpCenter from './pages/help/HelpCenter'
 import AuditLog from './pages/admin/AuditLog'
 import IntegrityCheck from './pages/admin/IntegrityCheck'
+import VersionHistory from './pages/admin/VersionHistory'
 import HelpDetail from './pages/help/HelpDetail'
 import OrderList from './pages/orders/OrderList'
 import OrderNew from './pages/orders/OrderNew'
@@ -136,6 +137,7 @@ export default function App() {
           <Route path="/admin/transactions" element={<AdminRoute><TransactionsAdmin /></AdminRoute>} />
           <Route path="/admin/audit-log"    element={<AdminRoute><AuditLog /></AdminRoute>} />
           <Route path="/admin/integrity"    element={<AdminRoute><IntegrityCheck /></AdminRoute>} />
+          <Route path="/admin/version"      element={<AdminRoute><VersionHistory /></AdminRoute>} />
           <Route path="/admin/books-closed" element={<AdminRoute><BooksClosedAdmin /></AdminRoute>} />
           <Route path="/admin/backup"       element={<AdminRoute><BackupExport /></AdminRoute>} />
           <Route path="/admin/import"       element={<AdminRoute><ImportWizard /></AdminRoute>} />

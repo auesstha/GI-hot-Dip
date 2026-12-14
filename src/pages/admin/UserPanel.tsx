@@ -5,6 +5,7 @@ import { useAuth } from '../../contexts/AuthContext'
 import UserCard from './UserCard'
 import ApproveModal from './ApproveModal'
 import type { ProfileWithPerms } from './types'
+import { CHANGELOG } from '../../data/changelog'
 
 type Tab = 'pending' | 'active' | 'inactive'
 
@@ -144,7 +145,15 @@ export default function UserPanel() {
             <path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" />
           </svg>
         </button>
-        <h1 className="text-lg font-bold">ব্যবহারকারী ব্যবস্থাপনা</h1>
+        <h1 className="text-lg font-bold flex-1">ব্যবহারকারী ব্যবস্থাপনা</h1>
+        {currentProfile?.role === 'super_admin' && (
+          <button
+            onClick={() => navigate('/admin/version')}
+            className="flex items-center gap-1.5 bg-white/15 hover:bg-white/25 px-3 py-1.5 rounded-full text-xs font-bold active:bg-white/30 transition-colors">
+            <span className="w-2 h-2 rounded-full bg-green-400 animate-pulse" />
+            {CHANGELOG[0].version}
+          </button>
+        )}
       </div>
 
       {/* Tabs */}
