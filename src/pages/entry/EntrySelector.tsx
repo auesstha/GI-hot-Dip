@@ -76,6 +76,20 @@ export default function EntrySelector() {
           )
         })}
 
+        {/* Multi-item purchase quick access */}
+        <div>
+          <div className="flex items-center gap-2.5 mb-2.5">
+            <div className="w-7 h-7 rounded-xl bg-red-700 flex items-center justify-center text-white text-sm font-bold flex-shrink-0">🛒</div>
+            <p className="text-sm font-bold text-red-700">একাধিক পণ্য ক্রয়</p>
+          </div>
+          <button
+            onClick={() => navigate('/entry/purchase-multi')}
+            className="w-full bg-red-50 border border-red-100 rounded-2xl px-4 py-3.5 text-left shadow-sm press"
+          >
+            <span className="text-sm font-semibold text-red-700">একজন সরবরাহকারী থেকে একসাথে একাধিক সাইজ কিনুন</span>
+          </button>
+        </div>
+
         {/* Market Orders — quick access */}
         <div>
           <div className="flex items-center gap-2.5 mb-2.5">

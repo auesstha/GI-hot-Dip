@@ -11,6 +11,7 @@ import EntrySelector from './pages/entry/EntrySelector'
 import CashbookForm from './pages/entry/CashbookForm'
 import CashbookList from './pages/entry/CashbookList'
 import ProductionForm from './pages/entry/ProductionForm'
+import PurchaseMultiForm from './pages/entry/PurchaseMultiForm'
 import BhattiForm from './pages/entry/BhattiForm'
 import PhysicalCountForm from './pages/entry/PhysicalCountForm'
 import ProductStock from './pages/stock/ProductStock'
@@ -98,7 +99,8 @@ export default function App() {
           <Route path="/dashboard"      element={<ProtectedRoute><Dashboard /></ProtectedRoute>} />
           <Route path="/entry"          element={<ProtectedRoute><EntrySelector /></ProtectedRoute>} />
           <Route path="/entry/cashbook"    element={<ProtectedRoute><CashbookForm /></ProtectedRoute>} />
-          <Route path="/entry/production"  element={<ProtectedRoute><ProductionForm /></ProtectedRoute>} />
+          <Route path="/entry/production"      element={<ProtectedRoute><ProductionForm /></ProtectedRoute>} />
+          <Route path="/entry/purchase-multi" element={<ProtectedRoute><PurchaseMultiForm /></ProtectedRoute>} />
           <Route path="/entry/bhatti"         element={<ProtectedRoute><BhattiForm /></ProtectedRoute>} />
           <Route path="/entry/physical-count" element={<ProtectedRoute><PhysicalCountForm /></ProtectedRoute>} />
           <Route path="/ledger/cashbook"   element={<ProtectedRoute><CashbookList /></ProtectedRoute>} />
