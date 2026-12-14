@@ -27,6 +27,20 @@ function newLine(): LineItem {
   return { id: nextId++, productId: '', qtyKg: '', rate: '', ratePending: false, discount: '' }
 }
 
+async function generateBillNo(date: string): Promise<string> {
+  const prefix = 'BILL-' + date.replace(/-/g, '') + '-'
+  const { data } = await supabase
+    .from('transactions')
+    .select('reference')
+    .like('reference', prefix + '%')
+    .order('reference', { ascending: false })
+    .limit(1)
+    .maybeSingle()
+  const last = (data as { reference: string } | null)?.reference
+  const seq  = last ? parseInt(last.slice(prefix.length)) + 1 : 1
+  return prefix + String(seq).padStart(4, '0')
+}
+
 const inputCls  = 'w-full border border-gray-300 rounded-xl px-3 py-2.5 text-sm bg-white focus:outline-none focus:border-red-400'
 const selectCls = 'w-full border border-gray-300 rounded-xl px-3 py-2.5 text-sm bg-white focus:outline-none focus:border-red-400'
 
@@ -55,6 +69,7 @@ export default function PurchaseMultiForm() {
 
   // ── UI state ───────────────────────────────────────────────────────────────
   const [showConfirm, setShowConfirm] = useState(false)
+  const [billNo,      setBillNo]      = useState<string | null>(null)
   const [saving,      setSaving]      = useState(false)
   const [error,       setError]       = useState<string | null>(null)
   const [success,     setSuccess]     = useState(false)
@@ -97,6 +112,7 @@ export default function PurchaseMultiForm() {
     const disc = parseFloat(l.discount) || 0
     return sum + (qty * rate - disc)
   }, 0)
+  const hasPendingRate = filledLines.some(l => l.ratePending)
 
   // ── Validation ─────────────────────────────────────────────────────────────
   function validate(): string | null {
@@ -116,23 +132,25 @@ export default function PurchaseMultiForm() {
       }
     }
 
-    // Check duplicate products
     const pIds = filledLines.map(l => l.productId)
     if (new Set(pIds).size !== pIds.length) return 'একই পণ্য দুইবার দেওয়া যাবে না'
 
     return null
   }
 
-  function handleReview() {
+  async function handleReview() {
     setError(null)
     const err = validate()
     if (err) { setError(err); return }
+    // Generate bill number before showing confirm screen
+    const bn = await generateBillNo(entryDate)
+    setBillNo(bn)
     setShowConfirm(true)
   }
 
   // ── Submit: insert one transaction per line ────────────────────────────────
   async function handleSubmit() {
-    if (!profile) return
+    if (!profile || !billNo) return
     setError(null)
     setSaving(true)
     try {
@@ -149,6 +167,7 @@ export default function PurchaseMultiForm() {
         rate_status:        l.ratePending ? 'pending' : 'confirmed',
         payment_account_id: paymentAccountId || null,
         description:        description || null,
+        reference:          billNo,   // ← shared bill number on all rows
         amount_input:       null,
       }))
 
@@ -156,7 +175,6 @@ export default function PurchaseMultiForm() {
         .from('transactions').insert(rows).select('id')
       if (insertErr) throw insertErr
 
-      // Audit log entries
       await supabase.from('audit_log').insert(
         (inserted ?? []).map((r: { id: string }, i: number) => ({
           performed_by: profile.id,
@@ -190,10 +208,22 @@ export default function PurchaseMultiForm() {
               <path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" />
             </svg>
           </button>
-          <h1 className="text-lg font-bold">নিশ্চিত করুন — ক্রয়</h1>
+          <h1 className="text-lg font-bold">নিশ্চিত করুন — ক্রয় বিল</h1>
         </div>
 
         <div className="px-4 py-4 space-y-3">
+          {/* Bill number banner */}
+          <div className="bg-red-700 rounded-2xl px-4 py-3 flex items-center justify-between">
+            <div>
+              <p className="text-xs text-red-200">বিল নম্বর</p>
+              <p className="text-lg font-bold text-white tracking-wide">{billNo}</p>
+            </div>
+            <div className="text-right">
+              <p className="text-xs text-red-200">সরবরাহকারী</p>
+              <p className="text-sm font-semibold text-white">{supplierName}</p>
+            </div>
+          </div>
+
           {/* Summary header */}
           <div className="bg-white rounded-2xl border border-gray-200 divide-y divide-gray-100 shadow-sm overflow-hidden">
             <div className="flex justify-between px-4 py-3">
@@ -202,10 +232,6 @@ export default function PurchaseMultiForm() {
                 <span className="text-sm text-gray-800">{entryDate}</span>
                 {isBackdate && <span className="bg-orange-100 text-orange-700 text-xs font-semibold px-2 py-0.5 rounded-full">ব্যাকডেট</span>}
               </div>
-            </div>
-            <div className="flex justify-between px-4 py-3">
-              <span className="text-xs text-gray-500">সরবরাহকারী</span>
-              <span className="text-sm text-gray-800">{supplierName}</span>
             </div>
             {paymentAccountId && (
               <div className="flex justify-between px-4 py-3">
@@ -217,8 +243,11 @@ export default function PurchaseMultiForm() {
 
           {/* Line items */}
           <div className="bg-white rounded-2xl border border-gray-200 shadow-sm overflow-hidden">
-            <div className="bg-gray-50 px-4 py-2 border-b border-gray-100">
+            <div className="bg-gray-50 px-4 py-2 border-b border-gray-100 flex justify-between">
               <p className="text-xs font-bold text-gray-500 uppercase">পণ্যসমূহ ({filledLines.length}টি)</p>
+              <p className="text-xs font-bold text-gray-500">
+                {filledLines.reduce((s,l)=>s+(parseFloat(l.qtyKg)||0),0).toLocaleString()} KG মোট
+              </p>
             </div>
             {filledLines.map((l, i) => {
               const pName = products.find(p => p.id === l.productId)?.name ?? '—'
@@ -231,7 +260,7 @@ export default function PurchaseMultiForm() {
                   <div className="flex justify-between items-start">
                     <span className="text-sm font-semibold text-gray-800">{pName}</span>
                     <span className="text-sm font-bold text-red-700">
-                      {net !== null ? formatBDT(net) : <span className="text-orange-600 text-xs font-semibold">রেট বাকি</span>}
+                      {net !== null ? formatBDT(net) : <span className="text-orange-600 text-xs font-semibold bg-orange-50 px-2 py-0.5 rounded-full">রেট বাকি</span>}
                     </span>
                   </div>
                   <div className="flex gap-3 mt-1">
@@ -242,9 +271,12 @@ export default function PurchaseMultiForm() {
                 </div>
               )
             })}
-            <div className="border-t-2 border-gray-200 px-4 py-3 flex justify-between">
-              <span className="text-sm font-bold text-gray-700">মোট</span>
-              <span className="text-base font-bold text-red-700">{formatBDT(grandTotal)}</span>
+            <div className="border-t-2 border-gray-200 px-4 py-3 flex justify-between items-center">
+              <div>
+                <span className="text-sm font-bold text-gray-700">মোট বিল</span>
+                {hasPendingRate && <p className="text-xs text-orange-600 mt-0.5">* রেট বাকি আইটেম বাদে</p>}
+              </div>
+              <span className="text-xl font-bold text-red-700">{formatBDT(grandTotal)}</span>
             </div>
           </div>
 
@@ -252,6 +284,13 @@ export default function PurchaseMultiForm() {
             <div className="bg-white rounded-2xl border border-gray-200 px-4 py-3 shadow-sm">
               <p className="text-xs text-gray-500 mb-1">বিবরণ</p>
               <p className="text-sm text-gray-800">{description}</p>
+            </div>
+          )}
+
+          {hasPendingRate && (
+            <div className="bg-orange-50 border border-orange-200 rounded-2xl px-4 py-3">
+              <p className="text-sm font-semibold text-orange-700">⚠ কিছু আইটেমের রেট বাকি আছে</p>
+              <p className="text-xs text-orange-600 mt-1">সেভ করার পরে "রেট বাকি" পেজ থেকে রেট দিতে পারবেন।</p>
             </div>
           )}
 
@@ -269,7 +308,7 @@ export default function PurchaseMultiForm() {
             className="flex-1 h-12 rounded-xl bg-red-700 text-white font-semibold text-sm flex items-center justify-center gap-2 disabled:opacity-60">
             {saving
               ? <span className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin" />
-              : success ? 'সংরক্ষিত ✓' : `নিশ্চিত করুন (${filledLines.length}টি)`}
+              : success ? 'সংরক্ষিত ✓' : `সংরক্ষণ করুন (${filledLines.length}টি)`}
           </button>
         </div>
       </div>
@@ -373,7 +412,7 @@ export default function PurchaseMultiForm() {
                   </div>
                 </div>
 
-                {/* Discount + rate pending row */}
+                {/* Discount + rate pending */}
                 <div className="grid grid-cols-2 gap-2 items-end">
                   <div>
                     <label className="block text-xs text-gray-400 mb-1">ছাড় (৳) — ঐচ্ছিক</label>
@@ -426,7 +465,7 @@ export default function PurchaseMultiForm() {
 
         {/* Description */}
         <div>
-          <label className="block text-xs font-semibold text-gray-500 mb-1">বিবরণ — ঐচ্ছিক</label>
+          <label className="block text-xs font-semibold text-gray-500 mb-1">বিবরণ / চালান নম্বর — ঐচ্ছিক</label>
           <textarea rows={2} placeholder="চালান নম্বর, অতিরিক্ত তথ্য..."
             value={description} onChange={e => setDescription(e.target.value)}
             className="w-full border border-gray-300 rounded-xl px-3 py-2.5 text-sm bg-white focus:outline-none focus:border-red-400 resize-none" />
@@ -440,6 +479,7 @@ export default function PurchaseMultiForm() {
               <p className="text-xs text-gray-500 mt-0.5">
                 {filledLines.reduce((s,l)=>s+(parseFloat(l.qtyKg)||0),0).toLocaleString()} KG মোট পরিমাণ
               </p>
+              {hasPendingRate && <p className="text-xs text-orange-600 mt-0.5">* রেট বাকি আইটেম বাদে</p>}
             </div>
             <span className="text-xl font-bold text-red-700">{formatBDT(grandTotal)}</span>
           </div>
