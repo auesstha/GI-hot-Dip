@@ -10,6 +10,17 @@ export interface ChangeEntry {
 
 export const CHANGELOG: ChangeEntry[] = [
   {
+    version: 'v1.6.0',
+    date: '2026-12-14',
+    title: 'ওয়্যার টাইপ সিলেক্টর ও পার্টি সেভ ফিক্স',
+    changes: [
+      { type: 'feature',     text: 'অর্ডার এন্ট্রিতে জিআই ওয়্যার / ব্ল্যাক ওয়্যার টগল যোগ করা হয়েছে — জিআই সিলেক্ট করলে শুধু সাইজ (SWG) দেখাবে' },
+      { type: 'fix',         text: 'পার্টি সেভ ব্যর্থ হত "permission denied for table parties" — Supabase RLS ও GRANT পারমিশন ঠিক করা হয়েছে' },
+      { type: 'improvement', text: 'Master data (parties, products, materials ইত্যাদি) এখন admin রোলেও সেভ করা যাবে, শুধু super_admin নয়' },
+      { type: 'feature',     text: 'ভার্সন ইতিহাস পেজ যোগ করা হয়েছে — সাইডবারে super admin নামের নিচে ভার্সন নম্বর দেখাবে' },
+    ],
+  },
+  {
     version: 'v1.5.0',
     date: '2026-12-14',
     title: 'বাগ ফিক্স ও কালেকশন বাটন',
