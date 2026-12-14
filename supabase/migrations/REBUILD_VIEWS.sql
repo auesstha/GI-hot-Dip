@@ -784,66 +784,8 @@ begin
 end;
 $$;
 
--- ============================================================
--- NET POSITION
--- ============================================================
-create or replace function fn_net_position()
-returns numeric language sql stable as $$
-  select
-    -- cash
-    coalesce((select sum(balance) from v_cash_position), 0)
-    -- receivables (customers owe us)
-    + coalesce((select sum(debit - credit) from v_customer_ledger), 0)
-    -- minus payables (we owe suppliers)
-    - coalesce((select sum(debit - credit) from v_supplier_ledger), 0)
-    -- stock value
-    + coalesce((select sum(stock_value) from v_product_stock), 0)
-    + coalesce((select sum(stock_value) from v_material_stock), 0)
-    -- minus outstanding loan balances (money the company still owes)
-    - coalesce((
-        select sum(outstanding)
-        from v_loan_outstanding
-        where status = 'active'
-      ), 0);
-$$;
-
--- ============================================================
--- INTEGRITY CHECKS
--- ============================================================
-create or replace view v_integrity_checks as
-
-select 'purchase_no_rate' as check_type,
-  txn_no, entry_date::text as detail, party_id::text as ref
-from transactions
-where entry_type = 'purchase'
-  and rate is null and rate_status = 'confirmed'
-  and is_deleted = false
-
-union all
-
-select 'sale_no_rate', txn_no, entry_date::text, party_id::text
-from transactions
-where entry_type = 'sale'
-  and rate is null and rate_status = 'confirmed'
-  and qty_out_kg > 0 and is_deleted = false
-
-union all
-
-select 'negative_product_stock', code, factory_stock::text, id::text
-from v_product_stock
-where factory_stock < 0
-
-union all
-
-select 'negative_material_stock', name, stock_qty::text, id::text
-from v_material_stock
-where is_negative = true
-
-union all
-
-select 'missing_entry_type', txn_no, entry_date::text, id::text
-from transactions
-where (entry_type is null or entry_type = '') and is_deleted = false;
+-- fn_net_position and v_integrity_checks are defined AFTER the 006 section,
+-- once v_product_stock and v_loan_outstanding are both available.
 -- ============================================================
 -- 006_production_fix.sql
 -- Fix production derived view and material stock
@@ -982,6 +924,136 @@ left join lateral (
   )
   limit 1
 ) mac on true;
+
+-- ============================================================
+-- Restore views cascade-dropped by 006's DROP VIEW ... CASCADE
+-- (006 dropped v_production_derived cascade which killed v_product_stock,
+--  v_production_daily, v_production_monthly; v_material_stock cascade
+--  killed fn_net_position; both cascades killed v_integrity_checks)
+-- ============================================================
+
+create or replace view v_product_stock as
+with
+  opening as (
+    select id as product_id, opening_qty as qty from products
+  ),
+  txn_in as (
+    select product_id, sum(qty_in_kg) as qty
+    from transactions
+    where entry_type in ('purchase','sales_return')
+      and product_id is not null and is_deleted = false
+    group by product_id
+  ),
+  txn_out as (
+    select product_id, sum(qty_out_kg) as qty
+    from transactions
+    where entry_type in ('sale','job_work_issue','material_issue')
+      and product_id is not null and is_deleted = false
+    group by product_id
+  ),
+  prod_out as (
+    select source_product_id as product_id, sum(bw_used_kg) as qty
+    from v_production_derived
+    group by source_product_id
+  ),
+  prod_in as (
+    select product_id, sum(output_kg) as qty
+    from production_log
+    group by product_id
+  ),
+  bhatti_sent as (
+    select product_id, sum(sent_kg) as qty
+    from bhatti_log group by product_id
+  ),
+  bhatti_returned as (
+    select product_id, sum(returned_kg) as qty
+    from bhatti_log group by product_id
+  ),
+  bhatti_open as (
+    select product_id, sum(sent_kg - returned_kg) as qty
+    from bhatti_log where status <> 'closed' group by product_id
+  )
+select
+  p.id, p.code, p.name, p.type, p.size, p.status,
+  coalesce(o.qty,0) + coalesce(ti.qty,0) + coalesce(pi2.qty,0) + coalesce(br.qty,0)
+    - coalesce(to2.qty,0) - coalesce(po.qty,0) - coalesce(bs.qty,0) as factory_stock,
+  coalesce(bo.qty,0) as at_bhatti,
+  coalesce(o.qty,0) + coalesce(ti.qty,0) + coalesce(pi2.qty,0)
+    - coalesce(to2.qty,0) - coalesce(po.qty,0) as total_stock,
+  coalesce(ac.avg_cost, p.opening_rate) as avg_cost,
+  (coalesce(o.qty,0) + coalesce(ti.qty,0) + coalesce(pi2.qty,0)
+    - coalesce(to2.qty,0) - coalesce(po.qty,0)) * coalesce(ac.avg_cost, p.opening_rate) as stock_value
+from products p
+left join opening          o   on o.product_id  = p.id
+left join txn_in           ti  on ti.product_id  = p.id
+left join txn_out          to2 on to2.product_id = p.id
+left join prod_out         po  on po.product_id  = p.id
+left join prod_in          pi2 on pi2.product_id = p.id
+left join bhatti_sent      bs  on bs.product_id  = p.id
+left join bhatti_returned  br  on br.product_id  = p.id
+left join bhatti_open      bo  on bo.product_id  = p.id
+left join v_product_avg_cost ac on ac.product_id = p.id;
+
+
+create or replace view v_production_daily as
+select
+  pd.id, pd.entry_date, pd.product_id, pd.product_code, pd.product_name, pd.product_type,
+  pd.source_product_id, pd.source_code, pd.source_name,
+  pd.output_kg, pd.lead_kg, pd.bw_used_kg,
+  pd.bw_used_kg * coalesce(ac.avg_cost,0) as bw_cost,
+  pd.lead_kg    * coalesce(lc.avg_cost,0) as lead_cost,
+  pd.bw_used_kg * coalesce(ac.avg_cost,0)
+    + pd.lead_kg * coalesce(lc.avg_cost,0) as total_production_cost,
+  prof.full_name as created_by_name
+from v_production_derived pd
+left join v_product_avg_cost ac on ac.product_id = pd.source_product_id
+left join (
+  select mac.material_id, mac.avg_cost
+  from v_material_avg_cost mac
+  join materials m on m.id = mac.material_id
+  where lower(m.name) like '%lead%' or lower(m.name) like '%shisha%'
+  limit 1
+) lc on true
+left join profiles prof on prof.id = pd.created_by;
+
+
+create or replace view v_production_monthly as
+select
+  date_trunc('month', pd.entry_date)::date as month,
+  pd.product_id, pd.product_code, pd.product_name,
+  sum(pd.output_kg)  as total_output_kg,
+  sum(pd.bw_used_kg) as total_bw_used_kg,
+  sum(pd.lead_kg)    as total_lead_kg,
+  sum(pd.total_production_cost) as total_cost
+from v_production_daily pd
+group by 1, 2, 3, 4;
+
+
+-- v_integrity_checks depends on v_product_stock and v_material_stock — both now exist
+create or replace view v_integrity_checks as
+select 'purchase_no_rate' as check_type,
+  txn_no, entry_date::text as detail, party_id::text as ref
+from transactions
+where entry_type = 'purchase'
+  and rate is null and rate_status = 'confirmed'
+  and is_deleted = false
+union all
+select 'sale_no_rate', txn_no, entry_date::text, party_id::text
+from transactions
+where entry_type = 'sale'
+  and rate is null and rate_status = 'confirmed'
+  and qty_out_kg > 0 and is_deleted = false
+union all
+select 'negative_product_stock', code, factory_stock::text, id::text
+from v_product_stock where factory_stock < 0
+union all
+select 'negative_material_stock', name, stock_qty::text, id::text
+from v_material_stock where is_negative = true
+union all
+select 'missing_entry_type', txn_no, entry_date::text, id::text
+from transactions
+where (entry_type is null or entry_type = '') and is_deleted = false;
+
 -- ============================================================
 -- 007_ledger_views.sql
 -- Fix supplier & customer ledger views + add summary views
@@ -1611,6 +1683,24 @@ select
     ), 0)       as balance
 from parties p
 where p.type = 'investor';
+
+-- ============================================================
+-- fn_net_position (defined here, after 009, so v_loan_outstanding exists)
+-- ============================================================
+create or replace function fn_net_position()
+returns numeric
+language sql stable as $$
+  select
+    -- Assets
+    coalesce((select sum(balance) from v_cash_position), 0)
+    + coalesce((select sum(balance) from v_customer_ledger), 0)
+    + coalesce((select sum(stock_value) from v_product_stock), 0)
+    + coalesce((select sum(value) from v_material_stock), 0)
+    -- Liabilities
+    - coalesce((select sum(balance) from v_supplier_ledger where balance > 0), 0)
+    - coalesce((select sum(outstanding) from v_loan_outstanding where status = 'active'), 0)
+$$;
+
 -- ============================================================
 -- 010: Extend v_dashboard + integrity check count
 -- ============================================================
