@@ -37,9 +37,6 @@ drop view if exists v_market_order_items_detail cascade;
 drop view if exists v_market_stock_live       cascade;
 drop view if exists v_market_reserved         cascade;
 
--- Drop functions that will be recreated
-drop function if exists fn_pl_summary(date, date) cascade;
-drop function if exists fn_net_position()          cascade;
 
 -- ============================================================
 -- 003_views.sql
@@ -529,28 +526,11 @@ from v_production_daily pd
 group by 1, 2, 3, 4;
 
 -- ============================================================
--- DASHBOARD SNAPSHOT
--- (single row; refresh via realtime or on-demand)
+-- DASHBOARD SNAPSHOT — stub only; full definition comes after
+-- fn_pl_summary and fn_net_position are created below (004).
 -- ============================================================
-create or replace view v_dashboard as
-select
-  -- cash positions
-  coalesce((select balance from v_cash_position where lower(name) like '%cash%' limit 1), 0) as cash_in_hand,
-  coalesce((select sum(balance) from v_cash_position where type = 'bank'), 0)                 as bank_total,
-  -- today
-  fn_today_dhaka() as today_date,
-  (select coalesce(sum(net),0) from v_cashbook
-   where entry_type = 'sale' and entry_date = fn_today_dhaka()) as today_sales,
-  (select coalesce(sum(output_kg),0) from production_log
-   where entry_date = fn_today_dhaka()) as today_production_kg,
-  -- pending rates
-  (select count(*) from v_pending_rates) as pending_rate_count,
-  -- open bhatti
-  (select coalesce(sum(sent_kg - returned_kg),0)
-   from bhatti_log where status <> 'closed') as kg_at_bhatti,
-  -- total stock value
-  (select coalesce(sum(stock_value),0) from v_product_stock)  as wire_stock_value,
-  (select coalesce(sum(stock_value),0) from v_material_stock) as raw_stock_value;
+-- (v_dashboard is fully defined in the 010 section below)
+
 -- ============================================================
 -- 004_functions.sql
 -- P&L function, net position, integrity checks
