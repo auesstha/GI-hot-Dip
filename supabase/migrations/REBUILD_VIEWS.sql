@@ -662,9 +662,8 @@ begin
     v_opex_repairs, v_opex_utilities, v_opex_food,
     v_opex_local_transport, v_opex_truck,
     v_opex_wages_expense, v_opex_office_other, v_finance_cost
-  from transactions c
-  where c.entry_date between p_start and p_end
-    and c.is_deleted = false;
+  from v_cashbook c
+  where c.entry_date between p_start and p_end;
 
   -- BW & lead production costs from v_production_daily
   select
