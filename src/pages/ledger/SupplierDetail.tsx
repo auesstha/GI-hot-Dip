@@ -40,12 +40,14 @@ export default function SupplierDetail() {
   const [party, setParty] = useState<PartyInfo | null>(null)
   const [rows, setRows] = useState<LedgerRow[]>([])
   const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
 
   const fetchData = useCallback(async () => {
     if (!id) return
     setLoading(true)
+    setError(null)
 
-    const [{ data: partyData }, { data: ledgerData }] = await Promise.all([
+    const [{ data: partyData, error: partyErr }, { data: ledgerData, error: ledgerErr }] = await Promise.all([
       supabase.from('parties').select('name, phone, address').eq('id', id).single(),
       supabase
         .from('v_supplier_ledger')
@@ -55,6 +57,8 @@ export default function SupplierDetail() {
         .order('txn_no', { ascending: true }),
     ])
 
+    if (partyErr) setError(partyErr.message)
+    else if (ledgerErr) setError(ledgerErr.message)
     if (partyData) setParty(partyData as PartyInfo)
     setRows((ledgerData ?? []) as LedgerRow[])
     setLoading(false)
@@ -121,6 +125,11 @@ export default function SupplierDetail() {
         {loading ? (
           <div className="flex justify-center py-16">
             <div className="w-8 h-8 border-4 border-blue-700 border-t-transparent rounded-full animate-spin" />
+          </div>
+        ) : error ? (
+          <div className="text-center py-16 px-4 text-red-500">
+            <p className="text-sm font-medium mb-1">ডেটা লোড করা যায়নি</p>
+            <p className="text-xs text-gray-400">{error}</p>
           </div>
         ) : rowsWithBalance.length === 0 ? (
           <div className="text-center py-16 text-gray-400">

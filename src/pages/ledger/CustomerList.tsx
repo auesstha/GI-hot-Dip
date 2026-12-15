@@ -36,16 +36,19 @@ export default function CustomerList() {
 
   const [rows,    setRows]    = useState<CustomerSummary[]>([])
   const [loading, setLoading] = useState(true)
+  const [error,   setError]   = useState<string | null>(null)
   const [search,  setSearch]  = useState('')
   const [sort,    setSort]    = useState<SortKey>('balance')
   const [filter,  setFilter]  = useState<BalanceFilter>('all')
 
   const fetchData = useCallback(async () => {
     setLoading(true)
-    const { data } = await supabase
+    setError(null)
+    const { data, error: fetchErr } = await supabase
       .from('v_customer_summary')
       .select('party_id,party_name,phone,status,credit_limit,total_debit,total_credit,balance,last_txn_date,active_orders')
       .eq('status', 'active')
+    if (fetchErr) setError(fetchErr.message)
     setRows((data ?? []) as CustomerSummary[])
     setLoading(false)
   }, [])
@@ -174,6 +177,11 @@ export default function CustomerList() {
         {loading ? (
           <div className="flex justify-center py-16">
             <div className="w-8 h-8 border-4 border-cyan-500 border-t-transparent rounded-full animate-spin" />
+          </div>
+        ) : error ? (
+          <div className="text-center py-16 px-4 text-red-500">
+            <p className="text-sm font-medium mb-1">ডেটা লোড করা যায়নি</p>
+            <p className="text-xs text-gray-400">{error}</p>
           </div>
         ) : processed.length === 0 ? (
           <div className="text-center py-16 text-gray-400">
