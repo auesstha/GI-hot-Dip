@@ -10,7 +10,7 @@ export interface ChangeEntry {
 
 export const CHANGELOG: ChangeEntry[] = [
   {
-    version: 'v1.7.0',
+    version: 'v1.8.0',
     date: '2026-12-15',
     title: 'কাজের তালিকা, লেজার ফিক্স ও একাধিক পণ্য ক্রয়',
     changes: [
