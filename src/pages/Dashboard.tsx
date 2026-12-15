@@ -303,8 +303,9 @@ export default function Dashboard() {
             { module: 'loans',           emoji: '💰', label: 'ঋণ',            sub: 'ঋণ ও বিনিয়োগ', color: 'bg-rose-700',   path: '/ledger/loans' },
             { module: 'assets',          emoji: '🏗️', label: 'সম্পদ',          sub: 'রেজিস্টার',      color: 'bg-slate-600',  path: '/reports/assets' },
             { module: 'trips',           emoji: '🚚', label: 'ট্রিপ',          sub: 'গাড়ি লগ',       color: 'bg-amber-600',  path: '/entry/trip' },
+            { module: '*',               emoji: '✅', label: 'কাজের তালিকা',  sub: 'টাস্ক',          color: 'bg-sky-700',    path: '/tasks' },
           ]
-          const visibleCards = allCards.filter(c => hasAnyPermission(c.module))
+          const visibleCards = allCards.filter(c => c.module === '*' || hasAnyPermission(c.module))
           if (visibleCards.length === 0) return null
           return (
             <div>
