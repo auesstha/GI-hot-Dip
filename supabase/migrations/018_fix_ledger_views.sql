@@ -172,12 +172,7 @@ select
   coalesce(sum(cl.credit), 0)                                     as total_credit,
   coalesce(sum(cl.debit),  0) - coalesce(sum(cl.credit), 0)      as balance,
   max(cl.entry_date)                                              as last_txn_date,
-  coalesce((
-    select count(*)
-    from market_orders mo
-    where mo.party_id = p.id
-      and mo.status not in ('cancelled', 'fully_delivered')
-  ), 0)                                                           as active_orders
+  0::bigint                                                        as active_orders
 from parties p
 left join v_customer_ledger cl on cl.party_id = p.id
 where p.type = 'customer'

@@ -26,31 +26,38 @@ function formatDate(iso: string) {
   return new Date(iso).toLocaleDateString('bn-BD', { day: 'numeric', month: 'short', year: 'numeric' })
 }
 
+function DetailRow({ label, value, bold = false, accent = 'text-gray-800' }: {
+  label: string; value: string; bold?: boolean; accent?: string
+}) {
+  return (
+    <div className="flex items-center justify-between gap-4">
+      <span className="text-xs text-gray-500">{label}</span>
+      <span className={`text-xs text-right ${bold ? `font-black ${accent}` : 'text-gray-700'}`}>{value}</span>
+    </div>
+  )
+}
+
 export default function DriverDetail() {
   const navigate = useNavigate()
   const { id } = useParams<{ id: string }>()
 
-  const [summary, setSummary] = useState<Summary | null>(null)
-  const [trips, setTrips] = useState<TripRow[]>([])
-  const [loading, setLoading] = useState(true)
+  const [summary,  setSummary]  = useState<Summary | null>(null)
+  const [trips,    setTrips]    = useState<TripRow[]>([])
+  const [expanded, setExpanded] = useState<string | null>(null)
+  const [loading,  setLoading]  = useState(true)
 
   const fetchData = useCallback(async () => {
     if (!id) return
     setLoading(true)
-
     const [{ data: sumData }, { data: tripData }] = await Promise.all([
-      supabase
-        .from('v_driver_ledger')
+      supabase.from('v_driver_ledger')
         .select('party_name, total_fare, total_paid, balance')
-        .eq('party_id', id)
-        .single(),
-      supabase
-        .from('trips')
+        .eq('party_id', id).single(),
+      supabase.from('trips')
         .select('id, entry_date, vehicle, from_location, to_location, goods, trip_count, fare_per_trip')
         .eq('driver_id', id)
         .order('entry_date', { ascending: false }),
     ])
-
     if (sumData) setSummary(sumData as Summary)
     setTrips((tripData ?? []) as TripRow[])
     setLoading(false)
@@ -59,99 +66,168 @@ export default function DriverDetail() {
   useEffect(() => { fetchData() }, [fetchData])
 
   const balance = Number(summary?.balance ?? 0)
-  const owes = balance > 0
+  const owes    = balance > 0
 
   return (
     <MobileLayout>
-      <div className="bg-blue-900 text-white px-4 py-4 sticky top-0 z-10">
-        <div className="flex items-center gap-3 mb-1">
-          <button onClick={() => navigate('/ledger/drivers')} className="text-blue-200 active:text-white">
-            <svg xmlns="http://www.w3.org/2000/svg" className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-              <path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" />
-            </svg>
-          </button>
-          <div className="flex-1 min-w-0">
-            <h1 className="text-base font-bold truncate">{summary?.party_name ?? '...'}</h1>
-            <p className="text-xs text-blue-200">চালক</p>
+      <div className="sticky top-0 z-20">
+        {/* Header */}
+        <div className="bg-gradient-to-br from-slate-800 via-blue-900 to-blue-800 text-white px-4 pt-5 pb-3">
+          <div className="flex items-center gap-3 mb-3">
+            <button onClick={() => navigate('/ledger/drivers')}
+              className="w-9 h-9 bg-white/20 rounded-full flex items-center justify-center active:bg-white/30 flex-shrink-0">
+              <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth={2.5} viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" />
+              </svg>
+            </button>
+            <div className="flex-1 min-w-0">
+              <h1 className="text-base font-extrabold truncate leading-tight">{summary?.party_name ?? '…'}</h1>
+              <p className="text-xs text-blue-200 mt-0.5">🚛 চালক</p>
+            </div>
+            <div className="bg-white/20 rounded-xl px-3 py-1.5 text-center flex-shrink-0">
+              <p className="text-[10px] text-blue-200">ট্রিপ</p>
+              <p className="text-sm font-bold">{trips.length}</p>
+            </div>
           </div>
+
+          {!loading && summary && (
+            <div className="grid grid-cols-3 gap-2">
+              <div className="bg-white/15 rounded-2xl px-3 py-2.5 text-center">
+                <p className="text-[10px] text-blue-200 mb-0.5">মোট ভাড়া</p>
+                <p className="text-sm font-black">{formatBDT(Number(summary.total_fare ?? 0))}</p>
+              </div>
+              <div className="bg-white/15 rounded-2xl px-3 py-2.5 text-center">
+                <p className="text-[10px] text-blue-200 mb-0.5">পরিশোধ</p>
+                <p className="text-sm font-black">{formatBDT(Number(summary.total_paid ?? 0))}</p>
+              </div>
+              <div className={`rounded-2xl px-3 py-2.5 text-center ${owes ? 'bg-red-500/40' : balance < 0 ? 'bg-green-500/40' : 'bg-white/15'}`}>
+                <p className="text-[10px] text-blue-200 mb-0.5">{owes ? 'আমরা দেব' : balance < 0 ? 'অগ্রিম' : 'পরিশোধিত'}</p>
+                <p className="text-sm font-black">{balance === 0 ? '—' : formatBDT(Math.abs(balance))}</p>
+              </div>
+            </div>
+          )}
         </div>
 
-        {!loading && summary && (
-          <div className="grid grid-cols-3 gap-2 mt-2 bg-blue-950/40 rounded-xl p-2 text-xs text-center">
-            <div>
-              <p className="text-blue-300">মোট ভাড়া</p>
-              <p className="font-bold">{formatBDT(Number(summary.total_fare ?? 0))}</p>
-            </div>
-            <div>
-              <p className="text-blue-300">মোট পরিশোধ</p>
-              <p className="font-bold">{formatBDT(Number(summary.total_paid ?? 0))}</p>
-            </div>
-            <div>
-              <p className="text-blue-300">{owes ? 'আমরা দেব' : balance < 0 ? 'অগ্রিম' : 'পরিশোধিত'}</p>
-              <p className={`font-bold ${owes ? 'text-orange-300' : 'text-green-300'}`}>
-                {formatBDT(Math.abs(balance))}
-              </p>
-            </div>
-          </div>
-        )}
+        <div className="bg-white border-b border-gray-100 px-4 py-2.5 flex items-center justify-between">
+          <p className="text-xs text-gray-500 font-medium">{trips.length}টি ট্রিপ</p>
+          <span className="text-[10px] text-gray-400">ট্যাপ করুন বিস্তারিত দেখতে</span>
+        </div>
       </div>
 
-      {/* Table header */}
-      <div className="bg-gray-100 border-b border-gray-200 px-4 py-2 grid grid-cols-12 gap-1 text-[10px] text-gray-500 font-medium">
-        <div className="col-span-3">তারিখ</div>
-        <div className="col-span-5">রুট / মাল</div>
-        <div className="col-span-4 text-right">ভাড়া</div>
-      </div>
-
-      <div className="divide-y divide-gray-100">
+      {/* Body */}
+      <div className="px-4 py-3 space-y-2 pb-6">
         {loading ? (
-          <div className="flex justify-center py-16">
-            <div className="w-8 h-8 border-4 border-blue-700 border-t-transparent rounded-full animate-spin" />
+          <div className="flex flex-col items-center justify-center py-20 gap-3">
+            <div className="w-10 h-10 border-4 border-blue-500 border-t-transparent rounded-full animate-spin" />
+            <p className="text-xs text-gray-400">লোড হচ্ছে…</p>
           </div>
         ) : trips.length === 0 ? (
           <div className="text-center py-16 text-gray-400">
+            <p className="text-4xl mb-3">🚛</p>
             <p className="text-sm">কোনো ট্রিপ নেই</p>
           </div>
-        ) : trips.map(r => {
-          const totalFare = Number(r.trip_count ?? 1) * Number(r.fare_per_trip ?? 0)
-          return (
-            <div key={r.id} className="px-4 py-2.5 bg-white">
-              <div className="grid grid-cols-12 gap-1 items-start text-xs">
-                <div className="col-span-3 text-gray-500 leading-tight">
-                  {formatDate(r.entry_date)}
-                  {r.vehicle && <p className="text-[10px] text-gray-300 truncate">{r.vehicle}</p>}
-                </div>
-                <div className="col-span-5 leading-tight">
-                  <p className="text-gray-700">{r.from_location} → {r.to_location}</p>
-                  {r.goods && <p className="text-[10px] text-gray-400 truncate">{r.goods}</p>}
-                  {Number(r.trip_count ?? 1) > 1 && (
-                    <p className="text-[10px] text-gray-400">{r.trip_count} ট্রিপ × ৳{r.fare_per_trip}</p>
+        ) : (
+          <>
+            {trips.map((r, idx) => {
+              const totalFare = Number(r.trip_count ?? 1) * Number(r.fare_per_trip ?? 0)
+              const isExp     = expanded === r.id
+
+              return (
+                <div key={r.id}>
+                  {(idx === 0 || formatDate(trips[idx-1].entry_date).split(' ').slice(1).join(' ') !==
+                    formatDate(r.entry_date).split(' ').slice(1).join(' ')) && (
+                    <div className="flex items-center gap-2 my-3 first:mt-0">
+                      <div className="flex-1 h-px bg-gray-100" />
+                      <span className="text-[10px] text-gray-400 font-medium px-2">
+                        {new Date(r.entry_date).toLocaleDateString('bn-BD', { month: 'long', year: 'numeric' })}
+                      </span>
+                      <div className="flex-1 h-px bg-gray-100" />
+                    </div>
                   )}
+
+                  <button onClick={() => setExpanded(isExp ? null : r.id)}
+                    className={`w-full text-left bg-white rounded-2xl shadow-sm border overflow-hidden transition-all ${
+                      isExp ? 'border-blue-200 shadow-md' : 'border-gray-100 active:bg-gray-50'}`}>
+                    <div className="flex items-stretch">
+                      <div className="w-1 flex-shrink-0 bg-blue-700" />
+                      <div className="flex-1 px-4 py-3">
+                        <div className="flex items-start gap-3">
+                          <div className="w-9 h-9 rounded-xl bg-blue-50 flex items-center justify-center flex-shrink-0 text-base">🚛</div>
+                          <div className="flex-1 min-w-0">
+                            <p className="text-sm font-bold text-gray-800">
+                              {r.from_location} → {r.to_location}
+                            </p>
+                            <p className="text-xs text-gray-400 mt-0.5">{formatDate(r.entry_date)}</p>
+                            <div className="flex gap-2 mt-0.5 flex-wrap">
+                              {r.vehicle && <span className="text-xs text-gray-500">🚗 {r.vehicle}</span>}
+                              {r.goods   && <span className="text-xs text-gray-500 truncate">📦 {r.goods}</span>}
+                            </div>
+                            {Number(r.trip_count ?? 1) > 1 && (
+                              <p className="text-xs text-blue-600 mt-0.5">{r.trip_count} ট্রিপ × {formatBDT(Number(r.fare_per_trip))}</p>
+                            )}
+                          </div>
+                          <div className="text-right flex-shrink-0">
+                            <p className="text-sm font-black text-red-600">{formatBDT(totalFare)}</p>
+                            <p className="text-[9px] text-gray-400 mt-0.5">ভাড়া</p>
+                          </div>
+                        </div>
+                      </div>
+                      <div className="flex items-center pr-3 pl-1">
+                        <svg className={`w-4 h-4 text-gray-300 transition-transform duration-200 ${isExp ? 'rotate-180' : ''}`}
+                          fill="none" stroke="currentColor" strokeWidth={2.5} viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
+                        </svg>
+                      </div>
+                    </div>
+
+                    {isExp && (
+                      <div className="border-t border-blue-100 bg-blue-50/50 px-4 py-3 space-y-2">
+                        <DetailRow label="তারিখ" value={formatDate(r.entry_date)} />
+                        <DetailRow label="রুট" value={`${r.from_location} → ${r.to_location}`} />
+                        {r.vehicle && <DetailRow label="গাড়ি" value={r.vehicle} />}
+                        {r.goods   && <DetailRow label="মাল" value={r.goods} />}
+                        <DetailRow label="ট্রিপ সংখ্যা" value={`${r.trip_count ?? 1}টি`} />
+                        <DetailRow label="প্রতি ট্রিপ ভাড়া" value={formatBDT(Number(r.fare_per_trip))} />
+                        <div className="border-t border-blue-200 pt-2 mt-1">
+                          <DetailRow label="মোট ভাড়া" value={formatBDT(totalFare)} bold accent="text-red-700" />
+                        </div>
+                      </div>
+                    )}
+                  </button>
                 </div>
-                <div className="col-span-4 text-right font-medium text-red-700">
-                  {formatBDT(totalFare)}
+              )
+            })}
+
+            {/* Closing balance */}
+            <div className={`rounded-2xl p-4 mt-4 ${owes ? 'bg-red-50 border border-red-100' : balance < 0 ? 'bg-green-50 border border-green-100' : 'bg-gray-50 border border-gray-200'}`}>
+              <div className="flex items-center justify-between">
+                <div>
+                  <p className="text-xs text-gray-500 font-medium">সমাপনী ব্যালেন্স</p>
+                  <p className="text-[10px] text-gray-400 mt-0.5">{trips.length}টি ট্রিপ</p>
+                </div>
+                <div className="text-right">
+                  <p className={`text-xl font-black ${owes ? 'text-red-700' : balance < 0 ? 'text-green-700' : 'text-gray-500'}`}>
+                    {balance === 0 ? '—' : formatBDT(Math.abs(balance))}
+                  </p>
+                  <p className={`text-xs font-semibold ${owes ? 'text-red-500' : balance < 0 ? 'text-green-500' : 'text-gray-400'}`}>
+                    {owes ? 'আমরা দেব' : balance < 0 ? 'অগ্রিম আছে' : 'পরিশোধিত'}
+                  </p>
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-3 mt-3 pt-3 border-t border-gray-200">
+                <div className="bg-white rounded-xl px-3 py-2">
+                  <p className="text-[10px] text-gray-400">মোট ভাড়া</p>
+                  <p className="text-sm font-bold text-red-600">{formatBDT(Number(summary?.total_fare ?? 0))}</p>
+                </div>
+                <div className="bg-white rounded-xl px-3 py-2">
+                  <p className="text-[10px] text-gray-400">পরিশোধ</p>
+                  <p className="text-sm font-bold text-green-600">{formatBDT(Number(summary?.total_paid ?? 0))}</p>
                 </div>
               </div>
             </div>
-          )
-        })}
+          </>
+        )}
       </div>
-
-      {!loading && trips.length > 0 && (
-        <div className={`mx-4 my-3 rounded-2xl p-4 ${owes ? 'bg-red-50' : 'bg-green-50'}`}>
-          <div className="flex justify-between items-center">
-            <p className="text-sm font-semibold text-gray-700">সমাপনী ব্যালেন্স</p>
-            <div className="text-right">
-              <p className={`text-lg font-bold ${owes ? 'text-red-700' : balance < 0 ? 'text-green-700' : 'text-gray-500'}`}>
-                {formatBDT(Math.abs(balance))}
-              </p>
-              <p className={`text-xs ${owes ? 'text-red-500' : balance < 0 ? 'text-green-500' : 'text-gray-400'}`}>
-                {owes ? 'আমরা দেব' : balance < 0 ? 'অগ্রিম আছে' : 'পরিশোধিত'}
-              </p>
-            </div>
-          </div>
-        </div>
-      )}
     </MobileLayout>
   )
 }
