@@ -48,30 +48,23 @@ const ENTRY_TYPE_BN: Record<string, string> = {
   opening_balance:   'প্রারম্ভিক',
 }
 
-const ROW_BG: Record<string, string> = {
-  purchase:          'bg-red-50',
-  purchase_payment:  'bg-green-50',
-  supplier_advance:  'bg-blue-50',
-  purchase_discount: 'bg-purple-50',
-  opening_balance:   'bg-gray-50',
-}
-
-const ROW_TEXT: Record<string, string> = {
-  purchase:          'text-red-700',
-  purchase_payment:  'text-green-700',
-  supplier_advance:  'text-blue-700',
-  purchase_discount: 'text-purple-700',
-  opening_balance:   'text-gray-500',
+const TYPE_STYLE: Record<string, { bg: string; text: string; border: string; accent: string; icon: string }> = {
+  purchase:          { bg: 'bg-red-50',    text: 'text-red-700',    border: 'border-red-200',    accent: 'bg-red-500',    icon: '📦' },
+  purchase_payment:  { bg: 'bg-green-50',  text: 'text-green-700',  border: 'border-green-200',  accent: 'bg-green-500',  icon: '💳' },
+  supplier_advance:  { bg: 'bg-blue-50',   text: 'text-blue-700',   border: 'border-blue-200',   accent: 'bg-blue-500',   icon: '💰' },
+  purchase_discount: { bg: 'bg-purple-50', text: 'text-purple-700', border: 'border-purple-200', accent: 'bg-purple-500', icon: '🏷️' },
+  opening_balance:   { bg: 'bg-gray-50',   text: 'text-gray-600',   border: 'border-gray-200',   accent: 'bg-gray-400',   icon: '📂' },
 }
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
 function fmtDate(iso: string) {
-  return new Date(iso).toLocaleDateString('bn-BD', { day: '2-digit', month: 'short', year: 'numeric' })
+  return new Date(iso).toLocaleDateString('bn-BD', { day: 'numeric', month: 'short', year: 'numeric' })
 }
-
-function fmtNum(n: number | null | undefined) {
-  if (n == null || n === 0) return '—'
+function fmtMonth(iso: string) {
+  return new Date(iso).toLocaleDateString('bn-BD', { month: 'long', year: 'numeric' })
+}
+function fmtNum(n: number) {
   return n.toLocaleString('bn-BD', { minimumFractionDigits: 0, maximumFractionDigits: 2 })
 }
 
@@ -109,7 +102,6 @@ export default function SupplierDetail() {
     const fetchedRows = (ledgerData ?? []) as LedgerRow[]
     setRows(fetchedRows)
 
-    // Bulk-fetch transaction details
     const txnIds = fetchedRows.filter(r => r.entry_type !== 'opening_balance').map(r => r.id)
     if (txnIds.length > 0) {
       const { data: txnData } = await supabase
@@ -141,20 +133,17 @@ export default function SupplierDetail() {
 
   // ── Derived totals ──────────────────────────────────────────────────────────
 
-  const totalPurchases  = rows.filter(r => r.entry_type === 'purchase').reduce((s, r) => s + Number(r.debit ?? 0), 0)
-  const totalPayments   = rows.filter(r => r.entry_type === 'purchase_payment').reduce((s, r) => s + Number(r.credit ?? 0), 0)
-  const totalDiscounts  = rows.filter(r => r.entry_type === 'purchase_discount').reduce((s, r) => s + Number(r.credit ?? 0), 0)
-  const totalAdvance    = rows.filter(r => r.entry_type === 'supplier_advance').reduce((s, r) => s + Number(r.credit ?? 0), 0)
-  const totalDebit      = rows.reduce((s, r) => s + Number(r.debit  ?? 0), 0)
-  const totalCredit     = rows.reduce((s, r) => s + Number(r.credit ?? 0), 0)
-  const balance         = totalDebit - totalCredit
-
-  const totalKgPurchased = Object.values(details)
-    .reduce((s, d) => s + Number(d.qty_in_kg ?? 0), 0)
-
-  const datedRows = rows.filter(r => r.entry_type !== 'opening_balance')
-  const firstDate = datedRows.length > 0 ? datedRows[0].entry_date : null
-  const lastDate  = datedRows.length > 0 ? datedRows[datedRows.length - 1].entry_date : null
+  const totalPurchases = rows.filter(r => r.entry_type === 'purchase').reduce((s, r) => s + Number(r.debit ?? 0), 0)
+  const totalPayments  = rows.filter(r => r.entry_type === 'purchase_payment').reduce((s, r) => s + Number(r.credit ?? 0), 0)
+  const totalDiscounts = rows.filter(r => r.entry_type === 'purchase_discount').reduce((s, r) => s + Number(r.credit ?? 0), 0)
+  const totalAdvance   = rows.filter(r => r.entry_type === 'supplier_advance').reduce((s, r) => s + Number(r.credit ?? 0), 0)
+  const totalDebit     = rows.reduce((s, r) => s + Number(r.debit  ?? 0), 0)
+  const totalCredit    = rows.reduce((s, r) => s + Number(r.credit ?? 0), 0)
+  const balance        = totalDebit - totalCredit
+  const totalKg        = Object.values(details).reduce((s, d) => s + Number(d.qty_in_kg ?? 0), 0)
+  const datedRows      = rows.filter(r => r.entry_type !== 'opening_balance')
+  const firstDate      = datedRows[0]?.entry_date ?? null
+  const lastDate       = datedRows[datedRows.length - 1]?.entry_date ?? null
 
   // ── Running balance + filter ────────────────────────────────────────────────
 
@@ -179,10 +168,12 @@ export default function SupplierDetail() {
 
       {/* ── Sticky header ── */}
       <div className="sticky top-0 z-20">
+
+        {/* Title + summary */}
         <div className="bg-gradient-to-br from-orange-700 via-orange-600 to-orange-500 text-white px-4 pt-5 pb-4">
 
-          {/* Title row */}
-          <div className="flex items-center gap-3 mb-3">
+          {/* Back + name */}
+          <div className="flex items-center gap-3 mb-4">
             <button
               onClick={() => navigate('/ledger/suppliers')}
               className="w-9 h-9 bg-white/20 rounded-full flex items-center justify-center active:bg-white/30 flex-shrink-0"
@@ -192,38 +183,44 @@ export default function SupplierDetail() {
               </svg>
             </button>
             <div className="flex-1 min-w-0">
-              <p className="text-[10px] text-orange-200 uppercase tracking-wider font-semibold">সাপ্লায়ার স্টেটমেন্ট</p>
-              <h1 className="text-base font-extrabold truncate leading-tight">{party?.name ?? '…'}</h1>
+              <p className="text-[10px] text-orange-200 uppercase tracking-widest font-semibold mb-0.5">সাপ্লায়ার স্টেটমেন্ট</p>
+              <h1 className="text-lg font-extrabold truncate leading-tight">{party?.name ?? '…'}</h1>
               <div className="flex items-center gap-2 mt-0.5 flex-wrap">
-                {party?.phone && (
-                  <span className="text-xs text-orange-200">{party.phone}</span>
-                )}
-                {party?.address && (
-                  <span className="text-xs text-orange-200 truncate">• {party.address}</span>
-                )}
+                {party?.phone && <span className="text-xs text-orange-200">📞 {party.phone}</span>}
+                {party?.address && <span className="text-xs text-orange-200 truncate">📍 {party.address}</span>}
               </div>
             </div>
           </div>
 
-          {/* Summary grid — matches spreadsheet header */}
+          {/* Balance hero */}
           {!loading && (
-            <div className="bg-white/10 rounded-2xl p-3 space-y-1.5">
-              <SummaryRow label="মোট ক্রয়"          value={formatBDT(totalPurchases)} valueClass="text-red-200 font-black" />
-              <SummaryRow label="মোট পরিশোধ"        value={formatBDT(totalPayments)}  valueClass="text-green-200 font-black" />
-              <SummaryRow label="ক্রয় ছাড়"          value={totalDiscounts > 0 ? formatBDT(totalDiscounts) : '—'} valueClass="text-purple-200 font-semibold" />
-              <SummaryRow label="সাপ্লায়ার অগ্রিম"  value={totalAdvance > 0 ? formatBDT(totalAdvance) : '—'}    valueClass="text-blue-200 font-semibold" />
-              <div className="border-t border-white/20 my-1" />
-              <SummaryRow
-                label="বর্তমান বকেয়া"
-                value={balance === 0 ? 'পরিশোধিত' : `${formatBDT(Math.abs(balance))} ${balance > 0 ? '(আমরা দেব)' : '(অগ্রিম)'}`}
-                valueClass={balance > 0 ? 'text-red-200 font-black text-base' : 'text-green-200 font-black text-base'}
-              />
-              <div className="border-t border-white/20 my-1" />
-              <SummaryRow label="মোট ক্রয় (কেজি)"  value={totalKgPurchased > 0 ? `${fmtNum(totalKgPurchased)} কেজি` : '—'} valueClass="text-orange-200 font-semibold" />
-              <SummaryRow label="প্রথম লেনদেন"       value={firstDate ? fmtDate(firstDate) : '—'} valueClass="text-orange-200" />
-              <SummaryRow label="শেষ লেনদেন"         value={lastDate  ? fmtDate(lastDate)  : '—'} valueClass="text-orange-200" />
-              <SummaryRow label="মোট লেনদেন"         value={`${rows.length}টি`}                   valueClass="text-orange-200" />
-            </div>
+            <>
+              <div className={`rounded-2xl p-4 mb-3 ${balance > 0 ? 'bg-red-500/30 border border-red-400/30' : balance < 0 ? 'bg-green-500/30 border border-green-400/30' : 'bg-white/10'}`}>
+                <p className="text-xs text-orange-200 mb-1">বর্তমান বকেয়া</p>
+                <p className={`text-3xl font-black tracking-tight ${balance > 0 ? 'text-red-200' : balance < 0 ? 'text-green-200' : 'text-white'}`}>
+                  {balance === 0 ? 'পরিশোধিত' : formatBDT(Math.abs(balance))}
+                </p>
+                <p className={`text-xs font-semibold mt-0.5 ${balance > 0 ? 'text-red-300' : balance < 0 ? 'text-green-300' : 'text-orange-200'}`}>
+                  {balance > 0 ? 'আমরা দেব' : balance < 0 ? 'অগ্রিম আছে' : ''}
+                </p>
+              </div>
+
+              {/* 2×2 stat grid */}
+              <div className="grid grid-cols-2 gap-2 mb-3">
+                <StatTile label="মোট ক্রয়"      value={formatBDT(totalPurchases)} sub={totalKg > 0 ? `${fmtNum(totalKg)} কেজি` : undefined} color="text-red-200" />
+                <StatTile label="মোট পরিশোধ"    value={formatBDT(totalPayments)}  color="text-green-200" />
+                <StatTile label="ক্রয় ছাড়"      value={totalDiscounts > 0 ? formatBDT(totalDiscounts) : '—'} color="text-purple-200" />
+                <StatTile label="অগ্রিম"         value={totalAdvance > 0 ? formatBDT(totalAdvance) : '—'}    color="text-blue-200" />
+              </div>
+
+              {/* Meta row */}
+              <div className="flex items-center justify-between text-[10px] text-orange-300 px-1">
+                <span>{rows.length}টি লেনদেন</span>
+                {firstDate && lastDate && (
+                  <span>{fmtDate(firstDate)} – {fmtDate(lastDate)}</span>
+                )}
+              </div>
+            </>
           )}
         </div>
 
@@ -239,9 +236,7 @@ export default function SupplierDetail() {
               key={k}
               onClick={() => setFilter(k)}
               className={`flex-shrink-0 px-3 py-1.5 rounded-full text-xs font-semibold transition-colors ${
-                filter === k
-                  ? 'bg-orange-600 text-white shadow-sm'
-                  : 'bg-gray-100 text-gray-500 active:bg-gray-200'
+                filter === k ? 'bg-orange-600 text-white shadow-sm' : 'bg-gray-100 text-gray-500 active:bg-gray-200'
               }`}
             >
               {l}
@@ -251,7 +246,8 @@ export default function SupplierDetail() {
       </div>
 
       {/* ── Body ── */}
-      <div className="pb-6">
+      <div className="px-3 pt-3 pb-8 space-y-2">
+
         {loading ? (
           <div className="flex flex-col items-center justify-center py-20 gap-3">
             <div className="w-10 h-10 border-4 border-orange-500 border-t-transparent rounded-full animate-spin" />
@@ -263,9 +259,7 @@ export default function SupplierDetail() {
             <p className="text-3xl mb-3">⚠️</p>
             <p className="text-sm font-medium text-red-600 mb-1">ডেটা লোড করা যায়নি</p>
             <p className="text-xs text-gray-400">{error}</p>
-            <button onClick={fetchData} className="mt-4 px-4 py-2 bg-orange-600 text-white text-xs rounded-xl">
-              আবার চেষ্টা করুন
-            </button>
+            <button onClick={fetchData} className="mt-4 px-4 py-2 bg-orange-600 text-white text-xs rounded-xl">আবার চেষ্টা করুন</button>
           </div>
 
         ) : filtered.length === 0 ? (
@@ -276,174 +270,177 @@ export default function SupplierDetail() {
 
         ) : (
           <>
-            {/* ── Scrollable statement table ── */}
-            <div className="overflow-x-auto">
-              <table className="w-full text-xs border-collapse" style={{ minWidth: '900px' }}>
+            {filtered.map((r, idx) => {
+              const det      = details[r.id]
+              const qty      = det?.qty_in_kg ?? det?.qty_out_kg ?? null
+              const rate     = det?.rate ?? null
+              const gross    = qty != null && rate != null ? qty * rate : null
+              const discount = det?.discount ?? null
+              const isDebit  = Number(r.debit) > 0
+              const weOwe    = r.running_balance > 0
+              const style    = TYPE_STYLE[r.entry_type] ?? TYPE_STYLE.opening_balance
 
-                {/* Header */}
-                <thead>
-                  <tr className="bg-gray-800 text-white text-[11px]">
-                    <th className="px-3 py-2.5 text-left font-semibold whitespace-nowrap">তারিখ</th>
-                    <th className="px-3 py-2.5 text-left font-semibold whitespace-nowrap">TXN নং</th>
-                    <th className="px-3 py-2.5 text-left font-semibold whitespace-nowrap">ধরন</th>
-                    <th className="px-3 py-2.5 text-left font-semibold whitespace-nowrap">পণ্য / আইটেম</th>
-                    <th className="px-3 py-2.5 text-right font-semibold whitespace-nowrap">পরিমাণ (কেজি)</th>
-                    <th className="px-3 py-2.5 text-right font-semibold whitespace-nowrap">রেট</th>
-                    <th className="px-3 py-2.5 text-right font-semibold whitespace-nowrap">মোট পরিমাণ</th>
-                    <th className="px-3 py-2.5 text-right font-semibold whitespace-nowrap">ছাড়</th>
-                    <th className="px-3 py-2.5 text-right font-semibold whitespace-nowrap">নিট পরিমাণ</th>
-                    <th className="px-3 py-2.5 text-right font-semibold whitespace-nowrap">নগদ/ব্যাংক</th>
-                    <th className="px-3 py-2.5 text-left font-semibold whitespace-nowrap">রেফারেন্স</th>
-                    <th className="px-3 py-2.5 text-left font-semibold whitespace-nowrap">বিবরণ</th>
-                    <th className="px-3 py-2.5 text-right font-semibold whitespace-nowrap">চলমান ব্যালেন্স</th>
-                    <th className="px-3 py-2.5 text-center font-semibold whitespace-nowrap">অবস্থা</th>
-                  </tr>
-                </thead>
+              const prevRow  = idx > 0 ? filtered[idx - 1] : null
+              const showMonth = !prevRow || fmtMonth(prevRow.entry_date) !== fmtMonth(r.entry_date)
 
-                <tbody>
-                  {filtered.map((r, idx) => {
-                    const det      = details[r.id]
-                    const qty      = det?.qty_in_kg ?? det?.qty_out_kg ?? null
-                    const rate     = det?.rate ?? null
-                    const gross    = (qty != null && rate != null) ? qty * rate : null
-                    const discount = det?.discount ?? null
-                    const net      = Number(r.debit || 0) + Number(r.credit || 0)
-                    const cashOut  = det?.payment_account ? net : null
-                    const weOwe    = r.running_balance > 0
-                    const isEven   = idx % 2 === 0
+              return (
+                <div key={r.id}>
 
-                    // Month divider
-                    const showMonthDivider = idx > 0 &&
-                      new Date(filtered[idx - 1].entry_date).getMonth() !== new Date(r.entry_date).getMonth()
+                  {/* Month divider */}
+                  {showMonth && (
+                    <div className="flex items-center gap-2 pt-2 pb-1">
+                      <div className="flex-1 h-px bg-gray-200" />
+                      <span className="text-[10px] text-gray-400 font-semibold uppercase tracking-wide px-1">
+                        {fmtMonth(r.entry_date)}
+                      </span>
+                      <div className="flex-1 h-px bg-gray-200" />
+                    </div>
+                  )}
 
-                    return (
-                      <>
-                        {showMonthDivider && (
-                          <tr key={`div-${r.id}`}>
-                            <td colSpan={14} className="bg-orange-50 px-3 py-1.5 text-[10px] font-bold text-orange-700 uppercase tracking-wide border-y border-orange-100">
-                              {new Date(r.entry_date).toLocaleDateString('bn-BD', { month: 'long', year: 'numeric' })}
-                            </td>
-                          </tr>
-                        )}
-                        <tr
-                          key={r.id}
-                          className={`border-b border-gray-100 ${isEven ? 'bg-white' : 'bg-gray-50/60'} hover:bg-orange-50/40 transition-colors`}
-                        >
-                          {/* Date */}
-                          <td className="px-3 py-2.5 whitespace-nowrap text-gray-600">{fmtDate(r.entry_date)}</td>
+                  {/* ── Transaction card ── */}
+                  <div className={`rounded-2xl border overflow-hidden shadow-sm ${style.border} bg-white`}>
 
-                          {/* TXN No */}
-                          <td className="px-3 py-2.5 whitespace-nowrap font-mono text-gray-400 text-[10px]">{r.txn_no}</td>
+                    {/* Card header strip */}
+                    <div className={`${style.bg} px-4 py-2.5 flex items-center justify-between gap-3`}>
+                      <div className="flex items-center gap-2">
+                        <span className="text-base">{style.icon}</span>
+                        <div>
+                          <span className={`text-xs font-bold ${style.text}`}>
+                            {ENTRY_TYPE_BN[r.entry_type] ?? r.entry_type}
+                          </span>
+                          {r.rate_status === 'pending' && (
+                            <span className="ml-2 text-[9px] bg-amber-100 text-amber-700 font-bold px-1.5 py-0.5 rounded-full">রেট বাকি</span>
+                          )}
+                          <p className="text-[10px] text-gray-400 mt-0.5">{fmtDate(r.entry_date)}</p>
+                        </div>
+                      </div>
+                      <p className={`text-[10px] font-mono text-gray-400`}>{r.txn_no}</p>
+                    </div>
 
-                          {/* Entry type */}
-                          <td className="px-3 py-2.5 whitespace-nowrap">
-                            <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold ${ROW_BG[r.entry_type] ?? 'bg-gray-100'} ${ROW_TEXT[r.entry_type] ?? 'text-gray-600'}`}>
-                              {ENTRY_TYPE_BN[r.entry_type] ?? r.entry_type}
-                            </span>
-                            {r.rate_status === 'pending' && (
-                              <span className="ml-1 text-[9px] bg-amber-100 text-amber-700 font-bold px-1.5 py-0.5 rounded-full">রেট বাকি</span>
+                    {/* Card body */}
+                    <div className="px-4 py-3 space-y-2.5">
+
+                      {/* Product + qty row */}
+                      {(det?.product_name || (qty != null && qty > 0)) && (
+                        <div className="flex items-start justify-between gap-3">
+                          <div>
+                            {det?.product_name && (
+                              <p className="text-sm font-bold text-gray-800">
+                                {det.product_name}
+                                {det.product_code && <span className="text-gray-400 font-normal text-xs"> · {det.product_code}</span>}
+                              </p>
                             )}
-                          </td>
-
-                          {/* Product */}
-                          <td className="px-3 py-2.5 whitespace-nowrap">
-                            {det?.product_name
-                              ? <span className="font-semibold text-gray-800">{det.product_name}{det.product_code ? <span className="text-gray-400 font-normal"> · {det.product_code}</span> : null}</span>
-                              : <span className="text-gray-300">—</span>
-                            }
-                          </td>
-
-                          {/* Qty */}
-                          <td className="px-3 py-2.5 text-right whitespace-nowrap text-gray-700">
-                            {qty != null && qty > 0 ? <span className="font-semibold">{fmtNum(qty)}</span> : <span className="text-gray-300">—</span>}
-                          </td>
-
-                          {/* Rate */}
-                          <td className="px-3 py-2.5 text-right whitespace-nowrap text-gray-700">
-                            {rate != null ? formatBDT(rate) : <span className="text-gray-300">—</span>}
-                          </td>
-
-                          {/* Gross */}
-                          <td className="px-3 py-2.5 text-right whitespace-nowrap text-gray-700">
-                            {gross != null ? formatBDT(gross) : <span className="text-gray-300">—</span>}
-                          </td>
-
-                          {/* Discount */}
-                          <td className="px-3 py-2.5 text-right whitespace-nowrap">
-                            {discount != null && discount > 0
-                              ? <span className="text-purple-700 font-semibold">− {formatBDT(discount)}</span>
-                              : <span className="text-gray-300">—</span>
-                            }
-                          </td>
-
-                          {/* Net amount */}
-                          <td className="px-3 py-2.5 text-right whitespace-nowrap font-bold">
-                            {Number(r.debit) > 0
-                              ? <span className="text-red-700">{formatBDT(r.debit)}</span>
-                              : <span className="text-green-700">{formatBDT(r.credit)}</span>
-                            }
-                          </td>
-
-                          {/* Cash/Bank out */}
-                          <td className="px-3 py-2.5 text-right whitespace-nowrap">
-                            {cashOut != null
-                              ? <span className="text-green-700 font-semibold">{formatBDT(cashOut)}</span>
-                              : <span className="text-gray-300">—</span>
-                            }
-                            {det?.payment_account && (
-                              <div className="text-[9px] text-gray-400">{det.payment_account}</div>
+                            {det?.bundle_count != null && det.bundle_count > 0 && (
+                              <p className="text-xs text-gray-400 mt-0.5">{fmtNum(det.bundle_count)}টি বান্ডেল</p>
                             )}
-                          </td>
-
-                          {/* Reference */}
-                          <td className="px-3 py-2.5 whitespace-nowrap text-gray-500">
-                            {det?.reference ?? <span className="text-gray-300">—</span>}
-                          </td>
-
-                          {/* Description */}
-                          <td className="px-3 py-2.5 text-gray-500 max-w-[160px]">
-                            <span className="block truncate">{r.description ?? <span className="text-gray-300">—</span>}</span>
-                          </td>
-
-                          {/* Running balance */}
-                          <td className="px-3 py-2.5 text-right whitespace-nowrap">
-                            <span className={`font-black text-sm ${weOwe ? 'text-red-700' : 'text-green-700'}`}>
-                              {formatBDT(Math.abs(r.running_balance))}
+                          </div>
+                          {qty != null && qty > 0 && (
+                            <span className="flex-shrink-0 bg-blue-50 text-blue-700 text-xs font-bold px-3 py-1 rounded-full border border-blue-100">
+                              {fmtNum(qty)} কেজি
                             </span>
-                          </td>
+                          )}
+                        </div>
+                      )}
 
-                          {/* Status */}
-                          <td className="px-3 py-2.5 text-center whitespace-nowrap">
-                            <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${weOwe ? 'bg-red-100 text-red-700' : 'bg-green-100 text-green-700'}`}>
-                              {weOwe ? 'দেনা' : 'অগ্রিম'}
+                      {/* Calculation breakdown */}
+                      {(gross != null || discount != null || true) && (
+                        <div className="bg-gray-50 rounded-xl px-3 py-2.5 space-y-1.5">
+                          {gross != null && (
+                            <CalcRow
+                              label={`${fmtNum(qty!)} কেজি × ${formatBDT(rate!)}`}
+                              value={formatBDT(gross)}
+                              valueClass="text-gray-700"
+                            />
+                          )}
+                          {discount != null && discount > 0 && (
+                            <CalcRow label="ছাড়" value={`− ${formatBDT(discount)}`} valueClass="text-purple-600 font-semibold" />
+                          )}
+                          {(gross != null || discount != null) && (
+                            <div className="border-t border-gray-200 pt-1.5 mt-1">
+                              <CalcRow
+                                label="নিট পরিমাণ"
+                                value={formatBDT(isDebit ? r.debit : r.credit)}
+                                valueClass={`font-black text-sm ${isDebit ? 'text-red-700' : 'text-green-700'}`}
+                                labelClass="font-semibold text-gray-700"
+                              />
+                            </div>
+                          )}
+                          {!(gross != null || (discount != null && discount > 0)) && (
+                            <CalcRow
+                              label={isDebit ? 'ডেবিট' : 'ক্রেডিট'}
+                              value={formatBDT(isDebit ? r.debit : r.credit)}
+                              valueClass={`font-black text-sm ${isDebit ? 'text-red-700' : 'text-green-700'}`}
+                              labelClass="font-semibold text-gray-700"
+                            />
+                          )}
+                        </div>
+                      )}
+
+                      {/* Payment + reference row */}
+                      {(det?.payment_account || det?.reference || r.description) && (
+                        <div className="flex flex-wrap gap-1.5">
+                          {det?.payment_account && (
+                            <span className="text-[10px] bg-green-50 text-green-700 font-semibold px-2.5 py-1 rounded-full border border-green-100">
+                              💳 {det.payment_account}
                             </span>
-                          </td>
-                        </tr>
-                      </>
-                    )
-                  })}
-                </tbody>
+                          )}
+                          {det?.reference && (
+                            <span className="text-[10px] bg-gray-100 text-gray-600 font-semibold px-2.5 py-1 rounded-full">
+                              # {det.reference}
+                            </span>
+                          )}
+                          {r.description && (
+                            <span className="text-[10px] bg-orange-50 text-orange-700 px-2.5 py-1 rounded-full border border-orange-100 max-w-full truncate">
+                              {r.description}
+                            </span>
+                          )}
+                        </div>
+                      )}
 
-                {/* Totals footer */}
-                <tfoot>
-                  <tr className="bg-gray-800 text-white font-bold text-[11px]">
-                    <td colSpan={4} className="px-3 py-3 text-left">সমাপনী ব্যালেন্স</td>
-                    <td className="px-3 py-3 text-right">{totalKgPurchased > 0 ? fmtNum(totalKgPurchased) : '—'}</td>
-                    <td className="px-3 py-3"></td>
-                    <td className="px-3 py-3 text-right">{formatBDT(totalPurchases)}</td>
-                    <td className="px-3 py-3 text-right text-purple-300">{totalDiscounts > 0 ? formatBDT(totalDiscounts) : '—'}</td>
-                    <td className="px-3 py-3 text-right text-red-300">{formatBDT(totalDebit)}</td>
-                    <td className="px-3 py-3 text-right text-green-300">{formatBDT(totalCredit)}</td>
-                    <td colSpan={2} className="px-3 py-3"></td>
-                    <td className={`px-3 py-3 text-right text-base ${balance > 0 ? 'text-red-300' : 'text-green-300'}`}>
-                      {formatBDT(Math.abs(balance))}
-                    </td>
-                    <td className="px-3 py-3 text-center text-sm">
-                      {balance > 0 ? 'আমরা দেব' : balance < 0 ? 'অগ্রিম' : 'পরিশোধিত'}
-                    </td>
-                  </tr>
-                </tfoot>
-              </table>
+                      {/* Running balance footer */}
+                      <div className={`flex items-center justify-between pt-2 border-t ${weOwe ? 'border-red-100' : 'border-green-100'}`}>
+                        <p className="text-[10px] text-gray-400">এই এন্ট্রির পর ব্যালেন্স</p>
+                        <div className="text-right">
+                          <span className={`text-sm font-black ${weOwe ? 'text-red-700' : 'text-green-700'}`}>
+                            {formatBDT(Math.abs(r.running_balance))}
+                          </span>
+                          <span className={`ml-1.5 text-[10px] font-bold px-2 py-0.5 rounded-full ${weOwe ? 'bg-red-100 text-red-700' : 'bg-green-100 text-green-700'}`}>
+                            {weOwe ? 'দেনা' : 'অগ্রিম'}
+                          </span>
+                        </div>
+                      </div>
+
+                    </div>
+                  </div>
+                </div>
+              )
+            })}
+
+            {/* ── Closing balance card ── */}
+            <div className={`rounded-2xl p-4 mt-2 border ${balance > 0 ? 'bg-red-50 border-red-200' : balance < 0 ? 'bg-green-50 border-green-200' : 'bg-gray-50 border-gray-200'}`}>
+              <p className="text-xs text-gray-500 font-semibold mb-3">সমাপনী হিসাব</p>
+              <div className="space-y-1.5 mb-3">
+                <CalcRow label="মোট ক্রয়"    value={formatBDT(totalPurchases)}  valueClass="text-red-700 font-bold" />
+                <CalcRow label="মোট পরিশোধ"  value={`− ${formatBDT(totalPayments)}`}  valueClass="text-green-700 font-semibold" />
+                {totalDiscounts > 0 && <CalcRow label="ক্রয় ছাড়" value={`− ${formatBDT(totalDiscounts)}`} valueClass="text-purple-700 font-semibold" />}
+                {totalAdvance   > 0 && <CalcRow label="অগ্রিম"    value={`− ${formatBDT(totalAdvance)}`}   valueClass="text-blue-700 font-semibold" />}
+              </div>
+              <div className={`border-t pt-3 flex items-center justify-between ${balance > 0 ? 'border-red-200' : 'border-green-200'}`}>
+                <div>
+                  <p className={`text-xl font-black ${balance > 0 ? 'text-red-700' : balance < 0 ? 'text-green-700' : 'text-gray-500'}`}>
+                    {balance === 0 ? 'পরিশোধিত' : formatBDT(Math.abs(balance))}
+                  </p>
+                  <p className={`text-xs font-semibold ${balance > 0 ? 'text-red-500' : balance < 0 ? 'text-green-500' : 'text-gray-400'}`}>
+                    {balance > 0 ? 'আমরা দেব' : balance < 0 ? 'অগ্রিম আছে' : ''}
+                  </p>
+                </div>
+                {totalKg > 0 && (
+                  <div className="text-right">
+                    <p className="text-sm font-bold text-gray-700">{fmtNum(totalKg)} কেজি</p>
+                    <p className="text-[10px] text-gray-400">মোট ক্রয়</p>
+                  </div>
+                )}
+              </div>
             </div>
           </>
         )}
@@ -452,12 +449,24 @@ export default function SupplierDetail() {
   )
 }
 
-// ── Sub-component ─────────────────────────────────────────────────────────────
+// ── Sub-components ────────────────────────────────────────────────────────────
 
-function SummaryRow({ label, value, valueClass = 'text-white' }: { label: string; value: string; valueClass?: string }) {
+function StatTile({ label, value, sub, color = 'text-white' }: { label: string; value: string; sub?: string; color?: string }) {
   return (
-    <div className="flex items-center justify-between gap-4">
-      <span className="text-xs text-orange-200">{label}</span>
+    <div className="bg-white/15 rounded-xl px-3 py-2.5">
+      <p className="text-[10px] text-orange-200 mb-0.5">{label}</p>
+      <p className={`text-sm font-black ${color}`}>{value}</p>
+      {sub && <p className="text-[10px] text-orange-300 mt-0.5">{sub}</p>}
+    </div>
+  )
+}
+
+function CalcRow({ label, value, valueClass = 'text-gray-700', labelClass = 'text-gray-500' }: {
+  label: string; value: string; valueClass?: string; labelClass?: string
+}) {
+  return (
+    <div className="flex items-center justify-between gap-3">
+      <span className={`text-xs ${labelClass}`}>{label}</span>
       <span className={`text-xs text-right ${valueClass}`}>{value}</span>
     </div>
   )
