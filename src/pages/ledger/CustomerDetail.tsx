@@ -3,6 +3,8 @@ import { useNavigate, useParams } from 'react-router'
 import { supabase } from '../../supabase'
 import MobileLayout from '../../components/layout/MobileLayout'
 import { formatBDT } from '../../utils/formatBDT'
+import PrintStatement from '../../components/print/PrintStatement'
+import type { PrintColumn, PrintRow, SummaryItem } from '../../components/print/PrintStatement'
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -196,6 +198,17 @@ export default function CustomerDetail() {
                 {party?.address && <span className="text-xs text-blue-200 truncate">📍 {party.address}</span>}
               </div>
             </div>
+            {!loading && (
+              <button
+                onClick={() => window.print()}
+                className="w-9 h-9 bg-white/20 rounded-full flex items-center justify-center active:bg-white/30 flex-shrink-0"
+                title="প্রিন্ট করুন"
+              >
+                <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M6 9V2h12v7M6 18H4a2 2 0 01-2-2v-5a2 2 0 012-2h16a2 2 0 012 2v5a2 2 0 01-2 2h-2M6 14h12v8H6v-8z" />
+                </svg>
+              </button>
+            )}
           </div>
 
           {/* Balance hero */}
@@ -468,6 +481,103 @@ export default function CustomerDetail() {
           </>
         )}
       </div>
+
+      {/* ── Print area (hidden on screen, shown on print) ── */}
+      {!loading && party && (() => {
+        const printSummary: SummaryItem[] = [
+          { label: 'মোট বিক্রয়',      value: formatBDT(totalSales) },
+          { label: 'আদায়',              value: formatBDT(totalCollected) },
+          { label: 'বিক্রয় ছাড়',       value: totalDiscounts > 0 ? formatBDT(totalDiscounts) : '—' },
+          { label: 'অগ্রিম',             value: totalAdvance > 0 ? formatBDT(totalAdvance) : '—' },
+          { label: 'মোট বিক্রয় (KG)',  value: totalKg > 0 ? `${fmtNum(totalKg)} কেজি` : '—' },
+          { label: 'মোট লেনদেন',        value: `${rows.length}টি` },
+          { label: 'প্রথম লেনদেন',      value: firstDate ? fmtDate(firstDate) : '—' },
+          { label: 'শেষ লেনদেন',        value: lastDate  ? fmtDate(lastDate)  : '—' },
+          {
+            label: 'বর্তমান বকেয়া',
+            value: balance === 0 ? 'পরিশোধিত' : `${formatBDT(Math.abs(balance))} (${balance > 0 ? 'পাওনা' : 'অগ্রিম'})`,
+            highlight: true,
+          },
+        ]
+
+        const printCols: PrintColumn[] = [
+          { label: 'তারিখ',           align: 'left',   width: '8%'  },
+          { label: 'TXN নং',          align: 'left',   width: '9%'  },
+          { label: 'ধরন',             align: 'left',   width: '7%'  },
+          { label: 'পণ্য / আইটেম',   align: 'left',   width: '10%' },
+          { label: 'পরিমাণ KG',      align: 'right',  width: '7%'  },
+          { label: 'রেট',             align: 'right',  width: '7%'  },
+          { label: 'মোট পরিমাণ',     align: 'right',  width: '8%'  },
+          { label: 'ছাড়',             align: 'right',  width: '6%'  },
+          { label: 'নিট পরিমাণ',     align: 'right',  width: '8%'  },
+          { label: 'নগদ/ব্যাংক',     align: 'right',  width: '8%'  },
+          { label: 'রেফারেন্স',      align: 'left',   width: '7%'  },
+          { label: 'বিবরণ',           align: 'left',   width: '9%'  },
+          { label: 'চলমান ব্যালেন্স', align: 'right',  width: '8%'  },
+          { label: 'অবস্থা',          align: 'center', width: '5%'  },
+        ]
+
+        const printRows: PrintRow[] = []
+        let prevMonth = ''
+        rowsWithBalance.forEach((r, idx) => {
+          const month = fmtMonth(r.entry_date)
+          if (month !== prevMonth) {
+            printRows.push({ cells: [month], divider: true })
+            prevMonth = month
+          }
+          const det   = details[r.id]
+          const qty   = det?.qty_out_kg ?? det?.qty_in_kg ?? null
+          const rate  = det?.rate ?? null
+          const gross = qty != null && rate != null ? qty * rate : null
+          const disc  = det?.discount ?? null
+          const isD   = Number(r.debit) > 0
+          const owe   = r.running_balance > 0
+          printRows.push({
+            shade: idx % 2 === 0,
+            cells: [
+              fmtDate(r.entry_date),
+              r.txn_no,
+              ENTRY_TYPE_BN[r.entry_type] ?? r.entry_type,
+              det?.product_name ? `${det.product_name}${det.product_code ? ` (${det.product_code})` : ''}` : null,
+              qty != null && qty > 0 ? fmtNum(qty) : null,
+              rate != null ? formatBDT(rate) : null,
+              gross != null ? formatBDT(gross) : null,
+              disc != null && disc > 0 ? formatBDT(disc) : null,
+              formatBDT(isD ? r.debit : r.credit),
+              det?.payment_account ?? null,
+              det?.reference ?? null,
+              r.description ?? null,
+              formatBDT(Math.abs(r.running_balance)),
+              owe ? 'পাওনা' : 'অগ্রিম',
+            ],
+          })
+        })
+
+        const printFooter = [
+          'সমাপনী', '', '', '',
+          totalKg > 0 ? fmtNum(totalKg) : '',
+          '', formatBDT(totalSales),
+          totalDiscounts > 0 ? formatBDT(totalDiscounts) : '',
+          formatBDT(totalDebit),
+          formatBDT(totalCredit),
+          '', '',
+          formatBDT(Math.abs(balance)),
+          balance > 0 ? 'পাওনা' : 'অগ্রিম',
+        ]
+
+        return (
+          <PrintStatement
+            title="কাস্টমার স্টেটমেন্ট"
+            partyName={party.name}
+            partyPhone={party.phone}
+            partyAddress={party.address}
+            summaryItems={printSummary}
+            columns={printCols}
+            rows={printRows}
+            footerCells={printFooter}
+          />
+        )
+      })()}
     </MobileLayout>
   )
 }

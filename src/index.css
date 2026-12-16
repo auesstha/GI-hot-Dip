@@ -66,3 +66,238 @@ body {
 /* Desktop sidebar layout */
 .sidebar-nav { scrollbar-width: none; }
 .sidebar-nav::-webkit-scrollbar { display: none; }
+
+/* ══════════════════════════════════════════════════════════════
+   PRINT STYLES — A4 Ledger Statement
+   ══════════════════════════════════════════════════════════════ */
+
+@media print {
+
+  /* ── Page setup ── */
+  @page {
+    size: A4 portrait;
+    margin: 12mm 14mm 14mm 14mm;
+  }
+
+  /* Hide everything on screen except the print area */
+  body > #root,
+  body > #root * {
+    visibility: hidden;
+  }
+
+  #print-area,
+  #print-area * {
+    visibility: visible;
+  }
+
+  #print-area {
+    display: block !important;
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    background: white;
+    color: black;
+    font-family: 'Hind Siliguri', 'Noto Sans Bengali', Arial, sans-serif;
+    font-size: 9pt;
+    line-height: 1.4;
+  }
+
+  /* ── Company header ── */
+  .print-header {
+    border-bottom: 2px solid #1a1a1a;
+    padding-bottom: 8px;
+    margin-bottom: 10px;
+  }
+
+  .print-header-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    margin-bottom: 6px;
+  }
+
+  .print-company {
+    font-size: 15pt;
+    font-weight: 900;
+    letter-spacing: -0.3px;
+    color: #1a1a1a;
+  }
+
+  .print-subtitle {
+    font-size: 10pt;
+    font-weight: 600;
+    color: #555;
+    margin-top: 2px;
+  }
+
+  .print-meta-right {
+    text-align: right;
+    font-size: 7.5pt;
+    color: #666;
+    line-height: 1.6;
+  }
+
+  .print-party-block {
+    display: flex;
+    align-items: baseline;
+    gap: 12px;
+    background: #f5f5f5;
+    border-left: 4px solid #1a1a1a;
+    padding: 5px 10px;
+    border-radius: 0 4px 4px 0;
+  }
+
+  .print-party-name {
+    font-size: 12pt;
+    font-weight: 800;
+    color: #1a1a1a;
+  }
+
+  .print-party-detail {
+    font-size: 8pt;
+    color: #555;
+  }
+
+  /* ── Summary box ── */
+  .print-summary {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 0;
+    border: 1px solid #ccc;
+    border-radius: 4px;
+    overflow: hidden;
+    margin-bottom: 10px;
+  }
+
+  .print-summary-row {
+    display: flex;
+    flex-direction: column;
+    padding: 5px 8px;
+    border-right: 1px solid #ddd;
+    background: #fafafa;
+  }
+
+  .print-summary-row:last-child {
+    border-right: none;
+  }
+
+  .print-summary-highlight {
+    background: #1a1a1a;
+    color: white;
+  }
+
+  .print-summary-highlight .print-summary-label,
+  .print-summary-highlight .print-summary-value {
+    color: white;
+  }
+
+  .print-summary-label {
+    font-size: 7pt;
+    color: #888;
+    font-weight: 500;
+    margin-bottom: 2px;
+  }
+
+  .print-summary-value {
+    font-size: 10pt;
+    font-weight: 800;
+    color: #1a1a1a;
+  }
+
+  /* ── Ledger table ── */
+  .print-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 8pt;
+    margin-bottom: 12px;
+    page-break-inside: auto;
+  }
+
+  .print-th {
+    background: #1a1a1a;
+    color: white;
+    padding: 5px 5px;
+    font-weight: 700;
+    font-size: 7.5pt;
+    border: 1px solid #333;
+    white-space: nowrap;
+  }
+
+  .print-td {
+    padding: 4px 5px;
+    border: 1px solid #ddd;
+    color: #1a1a1a;
+    vertical-align: top;
+    page-break-inside: avoid;
+  }
+
+  .print-td-bold {
+    font-weight: 800;
+  }
+
+  .print-row-shade {
+    background: #f9f9f9;
+  }
+
+  .print-month-row {
+    background: #e8e8e8;
+    page-break-after: avoid;
+  }
+
+  .print-month-cell {
+    padding: 3px 5px;
+    font-size: 7.5pt;
+    font-weight: 700;
+    color: #333;
+    border: 1px solid #ccc;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+  }
+
+  .print-footer-row {
+    background: #1a1a1a;
+  }
+
+  .print-td-footer {
+    padding: 5px 5px;
+    color: white;
+    font-weight: 800;
+    font-size: 8pt;
+    border: 1px solid #333;
+  }
+
+  /* ── Signature block ── */
+  .print-sig-block {
+    margin-top: 20px;
+    page-break-inside: avoid;
+  }
+
+  .print-sig-line {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 20px;
+  }
+
+  .print-sig-box {
+    border-top: 1px solid #999;
+    padding-top: 4px;
+    font-size: 7.5pt;
+    color: #666;
+    text-align: center;
+  }
+
+  /* ── Footer note ── */
+  .print-footer-note {
+    margin-top: 8px;
+    font-size: 7pt;
+    color: #aaa;
+    text-align: center;
+    border-top: 1px solid #eee;
+    padding-top: 6px;
+  }
+
+  /* Page break helpers */
+  .print-page-break { page-break-before: always; }
+  tr { page-break-inside: avoid; }
+}

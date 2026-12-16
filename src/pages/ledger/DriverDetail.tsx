@@ -3,6 +3,8 @@ import { useNavigate, useParams } from 'react-router'
 import { supabase } from '../../supabase'
 import MobileLayout from '../../components/layout/MobileLayout'
 import { formatBDT } from '../../utils/formatBDT'
+import PrintStatement from '../../components/print/PrintStatement'
+import type { PrintColumn, PrintRow, SummaryItem } from '../../components/print/PrintStatement'
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -153,6 +155,17 @@ export default function DriverDetail() {
               <h1 className="text-lg font-extrabold truncate leading-tight">{summary?.party_name ?? '…'}</h1>
               <p className="text-xs text-slate-300 mt-0.5">🚛 ট্রাক চালক</p>
             </div>
+            {!loading && (
+              <button
+                onClick={() => window.print()}
+                className="w-9 h-9 bg-white/20 rounded-full flex items-center justify-center active:bg-white/30 flex-shrink-0"
+                title="প্রিন্ট করুন"
+              >
+                <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M6 9V2h12v7M6 18H4a2 2 0 01-2-2v-5a2 2 0 012-2h16a2 2 0 012 2v5a2 2 0 01-2 2h-2M6 14h12v8H6v-8z" />
+                </svg>
+              </button>
+            )}
           </div>
 
           {/* Balance hero */}
@@ -395,6 +408,95 @@ export default function DriverDetail() {
           </>
         )}
       </div>
+
+      {/* ── Print area (hidden on screen, shown on print) ── */}
+      {!loading && summary && (() => {
+        const printSummary: SummaryItem[] = [
+          { label: 'মোট ভাড়া',   value: formatBDT(totalFare) },
+          { label: 'পরিশোধিত',   value: formatBDT(totalPaid) },
+          { label: 'মোট ট্রিপ',  value: `${fmtNum(totalTrips)}টি` },
+          { label: 'প্রথম ট্রিপ', value: firstDate ? fmtDate(firstDate) : '—' },
+          { label: 'শেষ ট্রিপ',  value: lastDate  ? fmtDate(lastDate)  : '—' },
+          {
+            label: 'বর্তমান বকেয়া',
+            value: balance === 0 ? 'পরিশোধিত' : `${formatBDT(Math.abs(balance))} (${owes ? 'ড্রাইভার পাবে' : 'অগ্রিম'})`,
+            highlight: true,
+          },
+        ]
+
+        const tripCols: PrintColumn[] = [
+          { label: 'তারিখ',       align: 'left',  width: '9%'  },
+          { label: 'রুট',         align: 'left',  width: '15%' },
+          { label: 'গাড়ি',       align: 'left',  width: '9%'  },
+          { label: 'মালামাল',    align: 'left',  width: '10%' },
+          { label: 'ওজন (KG)',   align: 'right', width: '8%'  },
+          { label: 'ট্রিপ সংখ্যা', align: 'right', width: '8%'  },
+          { label: 'প্রতি ট্রিপ ভাড়া', align: 'right', width: '10%' },
+          { label: 'মোট ভাড়া',  align: 'right', width: '10%' },
+          { label: 'ধরন',        align: 'center', width: '7%' },
+          { label: 'বিবরণ',      align: 'left',  width: '10%' },
+        ]
+
+        const printRows: PrintRow[] = []
+        let prevMonth = ''
+
+        trips.forEach((r, idx) => {
+          const month = fmtMonth(r.entry_date)
+          if (month !== prevMonth) {
+            printRows.push({ cells: [month], divider: true })
+            prevMonth = month
+          }
+          const fare = Number(r.trip_count ?? 1) * Number(r.fare_per_trip ?? 0)
+          printRows.push({
+            shade: idx % 2 === 0,
+            cells: [
+              fmtDate(r.entry_date),
+              `${r.from_location} → ${r.to_location}`,
+              r.vehicle ?? null,
+              r.goods ?? null,
+              Number(r.weight_kg ?? 0) > 0 ? fmtNum(Number(r.weight_kg)) : null,
+              fmtNum(Number(r.trip_count ?? 1)),
+              formatBDT(Number(r.fare_per_trip)),
+              formatBDT(fare),
+              'ট্রিপ',
+              null,
+            ],
+          })
+        })
+
+        ledger.filter(r => Number(r.credit) > 0).forEach((r, idx) => {
+          printRows.push({
+            shade: idx % 2 === 0,
+            cells: [
+              fmtDate(r.entry_date),
+              null, null, null, null, null, null,
+              formatBDT(Number(r.credit)),
+              ENTRY_TYPE_BN[r.entry_type] ?? 'পরিশোধ',
+              r.description ?? null,
+            ],
+          })
+        })
+
+        const printFooter = [
+          'সমাপনী', '', '', '', '',
+          `${fmtNum(totalTrips)}টি`,
+          '',
+          formatBDT(totalFare),
+          '',
+          '',
+        ]
+
+        return (
+          <PrintStatement
+            title="ড্রাইভার স্টেটমেন্ট"
+            partyName={summary.party_name}
+            summaryItems={printSummary}
+            columns={tripCols}
+            rows={printRows}
+            footerCells={printFooter}
+          />
+        )
+      })()}
     </MobileLayout>
   )
 }

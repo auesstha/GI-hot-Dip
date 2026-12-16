@@ -3,6 +3,8 @@ import { useNavigate, useParams } from 'react-router'
 import { supabase } from '../../supabase'
 import MobileLayout from '../../components/layout/MobileLayout'
 import { formatBDT } from '../../utils/formatBDT'
+import PrintStatement from '../../components/print/PrintStatement'
+import type { PrintColumn, PrintRow, SummaryItem } from '../../components/print/PrintStatement'
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -146,6 +148,17 @@ export default function BhattiOwnerDetail() {
                 )}
               </div>
             </div>
+            {!loading && (
+              <button
+                onClick={() => window.print()}
+                className="w-9 h-9 bg-white/20 rounded-full flex items-center justify-center active:bg-white/30 flex-shrink-0"
+                title="প্রিন্ট করুন"
+              >
+                <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M6 9V2h12v7M6 18H4a2 2 0 01-2-2v-5a2 2 0 012-2h16a2 2 0 012 2v5a2 2 0 01-2 2h-2M6 14h12v8H6v-8z" />
+                </svg>
+              </button>
+            )}
           </div>
 
           {/* Balance hero */}
@@ -372,6 +385,88 @@ export default function BhattiOwnerDetail() {
           </>
         )}
       </div>
+
+      {/* ── Print area (hidden on screen, shown on print) ── */}
+      {!loading && summary && (() => {
+        const printSummary: SummaryItem[] = [
+          { label: 'মোট পাঠানো (KG)', value: `${fmtNum(totalSent)} KG` },
+          { label: 'ফেরত (KG)',         value: `${fmtNum(totalReturned)} KG` },
+          { label: 'ভাটায় আছে (KG)',   value: totalAtBhatti > 0 ? `${fmtNum(totalAtBhatti)} KG` : '—' },
+          {
+            label: 'বকেয়া',
+            value: balance === 0 ? 'পরিশোধিত' : `${formatBDT(Math.abs(balance))} (${owes ? 'মালিক পাবে' : 'অগ্রিম'})`,
+            highlight: true,
+          },
+        ]
+
+        const printCols: PrintColumn[] = [
+          { label: 'তারিখ',          align: 'left',   width: '9%'  },
+          { label: 'ধরন',            align: 'left',   width: '8%'  },
+          { label: 'পণ্য',           align: 'left',   width: '12%' },
+          { label: 'পাঠানো KG',      align: 'right',  width: '8%'  },
+          { label: 'ফেরত KG',        align: 'right',  width: '8%'  },
+          { label: 'রেট',            align: 'right',  width: '8%'  },
+          { label: 'মোট বিল',       align: 'right',  width: '10%' },
+          { label: 'পরিশোধ',        align: 'right',  width: '10%' },
+          { label: 'রেফারেন্স',     align: 'left',   width: '8%'  },
+          { label: 'বিবরণ',         align: 'left',   width: '10%' },
+          { label: 'চলমান ব্যালেন্স', align: 'right', width: '9%' },
+          { label: 'অবস্থা',         align: 'center', width: '7%'  },
+        ]
+
+        const printRows: PrintRow[] = []
+        let prevMonth = ''
+        rows.forEach((r, idx) => {
+          const month = fmtMonth(r.send_date)
+          if (month !== prevMonth) {
+            printRows.push({ cells: [month], divider: true })
+            prevMonth = month
+          }
+          const bill = r.rate_per_kg != null ? Number(r.sent_kg) * Number(r.rate_per_kg) : null
+          printRows.push({
+            shade: idx % 2 === 0,
+            cells: [
+              fmtDate(r.send_date),
+              STATUS_LABEL[r.status] ?? r.status,
+              r.product_name,
+              fmtNum(Number(r.sent_kg)),
+              Number(r.returned_kg) > 0 ? fmtNum(Number(r.returned_kg)) : null,
+              r.rate_per_kg != null ? formatBDT(r.rate_per_kg) : null,
+              bill != null ? formatBDT(bill) : null,
+              null,
+              null,
+              null,
+              null,
+              STATUS_LABEL[r.status] ?? r.status,
+            ],
+          })
+        })
+
+        const printFooter = [
+          'সমাপনী',
+          '',
+          '',
+          fmtNum(totalSent),
+          fmtNum(totalReturned),
+          '',
+          formatBDT(totalBill),
+          formatBDT(totalPaid),
+          '', '',
+          formatBDT(Math.abs(balance)),
+          balance > 0 ? 'বকেয়া' : 'অগ্রিম',
+        ]
+
+        return (
+          <PrintStatement
+            title="ভাটা মালিক স্টেটমেন্ট"
+            partyName={summary.party_name}
+            summaryItems={printSummary}
+            columns={printCols}
+            rows={printRows}
+            footerCells={printFooter}
+          />
+        )
+      })()}
     </MobileLayout>
   )
 }

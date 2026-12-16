@@ -3,6 +3,8 @@ import { useNavigate, useParams } from 'react-router'
 import { supabase } from '../../supabase'
 import MobileLayout from '../../components/layout/MobileLayout'
 import { formatBDT } from '../../utils/formatBDT'
+import PrintStatement from '../../components/print/PrintStatement'
+import type { PrintColumn, PrintRow, SummaryItem } from '../../components/print/PrintStatement'
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -124,6 +126,17 @@ export default function WorkerDetail() {
                 {payType === 'weekly' ? '👷 সাপ্তাহিক শ্রমিক' : '🧑‍💼 মাসিক কর্মী'}
               </p>
             </div>
+            {!loading && (
+              <button
+                onClick={() => window.print()}
+                className="w-9 h-9 bg-white/20 rounded-full flex items-center justify-center active:bg-white/30 flex-shrink-0"
+                title="প্রিন্ট করুন"
+              >
+                <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M6 9V2h12v7M6 18H4a2 2 0 01-2-2v-5a2 2 0 012-2h16a2 2 0 012 2v5a2 2 0 01-2 2h-2M6 14h12v8H6v-8z" />
+                </svg>
+              </button>
+            )}
           </div>
 
           {/* Balance hero */}
@@ -382,6 +395,84 @@ export default function WorkerDetail() {
           </>
         )}
       </div>
+
+      {/* ── Print area (hidden on screen, shown on print) ── */}
+      {!loading && summary && (() => {
+        const printSummary: SummaryItem[] = [
+          { label: 'মোট বিল',    value: formatBDT(totalBill) },
+          { label: 'পরিশোধিত',  value: formatBDT(totalPaid) },
+          { label: 'অগ্রিম',     value: totalAdv > 0 ? formatBDT(totalAdv) : '—' },
+          {
+            label: 'বকেয়া',
+            value: balance === 0 ? 'পরিশোধিত' : `${formatBDT(Math.abs(balance))} (${workerGets ? 'শ্রমিক পাবে' : 'কোম্পানি পাবে'})`,
+            highlight: true,
+          },
+        ]
+
+        const weekCols: PrintColumn[] = [
+          { label: 'সপ্তাহ শুরু',       align: 'left',  width: '10%' },
+          { label: 'সপ্তাহ শেষ',        align: 'left',  width: '10%' },
+          { label: 'দৈনিক রেট',         align: 'right', width: '9%'  },
+          { label: 'কাজের দিন',         align: 'right', width: '9%'  },
+          { label: 'শুক্র অতিরিক্ত',   align: 'right', width: '10%' },
+          { label: 'বোনাস',             align: 'right', width: '9%'  },
+          { label: 'মোট বিল',           align: 'right', width: '10%' },
+          { label: 'নগদ পরিশোধ',       align: 'right', width: '10%' },
+          { label: 'অগ্রিম',            align: 'right', width: '9%'  },
+          { label: 'ব্যালেন্স',          align: 'right', width: '9%'  },
+        ]
+
+        const monthCols: PrintColumn[] = [
+          { label: 'মাস',               align: 'left',  width: '14%' },
+          { label: 'বেতন',              align: 'right', width: '12%' },
+          { label: 'অনুপস্থিত কর্তন',  align: 'right', width: '14%' },
+          { label: 'বোনাস',             align: 'right', width: '12%' },
+          { label: 'মোট বিল',           align: 'right', width: '12%' },
+          { label: 'নগদ পরিশোধ',       align: 'right', width: '12%' },
+          { label: 'ব্যালেন্স',          align: 'right', width: '12%' },
+        ]
+
+        const printCols = payType === 'weekly' ? weekCols : monthCols
+
+        const printRows: PrintRow[] = payType === 'weekly'
+          ? weekRows.map((r, idx) => ({
+              shade: idx % 2 === 0,
+              cells: [
+                fmtDate(r.week_start),
+                fmtDate(r.week_end),
+                formatBDT(Number(r.daily_rate)),
+                fmtNum(Number(r.days_worked)),
+                fmtNum(Number(r.friday_extra_days)),
+                formatBDT(Number(r.bonus)),
+                formatBDT(Number(r.bill)),
+                formatBDT(Number(r.cash_paid)),
+                formatBDT(Number(r.advance)),
+                formatBDT(Number(r.balance)),
+              ],
+            }))
+          : monthRows.map((r, idx) => ({
+              shade: idx % 2 === 0,
+              cells: [
+                fmtMonth(r.month),
+                formatBDT(Number(r.salary)),
+                formatBDT(Number(r.absent_deduct)),
+                formatBDT(Number(r.bonus)),
+                formatBDT(Number(r.bill)),
+                formatBDT(Number(r.cash_paid)),
+                formatBDT(Number(r.balance)),
+              ],
+            }))
+
+        return (
+          <PrintStatement
+            title="শ্রমিক স্টেটমেন্ট"
+            partyName={summary.worker_name}
+            summaryItems={printSummary}
+            columns={printCols}
+            rows={printRows}
+          />
+        )
+      })()}
     </MobileLayout>
   )
 }

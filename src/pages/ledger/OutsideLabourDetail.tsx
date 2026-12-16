@@ -3,6 +3,8 @@ import { useNavigate, useParams } from 'react-router'
 import { supabase } from '../../supabase'
 import MobileLayout from '../../components/layout/MobileLayout'
 import { formatBDT } from '../../utils/formatBDT'
+import PrintStatement from '../../components/print/PrintStatement'
+import type { PrintColumn, PrintRow, SummaryItem } from '../../components/print/PrintStatement'
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -140,6 +142,17 @@ export default function OutsideLabourDetail() {
               <h1 className="text-lg font-extrabold truncate leading-tight">{summary?.party_name ?? '…'}</h1>
               <p className="text-xs text-amber-200 mt-0.5">🧱 বাইরের শ্রমিক</p>
             </div>
+            {!loading && (
+              <button
+                onClick={() => window.print()}
+                className="w-9 h-9 bg-white/20 rounded-full flex items-center justify-center active:bg-white/30 flex-shrink-0"
+                title="প্রিন্ট করুন"
+              >
+                <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M6 9V2h12v7M6 18H4a2 2 0 01-2-2v-5a2 2 0 012-2h16a2 2 0 012 2v5a2 2 0 01-2 2h-2M6 14h12v8H6v-8z" />
+                </svg>
+              </button>
+            )}
           </div>
 
           {/* Balance hero */}
@@ -379,6 +392,114 @@ export default function OutsideLabourDetail() {
           </>
         )}
       </div>
+
+      {/* ── Print area (hidden on screen, shown on print) ── */}
+      {!loading && summary && (() => {
+        const printSummary: SummaryItem[] = [
+          { label: 'মোট বিল',    value: formatBDT(totalBill) },
+          { label: 'পরিশোধিত',  value: formatBDT(totalPaid) },
+          { label: 'মোট দিন',   value: totalDays > 0 ? `${fmtNum(totalDays)} দিন` : '—' },
+          {
+            label: 'বকেয়া',
+            value: balance === 0 ? 'পরিশোধিত' : `${formatBDT(Math.abs(balance))} (${owes ? 'শ্রমিক পাবে' : 'অগ্রিম'})`,
+            highlight: true,
+          },
+        ]
+
+        const printCols: PrintColumn[] = [
+          { label: 'তারিখ',          align: 'left',   width: '9%'  },
+          { label: 'TXN/Bill নং',    align: 'left',   width: '9%'  },
+          { label: 'ধরন',            align: 'left',   width: '8%'  },
+          { label: 'কাজের বিবরণ',   align: 'left',   width: '14%' },
+          { label: 'দিন',            align: 'right',  width: '6%'  },
+          { label: 'রেট',            align: 'right',  width: '8%'  },
+          { label: 'মোট বিল',       align: 'right',  width: '10%' },
+          { label: 'নগদ/ব্যাংক',    align: 'right',  width: '10%' },
+          { label: 'রেফারেন্স',     align: 'left',   width: '8%'  },
+          { label: 'চলমান ব্যালেন্স', align: 'right', width: '10%' },
+          { label: 'অবস্থা',         align: 'center', width: '7%'  },
+        ]
+
+        const printRows: PrintRow[] = []
+        let prevMonth = ''
+        let running = 0
+
+        const allItems: { date: string; type: 'bill' | 'payment'; bill?: BillRow; ledger?: LedgerRow }[] = [
+          ...bills.map(b => ({ date: b.entry_date, type: 'bill' as const, bill: b })),
+          ...ledger.filter(r => Number(r.credit) > 0).map(r => ({ date: r.entry_date, type: 'payment' as const, ledger: r })),
+        ].sort((a, b) => a.date.localeCompare(b.date))
+
+        allItems.forEach((item, idx) => {
+          const month = fmtMonth(item.date)
+          if (month !== prevMonth) {
+            printRows.push({ cells: [month], divider: true })
+            prevMonth = month
+          }
+          if (item.type === 'bill' && item.bill) {
+            const b = item.bill
+            const isLump = Number(b.lump_sum ?? 0) > 0
+            const amount = isLump ? Number(b.lump_sum) : Number(b.days ?? 0) * Number(b.rate ?? 0)
+            running += amount
+            printRows.push({
+              shade: idx % 2 === 0,
+              cells: [
+                fmtDate(b.entry_date),
+                b.id.substring(0, 8),
+                'বিল',
+                b.work_description ?? null,
+                isLump ? null : fmtNum(Number(b.days)),
+                isLump ? null : formatBDT(Number(b.rate)),
+                formatBDT(amount),
+                null,
+                null,
+                formatBDT(running),
+                owes ? 'বকেয়া' : 'অগ্রিম',
+              ],
+            })
+          } else if (item.type === 'payment' && item.ledger) {
+            const r = item.ledger
+            running -= Number(r.credit)
+            printRows.push({
+              shade: idx % 2 === 0,
+              cells: [
+                fmtDate(r.entry_date),
+                r.txn_no,
+                'পরিশোধ',
+                r.description ?? null,
+                null,
+                null,
+                null,
+                formatBDT(Number(r.credit)),
+                null,
+                formatBDT(Math.abs(running)),
+                running > 0 ? 'বকেয়া' : 'অগ্রিম',
+              ],
+            })
+          }
+        })
+
+        const printFooter = [
+          'সমাপনী', '', '',
+          totalDays > 0 ? `${fmtNum(totalDays)} দিন` : '',
+          '', '',
+          formatBDT(totalBill),
+          formatBDT(totalPaid),
+          '',
+          formatBDT(Math.abs(balance)),
+          balance > 0 ? 'বকেয়া' : 'অগ্রিম',
+        ]
+
+        return (
+          <PrintStatement
+            title="বাইরের শ্রমিক স্টেটমেন্ট"
+            partyName={summary.party_name}
+            summaryItems={printSummary}
+            columns={printCols}
+            rows={printRows}
+            footerCells={printFooter}
+          />
+        )
+      })()}
     </MobileLayout>
   )
 }
