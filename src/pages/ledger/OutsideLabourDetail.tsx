@@ -4,6 +4,8 @@ import { supabase } from '../../supabase'
 import MobileLayout from '../../components/layout/MobileLayout'
 import { formatBDT } from '../../utils/formatBDT'
 
+// ── Types ─────────────────────────────────────────────────────────────────────
+
 interface BillRow {
   id: string
   entry_date: string
@@ -13,27 +15,39 @@ interface BillRow {
   lump_sum: number
 }
 
+interface LedgerRow {
+  id: string
+  txn_no: string
+  entry_date: string
+  entry_type: string
+  description: string | null
+  debit: number
+  credit: number
+}
+
 interface Summary {
   party_name: string
   total_bill: number
   total_paid: number
   balance: number
+  total_days: number
 }
 
-function formatDate(iso: string) {
+type FilterType = 'all' | 'bill' | 'payment'
+
+// ── Helpers ───────────────────────────────────────────────────────────────────
+
+function fmtDate(iso: string) {
   return new Date(iso).toLocaleDateString('bn-BD', { day: 'numeric', month: 'short', year: 'numeric' })
 }
-
-function DetailRow({ label, value, bold = false, accent = 'text-gray-800' }: {
-  label: string; value: string; bold?: boolean; accent?: string
-}) {
-  return (
-    <div className="flex items-center justify-between gap-4">
-      <span className="text-xs text-gray-500">{label}</span>
-      <span className={`text-xs text-right ${bold ? `font-black ${accent}` : 'text-gray-700'}`}>{value}</span>
-    </div>
-  )
+function fmtMonth(iso: string) {
+  return new Date(iso).toLocaleDateString('bn-BD', { month: 'long', year: 'numeric' })
 }
+function fmtNum(n: number) {
+  return n.toLocaleString('bn-BD', { minimumFractionDigits: 0, maximumFractionDigits: 2 })
+}
+
+// ── Component ─────────────────────────────────────────────────────────────────
 
 export default function OutsideLabourDetail() {
   const navigate = useNavigate()
@@ -41,196 +55,352 @@ export default function OutsideLabourDetail() {
 
   const [summary,  setSummary]  = useState<Summary | null>(null)
   const [bills,    setBills]    = useState<BillRow[]>([])
-  const [expanded, setExpanded] = useState<string | null>(null)
+  const [ledger,   setLedger]   = useState<LedgerRow[]>([])
   const [loading,  setLoading]  = useState(true)
+  const [error,    setError]    = useState<string | null>(null)
+  const [filter,   setFilter]   = useState<FilterType>('all')
 
   const fetchData = useCallback(async () => {
     if (!id) return
-    setLoading(true)
-    const [{ data: sumData }, { data: billData }] = await Promise.all([
+    setLoading(true); setError(null)
+    const [{ data: sumData, error: sumErr }, { data: billData }, { data: ledgerData }] = await Promise.all([
       supabase.from('v_outside_labour_ledger')
         .select('party_name, total_bill, total_paid, balance')
         .eq('party_id', id).single(),
       supabase.from('outside_labour_bills')
         .select('id, entry_date, work_description, days, rate, lump_sum')
         .eq('party_id', id)
-        .order('entry_date', { ascending: false }),
+        .order('entry_date', { ascending: true }),
+      supabase.from('v_outside_labour_ledger')
+        .select('id, txn_no, entry_date, entry_type, description, debit, credit')
+        .eq('party_id', id)
+        .order('entry_date', { ascending: true }),
     ])
-    if (sumData) setSummary(sumData as Summary)
-    setBills((billData ?? []) as BillRow[])
+    if (sumErr) { setError(sumErr.message); setLoading(false); return }
+    if (sumData) {
+      const s = sumData as Record<string, unknown>
+      setSummary({
+        party_name: String(s.party_name ?? ''),
+        total_bill: Number(s.total_bill ?? 0),
+        total_paid: Number(s.total_paid ?? 0),
+        balance:    Number(s.balance ?? 0),
+        total_days: 0,
+      })
+    }
+    const fetchedBills = (billData ?? []) as BillRow[]
+    setBills(fetchedBills)
+    setLedger((ledgerData ?? []) as LedgerRow[])
+
+    // recalc total_days
+    const totalDays = fetchedBills.reduce((s, b) => s + (Number(b.lump_sum ?? 0) > 0 ? 0 : Number(b.days ?? 0)), 0)
+    setSummary(prev => prev ? { ...prev, total_days: totalDays } : prev)
+
     setLoading(false)
   }, [id])
 
   useEffect(() => { fetchData() }, [fetchData])
 
-  const balance = Number(summary?.balance ?? 0)
-  const owes    = balance > 0
+  // ── Derived totals ──────────────────────────────────────────────────────────
+
+  const balance    = Number(summary?.balance ?? 0)
+  const owes       = balance > 0
+  const totalBill  = Number(summary?.total_bill ?? 0)
+  const totalPaid  = Number(summary?.total_paid ?? 0)
+  const totalDays  = Number(summary?.total_days ?? 0)
+  const firstDate  = bills[0]?.entry_date ?? null
+  const lastDate   = bills[bills.length - 1]?.entry_date ?? null
+
+  const filteredBills  = filter === 'all' || filter === 'bill'    ? bills  : []
+  const filteredLedger = filter === 'all' || filter === 'payment'
+    ? ledger.filter(r => Number(r.credit) > 0)
+    : []
+
+  // ── Render ──────────────────────────────────────────────────────────────────
 
   return (
     <MobileLayout>
+
+      {/* ── Sticky header ── */}
       <div className="sticky top-0 z-20">
-        {/* Header */}
-        <div className="bg-gradient-to-br from-yellow-700 via-yellow-600 to-amber-500 text-white px-4 pt-5 pb-3">
-          <div className="flex items-center gap-3 mb-3">
-            <button onClick={() => navigate('/ledger/outside-labour')}
-              className="w-9 h-9 bg-white/20 rounded-full flex items-center justify-center active:bg-white/30 flex-shrink-0">
+
+        <div className="bg-gradient-to-br from-amber-700 via-amber-600 to-amber-500 text-white px-4 pt-5 pb-4">
+
+          {/* Back + name */}
+          <div className="flex items-center gap-3 mb-4">
+            <button
+              onClick={() => navigate('/ledger/outside-labour')}
+              className="w-9 h-9 bg-white/20 rounded-full flex items-center justify-center active:bg-white/30 flex-shrink-0"
+            >
               <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth={2.5} viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" />
               </svg>
             </button>
             <div className="flex-1 min-w-0">
-              <h1 className="text-base font-extrabold truncate leading-tight">{summary?.party_name ?? '…'}</h1>
-              <p className="text-xs text-yellow-100 mt-0.5">🔧 বাইরের শ্রমিক</p>
-            </div>
-            <div className="bg-white/20 rounded-xl px-3 py-1.5 text-center flex-shrink-0">
-              <p className="text-[10px] text-yellow-100">বিল</p>
-              <p className="text-sm font-bold">{bills.length}</p>
+              <p className="text-[10px] text-amber-200 uppercase tracking-widest font-semibold mb-0.5">বাইরের শ্রমিক স্টেটমেন্ট</p>
+              <h1 className="text-lg font-extrabold truncate leading-tight">{summary?.party_name ?? '…'}</h1>
+              <p className="text-xs text-amber-200 mt-0.5">🧱 বাইরের শ্রমিক</p>
             </div>
           </div>
 
-          {!loading && summary && (
-            <div className="grid grid-cols-3 gap-2">
-              <div className="bg-white/15 rounded-2xl px-3 py-2.5 text-center">
-                <p className="text-[10px] text-yellow-100 mb-0.5">মোট বিল</p>
-                <p className="text-sm font-black">{formatBDT(Number(summary.total_bill ?? 0))}</p>
+          {/* Balance hero */}
+          {!loading && (
+            <>
+              <div className={`rounded-2xl p-4 mb-3 ${owes ? 'bg-red-500/30 border border-red-400/30' : balance < 0 ? 'bg-green-500/30 border border-green-400/30' : 'bg-white/10'}`}>
+                <p className="text-xs text-amber-200 mb-1">বর্তমান বকেয়া</p>
+                <p className={`text-3xl font-black tracking-tight ${owes ? 'text-red-200' : balance < 0 ? 'text-green-200' : 'text-white'}`}>
+                  {balance === 0 ? 'পরিশোধিত' : formatBDT(Math.abs(balance))}
+                </p>
+                <p className={`text-xs font-semibold mt-0.5 ${owes ? 'text-red-300' : balance < 0 ? 'text-green-300' : 'text-amber-200'}`}>
+                  {owes ? 'শ্রমিক পাবে' : balance < 0 ? 'অগ্রিম আছে' : ''}
+                </p>
               </div>
-              <div className="bg-white/15 rounded-2xl px-3 py-2.5 text-center">
-                <p className="text-[10px] text-yellow-100 mb-0.5">পরিশোধ</p>
-                <p className="text-sm font-black">{formatBDT(Number(summary.total_paid ?? 0))}</p>
+
+              {/* 2×2 stat grid */}
+              <div className="grid grid-cols-2 gap-2 mb-3">
+                <StatTile label="মোট বিল"    value={formatBDT(totalBill)} color="text-red-200" />
+                <StatTile label="পরিশোধিত"   value={formatBDT(totalPaid)} color="text-green-200" />
+                <StatTile label="বকেয়া"       value={balance !== 0 ? formatBDT(Math.abs(balance)) : '—'} color={owes ? 'text-red-200' : 'text-green-200'} />
+                <StatTile label="মোট দিন"    value={totalDays > 0 ? `${fmtNum(totalDays)} দিন` : '—'} color="text-amber-200" />
               </div>
-              <div className={`rounded-2xl px-3 py-2.5 text-center ${owes ? 'bg-red-500/40' : balance < 0 ? 'bg-green-500/40' : 'bg-white/15'}`}>
-                <p className="text-[10px] text-yellow-100 mb-0.5">{owes ? 'আমরা দেব' : balance < 0 ? 'অগ্রিম' : 'পরিশোধিত'}</p>
-                <p className="text-sm font-black">{balance === 0 ? '—' : formatBDT(Math.abs(balance))}</p>
+
+              {/* Meta row */}
+              <div className="flex items-center justify-between text-[10px] text-amber-300 px-1">
+                <span>{bills.length}টি বিল</span>
+                {firstDate && lastDate && (
+                  <span>{fmtDate(firstDate)} – {fmtDate(lastDate)}</span>
+                )}
               </div>
-            </div>
+            </>
           )}
         </div>
 
-        <div className="bg-white border-b border-gray-100 px-4 py-2.5 flex items-center justify-between">
-          <p className="text-xs text-gray-500 font-medium">{bills.length}টি বিল</p>
-          <span className="text-[10px] text-gray-400">ট্যাপ করুন বিস্তারিত দেখতে</span>
+        {/* Filter tabs */}
+        <div className="bg-white border-b border-gray-100 px-4 py-2 flex gap-2 overflow-x-auto no-scrollbar">
+          {([
+            ['all',     'সব'],
+            ['bill',    'বিল'],
+            ['payment', 'পরিশোধ'],
+          ] as [FilterType, string][]).map(([k, l]) => (
+            <button
+              key={k}
+              onClick={() => setFilter(k)}
+              className={`flex-shrink-0 px-3 py-1.5 rounded-full text-xs font-semibold transition-colors ${
+                filter === k ? 'bg-amber-600 text-white shadow-sm' : 'bg-gray-100 text-gray-500 active:bg-gray-200'
+              }`}
+            >
+              {l}
+            </button>
+          ))}
         </div>
       </div>
 
-      {/* Body */}
-      <div className="px-4 py-3 space-y-2 pb-6">
+      {/* ── Body ── */}
+      <div className="px-3 pt-3 pb-8 space-y-2">
+
         {loading ? (
           <div className="flex flex-col items-center justify-center py-20 gap-3">
-            <div className="w-10 h-10 border-4 border-yellow-500 border-t-transparent rounded-full animate-spin" />
+            <div className="w-10 h-10 border-4 border-amber-500 border-t-transparent rounded-full animate-spin" />
             <p className="text-xs text-gray-400">লোড হচ্ছে…</p>
           </div>
-        ) : bills.length === 0 ? (
+
+        ) : error ? (
+          <div className="text-center py-16 px-4">
+            <p className="text-3xl mb-3">⚠️</p>
+            <p className="text-sm font-medium text-red-600 mb-1">ডেটা লোড করা যায়নি</p>
+            <p className="text-xs text-gray-400">{error}</p>
+            <button onClick={fetchData} className="mt-4 px-4 py-2 bg-amber-600 text-white text-xs rounded-xl">আবার চেষ্টা করুন</button>
+          </div>
+
+        ) : (filteredBills.length === 0 && filteredLedger.length === 0) ? (
           <div className="text-center py-16 text-gray-400">
-            <p className="text-4xl mb-3">🔧</p>
+            <p className="text-4xl mb-3">🧱</p>
             <p className="text-sm">কোনো বিল নেই</p>
           </div>
+
         ) : (
           <>
-            {bills.map((r, idx) => {
-              const isLump   = Number(r.lump_sum ?? 0) > 0
-              const amount   = isLump ? Number(r.lump_sum) : Number(r.days ?? 0) * Number(r.rate ?? 0)
-              const isExp    = expanded === r.id
+            {/* Bill cards */}
+            {filteredBills.map((r, idx) => {
+              const isLump = Number(r.lump_sum ?? 0) > 0
+              const amount = isLump ? Number(r.lump_sum) : Number(r.days ?? 0) * Number(r.rate ?? 0)
+              const prevRow = idx > 0 ? filteredBills[idx - 1] : null
+              const showMonth = !prevRow || fmtMonth(prevRow.entry_date) !== fmtMonth(r.entry_date)
 
               return (
                 <div key={r.id}>
-                  {(idx === 0 || formatDate(bills[idx-1].entry_date).split(' ').slice(1).join(' ') !==
-                    formatDate(r.entry_date).split(' ').slice(1).join(' ')) && (
-                    <div className="flex items-center gap-2 my-3 first:mt-0">
-                      <div className="flex-1 h-px bg-gray-100" />
-                      <span className="text-[10px] text-gray-400 font-medium px-2">
-                        {new Date(r.entry_date).toLocaleDateString('bn-BD', { month: 'long', year: 'numeric' })}
+
+                  {showMonth && (
+                    <div className="flex items-center gap-2 pt-2 pb-1">
+                      <div className="flex-1 h-px bg-gray-200" />
+                      <span className="text-[10px] text-gray-400 font-semibold uppercase tracking-wide px-1">
+                        {fmtMonth(r.entry_date)}
                       </span>
-                      <div className="flex-1 h-px bg-gray-100" />
+                      <div className="flex-1 h-px bg-gray-200" />
                     </div>
                   )}
 
-                  <button onClick={() => setExpanded(isExp ? null : r.id)}
-                    className={`w-full text-left bg-white rounded-2xl shadow-sm border overflow-hidden transition-all ${
-                      isExp ? 'border-yellow-200 shadow-md' : 'border-gray-100 active:bg-gray-50'}`}>
-                    <div className="flex items-stretch">
-                      <div className="w-1 flex-shrink-0 bg-yellow-500" />
-                      <div className="flex-1 px-4 py-3">
-                        <div className="flex items-start gap-3">
-                          <div className="w-9 h-9 rounded-xl bg-yellow-50 flex items-center justify-center flex-shrink-0 text-base">🔧</div>
-                          <div className="flex-1 min-w-0">
-                            <p className="text-sm font-bold text-gray-800 truncate">
-                              {r.work_description ?? 'কাজের বিবরণ নেই'}
-                            </p>
-                            <p className="text-xs text-gray-400 mt-0.5">{formatDate(r.entry_date)}</p>
-                            <p className="text-xs text-gray-500 mt-0.5">
-                              {isLump ? 'একমুঠো বিল' : `${Number(r.days).toFixed(1)} দিন × ৳${Number(r.rate).toLocaleString('bn-BD')}`}
-                            </p>
-                          </div>
-                          <div className="text-right flex-shrink-0">
-                            <p className="text-sm font-black text-red-600">{formatBDT(amount)}</p>
-                            <p className="text-[9px] text-gray-400 mt-0.5">বিল</p>
-                          </div>
+                  {/* ── Bill card ── */}
+                  <div className="rounded-2xl border border-amber-200 overflow-hidden shadow-sm bg-white">
+
+                    {/* Header strip */}
+                    <div className="bg-amber-50 px-4 py-2.5 flex items-center justify-between gap-3">
+                      <div className="flex items-center gap-2">
+                        <span className="text-base">🧱</span>
+                        <div>
+                          <span className="text-xs font-bold text-amber-700">বিল</span>
+                          <p className="text-[10px] text-gray-400 mt-0.5">{fmtDate(r.entry_date)}</p>
                         </div>
-                      </div>
-                      <div className="flex items-center pr-3 pl-1">
-                        <svg className={`w-4 h-4 text-gray-300 transition-transform duration-200 ${isExp ? 'rotate-180' : ''}`}
-                          fill="none" stroke="currentColor" strokeWidth={2.5} viewBox="0 0 24 24">
-                          <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
-                        </svg>
                       </div>
                     </div>
 
-                    {isExp && (
-                      <div className="border-t border-yellow-100 bg-yellow-50/50 px-4 py-3 space-y-2">
-                        {r.work_description && <DetailRow label="কাজের বিবরণ" value={r.work_description} />}
+                    {/* Body */}
+                    <div className="px-4 py-3 space-y-2.5">
+
+                      {/* Work description */}
+                      {r.work_description && (
+                        <div>
+                          <p className="text-sm font-bold text-gray-800 truncate">{r.work_description}</p>
+                        </div>
+                      )}
+
+                      {/* Calculation box */}
+                      <div className="bg-gray-50 rounded-xl px-3 py-2.5 space-y-1.5">
                         {!isLump ? (
                           <>
-                            <DetailRow label="দিন" value={`${Number(r.days).toFixed(1)} দিন`} />
-                            <DetailRow label="দৈনিক রেট" value={`৳${Number(r.rate).toLocaleString()}`} />
-                            <div className="border-t border-yellow-200 pt-2 mt-1">
-                              <DetailRow label="মোট বিল" value={formatBDT(amount)} bold accent="text-red-700" />
+                            <CalcRow
+                              label={`${fmtNum(Number(r.days))} দিন × ${formatBDT(Number(r.rate))}`}
+                              value={formatBDT(amount)}
+                              valueClass="text-gray-700"
+                            />
+                            <div className="border-t border-gray-200 pt-1.5 mt-1">
+                              <CalcRow
+                                label="মোট বিল"
+                                value={formatBDT(amount)}
+                                valueClass="font-black text-sm text-red-700"
+                                labelClass="font-semibold text-gray-700"
+                              />
                             </div>
                           </>
                         ) : (
                           <>
-                            <DetailRow label="ধরন" value="একমুঠো" />
-                            <div className="border-t border-yellow-200 pt-2 mt-1">
-                              <DetailRow label="মোট বিল" value={formatBDT(amount)} bold accent="text-red-700" />
+                            <CalcRow label="ধরন" value="একমুঠো বিল" valueClass="text-amber-700" />
+                            <div className="border-t border-gray-200 pt-1.5 mt-1">
+                              <CalcRow
+                                label="মোট বিল"
+                                value={formatBDT(amount)}
+                                valueClass="font-black text-sm text-red-700"
+                                labelClass="font-semibold text-gray-700"
+                              />
                             </div>
                           </>
                         )}
                       </div>
-                    )}
-                  </button>
+
+                    </div>
+                  </div>
                 </div>
               )
             })}
 
-            {/* Closing balance */}
-            <div className={`rounded-2xl p-4 mt-4 ${owes ? 'bg-red-50 border border-red-100' : balance < 0 ? 'bg-green-50 border border-green-100' : 'bg-gray-50 border border-gray-200'}`}>
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="text-xs text-gray-500 font-medium">সমাপনী ব্যালেন্স</p>
-                  <p className="text-[10px] text-gray-400 mt-0.5">{bills.length}টি বিল</p>
+            {/* Payment ledger cards */}
+            {filteredLedger.map((r, idx) => {
+              const prevRow  = idx > 0 ? filteredLedger[idx - 1] : null
+              const showMonth = !prevRow || fmtMonth(prevRow.entry_date) !== fmtMonth(r.entry_date)
+
+              return (
+                <div key={r.id}>
+                  {showMonth && filter === 'payment' && (
+                    <div className="flex items-center gap-2 pt-2 pb-1">
+                      <div className="flex-1 h-px bg-gray-200" />
+                      <span className="text-[10px] text-gray-400 font-semibold uppercase tracking-wide px-1">
+                        {fmtMonth(r.entry_date)}
+                      </span>
+                      <div className="flex-1 h-px bg-gray-200" />
+                    </div>
+                  )}
+
+                  <div className="rounded-2xl border border-green-200 overflow-hidden shadow-sm bg-white">
+                    <div className="bg-green-50 px-4 py-2.5 flex items-center justify-between gap-3">
+                      <div className="flex items-center gap-2">
+                        <span className="text-base">💳</span>
+                        <div>
+                          <span className="text-xs font-bold text-green-700">পরিশোধ</span>
+                          <p className="text-[10px] text-gray-400 mt-0.5">{fmtDate(r.entry_date)}</p>
+                        </div>
+                      </div>
+                      <p className="text-[10px] font-mono text-gray-400">{r.txn_no}</p>
+                    </div>
+                    <div className="px-4 py-3 space-y-2.5">
+                      <div className="bg-gray-50 rounded-xl px-3 py-2.5">
+                        <CalcRow
+                          label="পরিশোধ"
+                          value={formatBDT(Number(r.credit))}
+                          valueClass="font-black text-sm text-green-700"
+                          labelClass="font-semibold text-gray-700"
+                        />
+                      </div>
+                      {r.description && (
+                        <div className="flex flex-wrap gap-1.5">
+                          <span className="text-[10px] bg-amber-50 text-amber-700 px-2.5 py-1 rounded-full border border-amber-100 max-w-full truncate">
+                            {r.description}
+                          </span>
+                        </div>
+                      )}
+                    </div>
+                  </div>
                 </div>
-                <div className="text-right">
+              )
+            })}
+
+            {/* ── Closing balance card ── */}
+            <div className={`rounded-2xl p-4 mt-2 border ${owes ? 'bg-red-50 border-red-200' : balance < 0 ? 'bg-green-50 border-green-200' : 'bg-gray-50 border-gray-200'}`}>
+              <p className="text-xs text-gray-500 font-semibold mb-3">সমাপনী হিসাব</p>
+              <div className="space-y-1.5 mb-3">
+                <CalcRow label="মোট বিল"    value={formatBDT(totalBill)}             valueClass="text-red-700 font-bold" />
+                <CalcRow label="মোট পরিশোধ" value={`− ${formatBDT(totalPaid)}`}      valueClass="text-green-700 font-semibold" />
+              </div>
+              <div className={`border-t pt-3 flex items-center justify-between ${owes ? 'border-red-200' : 'border-green-200'}`}>
+                <div>
                   <p className={`text-xl font-black ${owes ? 'text-red-700' : balance < 0 ? 'text-green-700' : 'text-gray-500'}`}>
-                    {balance === 0 ? '—' : formatBDT(Math.abs(balance))}
+                    {balance === 0 ? 'পরিশোধিত' : formatBDT(Math.abs(balance))}
                   </p>
                   <p className={`text-xs font-semibold ${owes ? 'text-red-500' : balance < 0 ? 'text-green-500' : 'text-gray-400'}`}>
-                    {owes ? 'আমরা দেব' : balance < 0 ? 'অগ্রিম আছে' : 'পরিশোধিত'}
+                    {owes ? 'শ্রমিক পাবে' : balance < 0 ? 'অগ্রিম আছে' : ''}
                   </p>
                 </div>
-              </div>
-              <div className="grid grid-cols-2 gap-3 mt-3 pt-3 border-t border-gray-200">
-                <div className="bg-white rounded-xl px-3 py-2">
-                  <p className="text-[10px] text-gray-400">মোট বিল</p>
-                  <p className="text-sm font-bold text-red-600">{formatBDT(Number(summary?.total_bill ?? 0))}</p>
-                </div>
-                <div className="bg-white rounded-xl px-3 py-2">
-                  <p className="text-[10px] text-gray-400">পরিশোধ</p>
-                  <p className="text-sm font-bold text-green-600">{formatBDT(Number(summary?.total_paid ?? 0))}</p>
-                </div>
+                {totalDays > 0 && (
+                  <div className="text-right">
+                    <p className="text-sm font-bold text-gray-700">{fmtNum(totalDays)} দিন</p>
+                    <p className="text-[10px] text-gray-400">মোট কাজ</p>
+                  </div>
+                )}
               </div>
             </div>
           </>
         )}
       </div>
     </MobileLayout>
+  )
+}
+
+// ── Sub-components ────────────────────────────────────────────────────────────
+
+function StatTile({ label, value, color = 'text-white' }: { label: string; value: string; color?: string }) {
+  return (
+    <div className="bg-white/15 rounded-xl px-3 py-2.5">
+      <p className="text-[10px] text-amber-200 mb-0.5">{label}</p>
+      <p className={`text-sm font-black ${color}`}>{value}</p>
+    </div>
+  )
+}
+
+function CalcRow({ label, value, valueClass = 'text-gray-700', labelClass = 'text-gray-500' }: {
+  label: string; value: string; valueClass?: string; labelClass?: string
+}) {
+  return (
+    <div className="flex items-center justify-between gap-3">
+      <span className={`text-xs ${labelClass}`}>{label}</span>
+      <span className={`text-xs text-right ${valueClass}`}>{value}</span>
+    </div>
   )
 }
