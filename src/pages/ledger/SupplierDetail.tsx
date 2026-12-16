@@ -126,9 +126,9 @@ export default function SupplierDetail() {
             discount:        d.discount,
             bundle_count:    d.bundle_count,
             reference:       d.reference,
-            payment_account: (d.payment_accounts as { name: string } | null)?.name ?? null,
-            product_name:    (d.products as { name: string; code: string } | null)?.name ?? null,
-            product_code:    (d.products as { name: string; code: string } | null)?.code ?? null,
+            payment_account: (d.payment_accounts as unknown as { name: string } | null)?.name ?? null,
+            product_name:    (d.products as unknown as { name: string; code: string } | null)?.name ?? null,
+            product_code:    (d.products as unknown as { name: string; code: string } | null)?.code ?? null,
           }
         }
         setDetails(map)

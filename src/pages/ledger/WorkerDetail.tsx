@@ -40,16 +40,6 @@ function formatDate(iso: string) {
   return new Date(iso).toLocaleDateString('bn-BD', { day: 'numeric', month: 'short' })
 }
 
-function DetailRow({ label, value, bold = false, accent = 'text-gray-800' }: {
-  label: string; value: string; bold?: boolean; accent?: string
-}) {
-  return (
-    <div className="flex items-center justify-between gap-4">
-      <span className="text-xs text-gray-500">{label}</span>
-      <span className={`text-xs text-right ${bold ? `font-black ${accent}` : 'text-gray-700'}`}>{value}</span>
-    </div>
-  )
-}
 
 export default function WorkerDetail() {
   const navigate = useNavigate()

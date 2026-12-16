@@ -126,9 +126,9 @@ export default function CustomerDetail() {
             discount:        d.discount,
             bundle_count:    d.bundle_count,
             reference:       d.reference,
-            payment_account: (d.payment_accounts as { name: string } | null)?.name ?? null,
-            product_name:    (d.products as { name: string; code: string } | null)?.name ?? null,
-            product_code:    (d.products as { name: string; code: string } | null)?.code ?? null,
+            payment_account: (d.payment_accounts as unknown as { name: string } | null)?.name ?? null,
+            product_name:    (d.products as unknown as { name: string; code: string } | null)?.name ?? null,
+            product_code:    (d.products as unknown as { name: string; code: string } | null)?.code ?? null,
           }
         }
         setDetails(detailMap)
@@ -156,9 +156,9 @@ export default function CustomerDetail() {
           discount:        data.discount,
           bundle_count:    data.bundle_count,
           reference:       data.reference,
-          payment_account: (data.payment_accounts as { name: string } | null)?.name ?? null,
-          product_name:    (data.products as { name: string; code: string } | null)?.name ?? null,
-          product_code:    (data.products as { name: string; code: string } | null)?.code ?? null,
+          payment_account: (data.payment_accounts as unknown as { name: string } | null)?.name ?? null,
+          product_name:    (data.products as unknown as { name: string; code: string } | null)?.name ?? null,
+          product_code:    (data.products as unknown as { name: string; code: string } | null)?.code ?? null,
         } as TxnDetail,
       }))
     }
