@@ -113,7 +113,41 @@ export default function SupplierDetail() {
     if (ledgerErr) { setError(ledgerErr.message); setLoading(false); return }
 
     if (partyData) setParty(partyData as PartyInfo)
-    setRows((ledgerData ?? []) as LedgerRow[])
+    const rows = (ledgerData ?? []) as LedgerRow[]
+    setRows(rows)
+
+    // Bulk-load details for all non-opening rows so they show inline
+    const txnIds = rows.filter(r => r.entry_type !== 'opening_balance').map(r => r.id)
+    if (txnIds.length > 0) {
+      const { data: txnData } = await supabase
+        .from('transactions')
+        .select(`
+          id, qty_in_kg, qty_out_kg, rate, amount_input, discount, bundle_count, reference,
+          payment_accounts ( name ),
+          products ( name, code )
+        `)
+        .in('id', txnIds)
+      if (txnData) {
+        const detailMap: Record<string, TxnDetail> = {}
+        for (const d of txnData) {
+          detailMap[d.id] = {
+            id:              d.id,
+            qty_in_kg:       d.qty_in_kg,
+            qty_out_kg:      d.qty_out_kg,
+            rate:            d.rate,
+            amount_input:    d.amount_input,
+            discount:        d.discount,
+            bundle_count:    d.bundle_count,
+            reference:       d.reference,
+            payment_account: (d.payment_accounts as { name: string } | null)?.name ?? null,
+            product_name:    (d.products as { name: string; code: string } | null)?.name ?? null,
+            product_code:    (d.products as { name: string; code: string } | null)?.code ?? null,
+          }
+        }
+        setDetails(detailMap)
+      }
+    }
+
     setLoading(false)
   }, [id])
 
@@ -340,7 +374,7 @@ export default function SupplierDetail() {
                             <span className="text-base">{ENTRY_TYPE_ICON[r.entry_type] ?? '📄'}</span>
                           </div>
 
-                          {/* Middle: type + date + description */}
+                          {/* Middle: type + date + description + inline details */}
                           <div className="flex-1 min-w-0">
                             <div className="flex items-center gap-2 flex-wrap">
                               <span className="text-sm font-bold text-gray-800">
@@ -353,6 +387,36 @@ export default function SupplierDetail() {
                               )}
                             </div>
                             <p className="text-xs text-gray-400 mt-0.5">{formatDate(r.entry_date)}</p>
+                            {/* Inline detail chips */}
+                            {det && (
+                              <div className="flex flex-wrap gap-1 mt-1">
+                                {det.product_name && (
+                                  <span className="text-[10px] bg-orange-50 text-orange-700 font-semibold px-2 py-0.5 rounded-full border border-orange-100">
+                                    {det.product_name}{det.product_code ? ` · ${det.product_code}` : ''}
+                                  </span>
+                                )}
+                                {qty != null && qty > 0 && (
+                                  <span className="text-[10px] bg-blue-50 text-blue-700 font-semibold px-2 py-0.5 rounded-full border border-blue-100">
+                                    {qty.toLocaleString('bn-BD')} কেজি
+                                  </span>
+                                )}
+                                {det.rate != null && (
+                                  <span className="text-[10px] bg-gray-50 text-gray-600 font-semibold px-2 py-0.5 rounded-full border border-gray-100">
+                                    {formatBDT(det.rate)}/কেজি
+                                  </span>
+                                )}
+                                {det.payment_account && (
+                                  <span className="text-[10px] bg-green-50 text-green-700 font-semibold px-2 py-0.5 rounded-full border border-green-100">
+                                    {det.payment_account}
+                                  </span>
+                                )}
+                                {det.bundle_count != null && det.bundle_count > 0 && (
+                                  <span className="text-[10px] bg-purple-50 text-purple-700 font-semibold px-2 py-0.5 rounded-full border border-purple-100">
+                                    {det.bundle_count}টি বান্ডেল
+                                  </span>
+                                )}
+                              </div>
+                            )}
                             {r.description && (
                               <p className="text-xs text-gray-500 mt-0.5 truncate">{r.description}</p>
                             )}
