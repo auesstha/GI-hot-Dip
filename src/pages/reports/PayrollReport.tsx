@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from 'react'
 import { useNavigate } from 'react-router'
 import { supabase } from '../../supabase'
+import { useAuth } from '../../contexts/AuthContext'
 import MobileLayout from '../../components/layout/MobileLayout'
 import { formatBDT } from '../../utils/formatBDT'
 
@@ -33,11 +34,42 @@ interface MonthlyRow {
 
 function currentWeekStart() {
   const d = new Date()
-  // Saturday = 6
   const day = d.getDay() // 0=Sun..6=Sat
   const diff = (day >= 6) ? (day - 6) : (day + 1)
   d.setDate(d.getDate() - diff)
   return d.toISOString().slice(0, 10)
+}
+
+// Return all Saturday dates whose week (Sat–Fri) overlaps the given month (YYYY-MM)
+function weeksInMonth(ym: string): { sat: string; fri: string }[] {
+  const [y, m] = ym.split('-').map(Number)
+  const firstDay = new Date(y, m - 1, 1)
+  const lastDay  = new Date(y, m, 0) // last day of month
+
+  // Find first Saturday on or before the first day of the month
+  const dow = firstDay.getDay() // 0=Sun..6=Sat
+  const daysBack = (dow + 1) % 7  // days back to reach Saturday
+  const firstSat = new Date(firstDay)
+  firstSat.setDate(firstDay.getDate() - daysBack)
+
+  const weeks: { sat: string; fri: string }[] = []
+  const cur = new Date(firstSat)
+  while (cur <= lastDay) {
+    const fri = new Date(cur)
+    fri.setDate(cur.getDate() + 6)
+    weeks.push({
+      sat: cur.toLocaleDateString('en-CA'),
+      fri: fri.toLocaleDateString('en-CA'),
+    })
+    cur.setDate(cur.getDate() + 7)
+  }
+  return weeks
+}
+
+function fmtShort(d: string) {
+  return new Date(d + 'T00:00:00').toLocaleDateString('bn-BD', {
+    day: 'numeric', month: 'short', timeZone: 'UTC',
+  })
 }
 
 
@@ -49,8 +81,15 @@ type Tab = 'weekly' | 'monthly'
 
 export default function PayrollReport() {
   const navigate = useNavigate()
+  const { profile } = useAuth()
+  const isAdmin = profile?.role === 'super_admin' || profile?.role === 'admin'
+
   const [tab, setTab] = useState<Tab>('weekly')
   const [weekStart, setWeekStart] = useState(currentWeekStart())
+  const [pickerMonth, setPickerMonth] = useState(() => {
+    const d = new Date()
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
+  })
   const [month, setMonth] = useState(() => {
     const d = new Date()
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
@@ -160,15 +199,46 @@ export default function PayrollReport() {
       {/* Picker */}
       <div className="bg-white border-b border-gray-200 px-4 py-3">
         {tab === 'weekly' ? (
-          <div>
-            <label className="text-xs text-gray-500 block mb-1">সপ্তাহ শুরু (শনিবার)</label>
-            <input
-              type="date"
-              value={weekStart}
-              onChange={e => setWeekStart(e.target.value)}
-              className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:border-purple-400"
-            />
-          </div>
+          isAdmin ? (
+            /* Admin: month → week chip selector */
+            <div>
+              <div className="flex items-center gap-2 mb-2">
+                <label className="text-xs text-gray-500 flex-shrink-0">মাস</label>
+                <input
+                  type="month"
+                  value={pickerMonth}
+                  onChange={e => setPickerMonth(e.target.value)}
+                  className="flex-1 border border-gray-200 rounded-xl px-3 py-1.5 text-sm focus:outline-none focus:border-purple-400"
+                />
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {weeksInMonth(pickerMonth).map(w => (
+                  <button
+                    key={w.sat}
+                    onClick={() => setWeekStart(w.sat)}
+                    className={`px-3 py-1.5 rounded-full text-xs font-medium transition-colors ${
+                      weekStart === w.sat
+                        ? 'bg-purple-700 text-white'
+                        : 'bg-gray-100 text-gray-600 active:bg-gray-200'
+                    }`}
+                  >
+                    {fmtShort(w.sat)} – {fmtShort(w.fri)}
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : (
+            /* Non-admin: simple date picker */
+            <div>
+              <label className="text-xs text-gray-500 block mb-1">সপ্তাহ শুরু (শনিবার)</label>
+              <input
+                type="date"
+                value={weekStart}
+                onChange={e => setWeekStart(e.target.value)}
+                className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:border-purple-400"
+              />
+            </div>
+          )
         ) : (
           <div>
             <label className="text-xs text-gray-500 block mb-1">মাস বেছে নিন</label>
