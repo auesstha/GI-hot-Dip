@@ -345,19 +345,60 @@ export default function WageBill() {
           </div>
 
           {mode === 'custom' && (
-            <div className="flex gap-2 mb-2">
-              <input type="date" value={customStart}
-                onChange={e => setCustomStart(e.target.value)}
-                className="flex-1 border border-gray-200 rounded-lg px-2 py-1.5 text-xs"
-              />
-              <span className="self-center text-gray-400 text-xs">–</span>
-              <input type="date" value={customEnd}
-                onChange={e => setCustomEnd(e.target.value)}
-                className="flex-1 border border-gray-200 rounded-lg px-2 py-1.5 text-xs"
-              />
+            <div className="mb-2 space-y-1.5">
+              <div className="flex gap-2">
+                <div className="flex-1">
+                  <label className="text-[10px] text-gray-400 mb-0.5 block">শুরু (শনিবার)</label>
+                  <input type="date" value={customStart}
+                    onChange={e => {
+                      const val = e.target.value
+                      if (!val) return
+                      const dow = new Date(val + 'T00:00:00').getDay() // 0=Sun..6=Sat
+                      if (dow === 6) { setCustomStart(val) }
+                    }}
+                    className={`w-full border rounded-lg px-2 py-1.5 text-xs focus:outline-none focus:border-blue-400 ${
+                      customStart && new Date(customStart + 'T00:00:00').getDay() !== 6
+                        ? 'border-red-400 bg-red-50'
+                        : 'border-gray-200'
+                    }`}
+                  />
+                  {customStart && new Date(customStart + 'T00:00:00').getDay() !== 6 && (
+                    <p className="text-[10px] text-red-500 mt-0.5">শনিবার বেছে নিন</p>
+                  )}
+                </div>
+                <span className="self-center text-gray-400 text-xs mt-4">–</span>
+                <div className="flex-1">
+                  <label className="text-[10px] text-gray-400 mb-0.5 block">শেষ (শুক্রবার)</label>
+                  <input type="date" value={customEnd}
+                    onChange={e => {
+                      const val = e.target.value
+                      if (!val) return
+                      const dow = new Date(val + 'T00:00:00').getDay()
+                      if (dow === 5) { setCustomEnd(val) }
+                    }}
+                    className={`w-full border rounded-lg px-2 py-1.5 text-xs focus:outline-none focus:border-blue-400 ${
+                      customEnd && new Date(customEnd + 'T00:00:00').getDay() !== 5
+                        ? 'border-red-400 bg-red-50'
+                        : 'border-gray-200'
+                    }`}
+                  />
+                  {customEnd && new Date(customEnd + 'T00:00:00').getDay() !== 5 && (
+                    <p className="text-[10px] text-red-500 mt-0.5">শুক্রবার বেছে নিন</p>
+                  )}
+                </div>
+              </div>
               <button
-                onClick={() => { setRangeStart(customStart); setRangeEnd(customEnd) }}
-                className="px-3 py-1.5 bg-blue-700 text-white text-xs rounded-lg"
+                onClick={() => {
+                  const startOk = customStart && new Date(customStart + 'T00:00:00').getDay() === 6
+                  const endOk   = customEnd   && new Date(customEnd   + 'T00:00:00').getDay() === 5
+                  if (startOk && endOk) { setRangeStart(customStart); setRangeEnd(customEnd) }
+                }}
+                disabled={
+                  !customStart || !customEnd ||
+                  new Date(customStart + 'T00:00:00').getDay() !== 6 ||
+                  new Date(customEnd   + 'T00:00:00').getDay() !== 5
+                }
+                className="w-full py-1.5 bg-blue-700 text-white text-xs rounded-lg disabled:opacity-40"
               >দেখুন</button>
             </div>
           )}
