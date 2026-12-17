@@ -19,6 +19,7 @@ export const CHANGELOG: ChangeEntry[] = [
       { type: 'feature', text: 'বিভাগভিত্তিক ফিল্টার — GI উৎপাদন ও ভাট্টি আলাদা' },
       { type: 'feature', text: 'Excel ও প্রিন্ট এক্সপোর্ট সাপোর্ট' },
       { type: 'fix',     text: 'Cloudflare deploy সমস্যা সমাধান — সঠিক worker-এ deploy হচ্ছে' },
+      { type: 'fix',     text: 'দৈনিক হাজিরা বাটন কাজ করছে — /entry/daily-attendance রুট সংযুক্ত' },
     ],
   },
   {
