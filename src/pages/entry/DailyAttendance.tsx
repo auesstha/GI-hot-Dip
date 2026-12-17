@@ -373,7 +373,7 @@ export default function DailyAttendance() {
                   {/* Present checkbox — tapping the whole left area toggles */}
                   <button
                     type="button"
-                    onClick={togglePresence}
+                    onClick={e => { e.stopPropagation(); togglePresence() }}
                     disabled={readOnly}
                     className={`flex-shrink-0 mt-0.5 w-8 h-8 rounded-lg border-2 flex items-center justify-center transition-all active:scale-95 ${
                       row.is_present
