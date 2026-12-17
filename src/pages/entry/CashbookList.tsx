@@ -339,12 +339,7 @@ export default function CashbookList() {
                   <div className="border-t border-gray-100 bg-gray-50 px-4 py-3 space-y-1.5">
                     <Detail label="এন্ট্রি ধরন"  value={typeMeta?.label ?? r.entry_type} />
                     <Detail label="তারিখ"         value={r.entry_date} />
-                    {r.party_name && r.party_id && (() => {
-                      const route = partyRoute(r.party_type, r.party_id)
-                      return route
-                        ? <DetailLink label="পার্টি" value={r.party_name} onClick={() => navigate(route)} />
-                        : <Detail label="পার্টি" value={r.party_name} />
-                    })()}
+
                     {r.product_name  && <Detail label="পণ্য"         value={r.product_name} />}
                     {r.material_name && <Detail label="কাঁচামাল"    value={r.material_name} />}
                     {r.account_name  && <Detail label="অ্যাকাউন্ট"  value={r.account_name} />}
