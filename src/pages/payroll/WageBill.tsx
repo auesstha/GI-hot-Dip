@@ -120,7 +120,7 @@ export default function WageBill() {
   const [rangeEnd,   setRangeEnd]   = useState(weekEnd(weekStart(today)))
   const [customStart, setCustomStart] = useState(rangeStart)
   const [customEnd,   setCustomEnd]   = useState(rangeEnd)
-  const [curWeekStart, setCurWeekStart] = useState(weekStart(today))
+  const [, setCurWeekStart] = useState(weekStart(today))
 
   // ── filter state ──────────────────────────────────────────
   const [section, setSection] = useState<Section>('ALL')
