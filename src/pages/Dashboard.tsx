@@ -296,7 +296,7 @@ export default function Dashboard() {
           const allCards = [
             { module: 'cashbook',        emoji: '➕', label: 'নতুন এন্ট্রি',   sub: 'ক্যাশবুক',       color: 'bg-green-600',  path: '/entry' },
             { module: 'production',      emoji: '🏭', label: 'উৎপাদন',        sub: 'প্রোডাকশন লগ',  color: 'bg-indigo-700', path: '/entry/production' },
-            { module: 'workers_payroll', emoji: '👷', label: 'হাজিরা',         sub: 'শ্রমিক ও বেতন', color: 'bg-purple-700', path: '/entry/attendance' },
+            { module: 'workers_payroll', emoji: '👷', label: 'হাজিরা',         sub: 'দৈনিক ও বেতন',  color: 'bg-purple-700', path: '/entry/daily-attendance' },
             { module: 'suppliers',       emoji: '🏪', label: 'সরবরাহকারী',    sub: 'হিসাব',          color: 'bg-orange-600', path: '/ledger/suppliers' },
             { module: 'customers',       emoji: '🛒', label: 'ক্রেতা',         sub: 'হিসাব',          color: 'bg-cyan-700',   path: '/ledger/customers' },
             { module: 'stock',           emoji: '📦', label: 'কাঁচামাল',      sub: 'স্টক',           color: 'bg-teal-700',   path: '/stock/materials' },

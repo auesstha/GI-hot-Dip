@@ -45,7 +45,7 @@ export default function WorkerList() {
           </button>
           <h1 className="text-base font-bold flex-1">শ্রমিক</h1>
           {!loading && rows.length > 0 && <span className="bg-white/20 text-xs font-bold px-2.5 py-1 rounded-full">{rows.length}</span>}
-          <button onClick={() => navigate('/entry/attendance')} className="text-xs bg-white/15 text-white px-3 py-1.5 rounded-full active:bg-white/30">
+          <button onClick={() => navigate('/entry/daily-attendance')} className="text-xs bg-white/15 text-white px-3 py-1.5 rounded-full active:bg-white/30">
             + হাজিরা
           </button>
         </div>

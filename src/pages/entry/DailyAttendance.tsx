@@ -359,42 +359,37 @@ export default function DailyAttendance() {
         <div className="divide-y divide-gray-100">
           {filteredWorkers.map((w, idx) => {
             const row = getRow(w.id)
-            return (
+            function togglePresence() {
+                if (readOnly) return
+                const isPresent = !row.is_present
+                updateRow(w.id, { is_present: isPresent })
+                saveRow(w.id, { is_present: isPresent })
+              }
+              return (
               <div key={w.id}
                 className={`bg-white px-4 py-3 ${row.is_present ? '' : 'opacity-70'}`}
               >
                 <div className="flex items-start gap-3">
-                  {/* Present checkbox */}
-                  <label className="flex-shrink-0 mt-0.5 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={row.is_present}
-                      disabled={readOnly}
-                      onChange={e => {
-                        const isPresent = e.target.checked
-                        updateRow(w.id, { is_present: isPresent })
-                        // Auto-save on toggle — pass value directly to avoid stale closure
-                        if (!readOnly) {
-                          saveRow(w.id, { is_present: isPresent })
-                        }
-                      }}
-                      className="sr-only"
-                    />
-                    <div className={`w-6 h-6 rounded-lg border-2 flex items-center justify-center transition-all ${
+                  {/* Present checkbox — tapping the whole left area toggles */}
+                  <button
+                    type="button"
+                    onClick={togglePresence}
+                    disabled={readOnly}
+                    className={`flex-shrink-0 mt-0.5 w-8 h-8 rounded-lg border-2 flex items-center justify-center transition-all active:scale-95 ${
                       row.is_present
                         ? 'border-green-500 bg-green-500'
                         : 'border-gray-300 bg-white'
-                    } ${readOnly ? 'opacity-50' : ''}`}>
-                      {row.is_present && (
-                        <svg className="w-3.5 h-3.5 text-white" fill="none" stroke="currentColor" strokeWidth={3} viewBox="0 0 24 24">
-                          <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
-                        </svg>
-                      )}
-                    </div>
-                  </label>
+                    } ${readOnly ? 'opacity-50 cursor-default' : 'cursor-pointer'}`}
+                  >
+                    {row.is_present && (
+                      <svg className="w-4 h-4 text-white" fill="none" stroke="currentColor" strokeWidth={3} viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
+                      </svg>
+                    )}
+                  </button>
 
-                  {/* Worker info */}
-                  <div className="flex-1 min-w-0">
+                  {/* Worker info — tapping name area also toggles */}
+                  <div className="flex-1 min-w-0" onClick={togglePresence} style={{ cursor: readOnly ? 'default' : 'pointer' }}>
                     <div className="flex items-center justify-between gap-2">
                       <div>
                         <span className="text-xs text-gray-400 mr-1">{idx + 1}.</span>
@@ -415,7 +410,7 @@ export default function DailyAttendance() {
 
                     {/* Hours input — only if present */}
                     {row.is_present && (
-                      <div className="mt-2 flex items-center gap-2">
+                      <div className="mt-2 flex items-center gap-2" onClick={e => e.stopPropagation()}>
                         <label className="text-xs text-gray-500 flex-shrink-0">
                           কর্মঘণ্টা
                         </label>
@@ -434,7 +429,7 @@ export default function DailyAttendance() {
                     )}
 
                     {/* Note */}
-                    <div className="mt-1.5">
+                    <div className="mt-1.5" onClick={e => e.stopPropagation()}>
                       <input
                         type="text"
                         placeholder="নোট (ঐচ্ছিক)"

@@ -16,7 +16,7 @@ const NAV_SECTIONS = [
     links: [
       { label: 'ক্যাশবুক এন্ট্রি',  path: '/entry',               icon: '💵' },
       { label: 'উৎপাদন',            path: '/entry/production',     icon: '🏭' },
-      { label: 'হাজিরা',             path: '/entry/attendance',     icon: '👷' },
+      { label: 'হাজিরা',             path: '/entry/daily-attendance', icon: '👷' },
       { label: 'বাইরের শ্রম',        path: '/entry/outside-labour', icon: '🔧' },
       { label: 'ট্রিপ',              path: '/entry/trip',           icon: '🚚' },
       { label: 'ভাট্টি',             path: '/entry/bhatti',         icon: '🔥' },
