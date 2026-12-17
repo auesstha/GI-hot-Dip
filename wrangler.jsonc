@@ -1,6 +1,6 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "gi-hot-dip",
+  "name": "ama-gi-full",
   "compatibility_date": "2026-12-11",
   "observability": {
     "enabled": true
