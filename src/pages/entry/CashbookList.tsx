@@ -18,10 +18,27 @@ interface TxnRow {
   net: number
   cash_in: number
   cash_out: number
+  party_id: string | null
+  party_type: string | null
   party_name: string | null
   product_name: string | null
   material_name: string | null
   account_name: string | null
+}
+
+function partyRoute(type: string | null, id: string): string {
+  switch (type) {
+    case 'supplier':        return `/ledger/suppliers/${id}`
+    case 'customer':        return `/ledger/customers/${id}`
+    case 'worker':          return `/ledger/workers/${id}`
+    case 'outside_labour':  return `/ledger/outside-labour/${id}`
+    case 'driver':          return `/ledger/drivers/${id}`
+    case 'bhatti_owner':    return `/ledger/bhatti/${id}`
+    case 'lender':
+    case 'borrower':
+    case 'investor':        return `/ledger/loans`
+    default:                return ''
+  }
 }
 
 function formatDate(iso: string) {
@@ -64,8 +81,8 @@ export default function CashbookList() {
       .select(`
         id, txn_no, entry_date, entry_type, description, reference,
         rate_status, is_deleted, amount_input, qty_in_kg, qty_out_kg,
-        rate, discount,
-        parties(name),
+        rate, discount, party_id,
+        parties(name, type),
         products(name),
         materials(name),
         payment_accounts(name)
@@ -114,7 +131,9 @@ export default function CashbookList() {
         net,
         cash_in,
         cash_out,
-        party_name: (r.parties as { name: string } | null)?.name ?? null,
+        party_id: r.party_id as string | null,
+        party_type: (r.parties as { name: string; type: string } | null)?.type ?? null,
+        party_name: (r.parties as { name: string; type: string } | null)?.name ?? null,
         product_name: (r.products as { name: string } | null)?.name ?? null,
         material_name: (r.materials as { name: string } | null)?.name ?? null,
         account_name: (r.payment_accounts as { name: string } | null)?.name ?? null,
@@ -312,7 +331,12 @@ export default function CashbookList() {
                   <div className="border-t border-gray-100 bg-gray-50 px-4 py-3 space-y-1.5">
                     <Detail label="এন্ট্রি ধরন"  value={typeMeta?.label ?? r.entry_type} />
                     <Detail label="তারিখ"         value={r.entry_date} />
-                    {r.party_name    && <Detail label="পার্টি"       value={r.party_name} />}
+                    {r.party_name && r.party_id && (() => {
+                      const route = partyRoute(r.party_type, r.party_id)
+                      return route
+                        ? <DetailLink label="পার্টি" value={r.party_name} onClick={() => navigate(route)} />
+                        : <Detail label="পার্টি" value={r.party_name} />
+                    })()}
                     {r.product_name  && <Detail label="পণ্য"         value={r.product_name} />}
                     {r.material_name && <Detail label="কাঁচামাল"    value={r.material_name} />}
                     {r.account_name  && <Detail label="অ্যাকাউন্ট"  value={r.account_name} />}
@@ -380,6 +404,17 @@ export default function CashbookList() {
       {deleteTarget && (
         <div className="fixed inset-0 bg-black/20 z-30" onClick={() => setDeleteTarget(null)} />
       )}
+    </div>
+  )
+}
+
+function DetailLink({ label, value, onClick }: { label: string; value: string; onClick: () => void }) {
+  return (
+    <div className="flex justify-between items-start gap-3">
+      <span className="text-xs text-gray-400 w-28 flex-shrink-0">{label}</span>
+      <button onClick={onClick} className="text-xs text-right flex-1 text-blue-600 font-semibold underline underline-offset-2 active:opacity-70">
+        {value} →
+      </button>
     </div>
   )
 }
