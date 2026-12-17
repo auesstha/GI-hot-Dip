@@ -60,12 +60,8 @@ export default function CashbookList() {
       .select(`
         id, txn_no, entry_date, entry_type, description, reference,
         rate_status, is_deleted, gross, net, cash_in, cash_out,
-        parties(name),
-        products(name),
-        materials(name),
-        payment_accounts(name)
+        party_name, product_name, material_name, payment_account_name
       `)
-      .eq('is_deleted', false)
       .order('entry_date', { ascending: false })
       .order('created_at', { ascending: false })
       .limit(200)
@@ -73,7 +69,8 @@ export default function CashbookList() {
     if (dateFrom) q = q.gte('entry_date', dateFrom)
     if (dateTo)   q = q.lte('entry_date', dateTo)
 
-    const { data } = await q
+    const { data, error } = await q
+    if (error) console.error('cashbook fetch error', error)
     const mapped = (data ?? []).map((r: Record<string, unknown>) => ({
       id: r.id as string,
       txn_no: r.txn_no as string,
@@ -87,10 +84,10 @@ export default function CashbookList() {
       net: Number(r.net),
       cash_in: Number(r.cash_in),
       cash_out: Number(r.cash_out),
-      party_name: (r.parties as { name: string } | null)?.name ?? null,
-      product_name: (r.products as { name: string } | null)?.name ?? null,
-      material_name: (r.materials as { name: string } | null)?.name ?? null,
-      account_name: (r.payment_accounts as { name: string } | null)?.name ?? null,
+      party_name: r.party_name as string | null,
+      product_name: r.product_name as string | null,
+      material_name: r.material_name as string | null,
+      account_name: r.payment_account_name as string | null,
     }))
     setRows(mapped)
     setLoading(false)
