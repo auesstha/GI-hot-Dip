@@ -309,7 +309,15 @@ export default function CashbookList() {
                               <span className="ml-1.5 text-[10px] bg-orange-100 text-orange-700 px-1.5 py-0.5 rounded-full">রেট বাকি</span>
                             )}
                           </p>
-                          {r.party_name   && <p className="text-xs text-gray-500 truncate">{r.party_name}</p>}
+                          {r.party_name && r.party_id && (() => {
+                            const route = partyRoute(r.party_type, r.party_id)
+                            return route
+                              ? <button onClick={e => { e.stopPropagation(); navigate(route) }}
+                                  className="text-xs text-blue-600 font-medium truncate block max-w-full active:opacity-70">
+                                  {r.party_name}
+                                </button>
+                              : <p className="text-xs text-gray-500 truncate">{r.party_name}</p>
+                          })()}
                           {r.product_name && <p className="text-xs text-gray-400 truncate">{r.product_name}</p>}
                           {r.material_name && <p className="text-xs text-gray-400 truncate">{r.material_name}</p>}
                           {r.description  && <p className="text-xs text-gray-400 truncate">{r.description}</p>}
