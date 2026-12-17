@@ -52,16 +52,25 @@ export default function CashbookList() {
     setTimeout(() => setToast(null), 3000)
   }
 
+  const [fetchError, setFetchError] = useState<string | null>(null)
+
   const fetchRows = useCallback(async () => {
     setLoading(true)
-    // Join via v_cashbook + parties/products/materials/accounts
+    setFetchError(null)
+
+    // Query transactions directly with FK joins — avoids view permission issues
     let q = supabase
-      .from('v_cashbook')
+      .from('transactions')
       .select(`
         id, txn_no, entry_date, entry_type, description, reference,
-        rate_status, is_deleted, gross, net, cash_in, cash_out,
-        party_name, product_name, material_name, payment_account_name
+        rate_status, is_deleted, amount_input, qty_in_kg, qty_out_kg,
+        rate, discount,
+        parties(name),
+        products(name),
+        materials(name),
+        payment_accounts(name)
       `)
+      .eq('is_deleted', false)
       .order('entry_date', { ascending: false })
       .order('created_at', { ascending: false })
       .limit(200)
@@ -70,25 +79,47 @@ export default function CashbookList() {
     if (dateTo)   q = q.lte('entry_date', dateTo)
 
     const { data, error } = await q
-    if (error) console.error('cashbook fetch error', error)
-    const mapped = (data ?? []).map((r: Record<string, unknown>) => ({
-      id: r.id as string,
-      txn_no: r.txn_no as string,
-      entry_date: r.entry_date as string,
-      entry_type: r.entry_type as string,
-      description: r.description as string | null,
-      reference: r.reference as string | null,
-      rate_status: r.rate_status as string,
-      is_deleted: r.is_deleted as boolean,
-      gross: Number(r.gross),
-      net: Number(r.net),
-      cash_in: Number(r.cash_in),
-      cash_out: Number(r.cash_out),
-      party_name: r.party_name as string | null,
-      product_name: r.product_name as string | null,
-      material_name: r.material_name as string | null,
-      account_name: r.payment_account_name as string | null,
-    }))
+    if (error) {
+      console.error('cashbook fetch error', error)
+      setFetchError(error.message)
+      setLoading(false)
+      return
+    }
+
+    const RECEIPT_TYPES_SET = new Set(['sale','customer_collection','customer_advance','other_receipt','other_income','opening_balance','loan_received'])
+    const PAYMENT_TYPES_SET = new Set(['purchase','purchase_payment','supplier_advance','wage_payment','worker_advance','worker_bonus','worker_donation','outside_labour_advance','outside_labour_payment','expense','maintenance_expense','other_expense','loan_installment','other_payment','job_work_payment','sales_return'])
+
+    const mapped = (data ?? []).map((r: Record<string, unknown>) => {
+      const amtInput = r.amount_input as number | null
+      const qty = Math.max(Number(r.qty_in_kg ?? 0), Number(r.qty_out_kg ?? 0))
+      const rate = r.rate as number | null
+      const discount = Number(r.discount ?? 0)
+      const gross = amtInput != null ? amtInput : (rate != null ? qty * rate : 0)
+      const net = gross - discount
+      const type = r.entry_type as string
+      const hasCash = !!(r as Record<string, unknown>)['payment_accounts']
+      const cash_in  = RECEIPT_TYPES_SET.has(type) && hasCash ? net : 0
+      const cash_out = PAYMENT_TYPES_SET.has(type) && hasCash ? net : 0
+
+      return {
+        id: r.id as string,
+        txn_no: r.txn_no as string,
+        entry_date: r.entry_date as string,
+        entry_type: type,
+        description: r.description as string | null,
+        reference: r.reference as string | null,
+        rate_status: r.rate_status as string,
+        is_deleted: false,
+        gross,
+        net,
+        cash_in,
+        cash_out,
+        party_name: (r.parties as { name: string } | null)?.name ?? null,
+        product_name: (r.products as { name: string } | null)?.name ?? null,
+        material_name: (r.materials as { name: string } | null)?.name ?? null,
+        account_name: (r.payment_accounts as { name: string } | null)?.name ?? null,
+      }
+    })
     setRows(mapped)
     setLoading(false)
   }, [dateFrom, dateTo])
@@ -215,6 +246,13 @@ export default function CashbookList() {
         {loading ? (
           <div className="flex justify-center py-16">
             <div className="w-8 h-8 border-4 border-blue-700 border-t-transparent rounded-full animate-spin" />
+          </div>
+        ) : fetchError ? (
+          <div className="text-center py-16 text-red-500">
+            <p className="text-4xl mb-3">⚠️</p>
+            <p className="text-sm font-semibold">ডেটা লোড করা যায়নি</p>
+            <p className="text-xs mt-1 text-red-400">{fetchError}</p>
+            <button onClick={fetchRows} className="mt-4 px-4 py-2 bg-blue-700 text-white text-xs rounded-xl">আবার চেষ্টা করুন</button>
           </div>
         ) : filtered.length === 0 ? (
           <div className="text-center py-16 text-gray-400">
