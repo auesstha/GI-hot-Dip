@@ -1,12 +1,49 @@
 import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router'
 import { supabase } from '../../supabase'
+import { useAuth } from '../../contexts/AuthContext'
 import { formatBDT } from '../../utils/formatBDT'
 import { ENTRY_TYPES, ENTRY_CATEGORIES, type EntryCategory, type EntryType } from './entryTypes'
 
+// Map entry type keys → permission module required (can_create)
+const ENTRY_MODULE: Partial<Record<EntryType, string>> = {
+  sale:                     'customers',
+  customer_collection:      'customers',
+  customer_advance:         'customers',
+  sales_discount:           'customers',
+  sales_return:             'customers',
+  purchase:                 'suppliers',
+  purchase_payment:         'suppliers',
+  supplier_advance:         'suppliers',
+  purchase_discount:        'suppliers',
+  wage_payment:             'workers_payroll',
+  worker_advance:           'workers_payroll',
+  worker_bonus:             'workers_payroll',
+  worker_donation:          'workers_payroll',
+  worker_advance_adjustment:'workers_payroll',
+  outside_labour_payment:   'outside_labour',
+  outside_labour_advance:   'outside_labour',
+  expense:                  'cashbook',
+  maintenance_expense:      'cashbook',
+  other_expense:            'cashbook',
+  other_payment:            'cashbook',
+  other_receipt:            'cashbook',
+  other_income:             'cashbook',
+  opening_balance:          'cashbook',
+  loan_received:            'loans',
+  loan_installment:         'loans',
+  material_issue:           'stock',
+  job_work_payment:         'cashbook',
+  job_work_issue:           'production',
+  job_work_return:          'production',
+}
+
 export default function EntrySelector() {
   const navigate = useNavigate()
+  const { profile, hasPermission } = useAuth()
   const [cashBalance, setCashBalance] = useState<number | null>(null)
+
+  const isSuperOrAdmin = profile?.role === 'super_admin' || profile?.role === 'admin'
 
   useEffect(() => {
     supabase
@@ -19,6 +56,12 @@ export default function EntrySelector() {
         if (data) setCashBalance((data as { balance: number }).balance ?? null)
       })
   }, [])
+
+  function canUseEntry(key: EntryType): boolean {
+    if (isSuperOrAdmin) return true
+    const mod = ENTRY_MODULE[key] ?? 'cashbook'
+    return hasPermission(mod, 'can_create')
+  }
 
   function handleSelect(key: EntryType) {
     navigate(`/entry/cashbook?type=${key}`)
@@ -50,17 +93,16 @@ export default function EntrySelector() {
 
       <div className="px-4 py-4 space-y-5 pb-8">
         {ENTRY_CATEGORIES.map(cat => {
-          const types = ENTRY_TYPES.filter(t => t.category === cat.key as EntryCategory)
+          const types = ENTRY_TYPES.filter(t => t.category === cat.key as EntryCategory && canUseEntry(t.key))
+          if (types.length === 0) return null
           return (
             <div key={cat.key}>
-              {/* Section header */}
               <div className="flex items-center gap-2.5 mb-2.5">
                 <div className={`w-7 h-7 rounded-xl ${cat.badgeColor} flex items-center justify-center text-white text-sm font-bold flex-shrink-0`}>
                   {cat.icon}
                 </div>
                 <p className={`text-sm font-bold ${cat.textColor}`}>{cat.label}</p>
               </div>
-              {/* Entry type grid */}
               <div className="grid grid-cols-2 gap-2">
                 {types.map(t => (
                   <button
@@ -76,69 +118,79 @@ export default function EntrySelector() {
           )
         })}
 
-        {/* Multi-item purchase quick access */}
-        <div>
-          <div className="flex items-center gap-2.5 mb-2.5">
-            <div className="w-7 h-7 rounded-xl bg-red-700 flex items-center justify-center text-white text-sm font-bold flex-shrink-0">🛒</div>
-            <p className="text-sm font-bold text-red-700">একাধিক পণ্য ক্রয়</p>
+        {/* Multi-item purchase — suppliers permission */}
+        {(isSuperOrAdmin || hasPermission('suppliers', 'can_create')) && (
+          <div>
+            <div className="flex items-center gap-2.5 mb-2.5">
+              <div className="w-7 h-7 rounded-xl bg-red-700 flex items-center justify-center text-white text-sm font-bold flex-shrink-0">🛒</div>
+              <p className="text-sm font-bold text-red-700">একাধিক পণ্য ক্রয়</p>
+            </div>
+            <button
+              onClick={() => navigate('/entry/purchase-multi')}
+              className="w-full bg-red-50 border border-red-100 rounded-2xl px-4 py-3.5 text-left shadow-sm press"
+            >
+              <span className="text-sm font-semibold text-red-700">একজন সরবরাহকারী থেকে একসাথে একাধিক সাইজ কিনুন</span>
+            </button>
           </div>
-          <button
-            onClick={() => navigate('/entry/purchase-multi')}
-            className="w-full bg-red-50 border border-red-100 rounded-2xl px-4 py-3.5 text-left shadow-sm press"
-          >
-            <span className="text-sm font-semibold text-red-700">একজন সরবরাহকারী থেকে একসাথে একাধিক সাইজ কিনুন</span>
-          </button>
-        </div>
+        )}
 
-        {/* Market Orders — quick access */}
-        <div>
-          <div className="flex items-center gap-2.5 mb-2.5">
-            <div className="w-7 h-7 rounded-xl bg-indigo-600 flex items-center justify-center text-white text-sm font-bold flex-shrink-0">📋</div>
-            <p className="text-sm font-bold text-indigo-700">মার্কেট অর্ডার</p>
+        {/* Market Orders — customers permission */}
+        {(isSuperOrAdmin || hasPermission('customers', 'can_create')) && (
+          <div>
+            <div className="flex items-center gap-2.5 mb-2.5">
+              <div className="w-7 h-7 rounded-xl bg-indigo-600 flex items-center justify-center text-white text-sm font-bold flex-shrink-0">📋</div>
+              <p className="text-sm font-bold text-indigo-700">মার্কেট অর্ডার</p>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              {[
+                { label: 'নতুন অর্ডার', path: '/orders/new' },
+                { label: 'অর্ডার তালিকা', path: '/orders' },
+              ].map(item => (
+                <button
+                  key={item.path}
+                  onClick={() => navigate(item.path)}
+                  className="bg-indigo-50 border border-indigo-100 rounded-2xl px-3 py-3.5 text-left shadow-sm press"
+                >
+                  <span className="text-sm font-semibold text-indigo-700">{item.label}</span>
+                </button>
+              ))}
+            </div>
           </div>
-          <div className="grid grid-cols-2 gap-2">
-            {[
-              { label: 'নতুন অর্ডার', path: '/orders/new' },
-              { label: 'অর্ডার তালিকা', path: '/orders' },
-            ].map(item => (
-              <button
-                key={item.path}
-                onClick={() => navigate(item.path)}
-                className="bg-indigo-50 border border-indigo-100 rounded-2xl px-3 py-3.5 text-left shadow-sm press"
-              >
-                <span className="text-sm font-semibold text-indigo-700">{item.label}</span>
-              </button>
-            ))}
-          </div>
-        </div>
+        )}
 
-        {/* Non-cashbook entry types */}
-        <div>
-          <div className="flex items-center gap-2.5 mb-2.5">
-            <div className="w-7 h-7 rounded-xl bg-slate-600 flex items-center justify-center text-white text-sm font-bold flex-shrink-0">🏭</div>
-            <p className="text-sm font-bold text-slate-700">অন্যান্য</p>
-          </div>
-          <div className="grid grid-cols-2 gap-2">
-            {[
-              { label: 'উৎপাদন', path: '/entry/production' },
-              { label: 'দৈনিক হাজিরা', path: '/entry/daily-attendance' },
-              { label: 'মজুরি বিল', path: '/payroll/wage-bill' },
-              { label: 'হাজিরা (পুরনো)', path: '/entry/attendance' },
-              { label: 'বাইরের শ্রমিক', path: '/entry/outside-labour' },
-              { label: 'ট্রিপ রেজিস্টার', path: '/entry/trip' },
-              { label: 'বাটি পাঠানো/আনা', path: '/entry/bhatti' },
-              { label: 'ফিজিক্যাল স্টক গণনা', path: '/entry/physical-count' },
-            ].map(item => (
-              <button
-                key={item.path}
-                onClick={() => navigate(item.path)}
-                className="bg-white border border-slate-100 rounded-2xl px-3 py-3.5 text-left shadow-sm press"
-              >
-                <span className="text-sm font-semibold text-slate-700">{item.label}</span>
-              </button>
-            ))}
-          </div>
-        </div>
+        {/* Other / production — production & workers_payroll permissions */}
+        {(() => {
+          const otherItems = [
+            { label: 'উৎপাদন',          path: '/entry/production',         module: 'production' },
+            { label: 'দৈনিক হাজিরা',    path: '/entry/daily-attendance',   module: 'workers_payroll' },
+            { label: 'মজুরি বিল',        path: '/payroll/wage-bill',        module: 'workers_payroll' },
+            { label: 'বাইরের শ্রমিক',   path: '/entry/outside-labour',     module: 'outside_labour' },
+            { label: 'ট্রিপ রেজিস্টার', path: '/entry/trip',               module: 'trips' },
+            { label: 'বাটি পাঠানো/আনা', path: '/entry/bhatti',             module: 'bhatti' },
+            { label: 'ফিজিক্যাল স্টক গণনা', path: '/entry/physical-count', module: 'stock' },
+          ].filter(item => isSuperOrAdmin || hasPermission(item.module, 'can_create'))
+
+          if (otherItems.length === 0) return null
+          return (
+            <div>
+              <div className="flex items-center gap-2.5 mb-2.5">
+                <div className="w-7 h-7 rounded-xl bg-slate-600 flex items-center justify-center text-white text-sm font-bold flex-shrink-0">🏭</div>
+                <p className="text-sm font-bold text-slate-700">অন্যান্য</p>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                {otherItems.map(item => (
+                  <button
+                    key={item.path}
+                    onClick={() => navigate(item.path)}
+                    className="bg-white border border-slate-100 rounded-2xl px-3 py-3.5 text-left shadow-sm press"
+                  >
+                    <span className="text-sm font-semibold text-slate-700">{item.label}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )
+        })()}
       </div>
     </div>
   )

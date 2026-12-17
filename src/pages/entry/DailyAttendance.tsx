@@ -167,9 +167,10 @@ export default function DailyAttendance() {
   const readOnly = isLocked || isFuture
 
   // ── Save single row ──────────────────────────────────────────
-  async function saveRow(workerId: string) {
+  // overrides: pass values explicitly to avoid stale-closure bugs on checkbox toggle
+  async function saveRow(workerId: string, overrides?: Partial<AttRow>) {
     if (!online || readOnly) return
-    const row = getRow(workerId)
+    const row = { ...getRow(workerId), ...overrides }
     updateRow(workerId, { saving: true, error: null })
     try {
       const mins = parseHoursInput(row.hours_input)
@@ -370,10 +371,11 @@ export default function DailyAttendance() {
                       checked={row.is_present}
                       disabled={readOnly}
                       onChange={e => {
-                        updateRow(w.id, { is_present: e.target.checked })
-                        // Auto-save on toggle
+                        const isPresent = e.target.checked
+                        updateRow(w.id, { is_present: isPresent })
+                        // Auto-save on toggle — pass value directly to avoid stale closure
                         if (!readOnly) {
-                          setTimeout(() => saveRow(w.id), 300)
+                          saveRow(w.id, { is_present: isPresent })
                         }
                       }}
                       className="sr-only"
