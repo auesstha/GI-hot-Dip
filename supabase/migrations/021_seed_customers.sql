@@ -9,19 +9,25 @@ DECLARE
 BEGIN
   SELECT id INTO v_created_by FROM profiles WHERE role = 'super_admin' LIMIT 1;
 
-  INSERT INTO parties (name, address, type, status, created_by) VALUES
-    ('Kayes Hardware',              'Imamgonj',                                         'customer', 'active', v_created_by),
-    ('M/s. Sharif Enterprise',      '22 Yousuf Market D.I.T Building, Nayabazar',       'customer', 'active', v_created_by),
-    ('Selim Enterprise',            'Imamgonj',                                         'customer', 'active', v_created_by),
-    ('Jitu Vai Doyagonj',           'Doyagonj',                                         'customer', 'active', v_created_by),
-    ('Miraj Traders',               'Imamgonj',                                         'customer', 'active', v_created_by),
-    ('ABS Traders',                 'Imamgonj',                                         'customer', 'active', v_created_by),
-    ('Alom & Sons',                 'Imamgonj',                                         'customer', 'active', v_created_by),
-    ('Roni Hasan Hardware Mart',    'Imamgonj',                                         'customer', 'active', v_created_by),
-    ('Rupali Hardware',             'Imamgonj',                                         'customer', 'active', v_created_by),
-    ('Sattar Metal',                'Namashampur',                                      'customer', 'active', v_created_by),
-    ('New Hardware Store',          'Imamgonj',                                         'customer', 'active', v_created_by)
-  ON CONFLICT (name) DO NOTHING;
+  -- Insert each customer only if name doesn't already exist (case-insensitive)
+  INSERT INTO parties (name, address, type, status, created_by)
+  SELECT v.name, v.address, 'customer', 'active', v_created_by
+  FROM (VALUES
+    ('Kayes Hardware',           'Imamgonj'),
+    ('M/s. Sharif Enterprise',   '22 Yousuf Market D.I.T Building, Nayabazar'),
+    ('Selim Enterprise',         'Imamgonj'),
+    ('Jitu Vai Doyagonj',        'Doyagonj'),
+    ('Miraj Traders',            'Imamgonj'),
+    ('ABS Traders',              'Imamgonj'),
+    ('Alom & Sons',              'Imamgonj'),
+    ('Roni Hasan Hardware Mart', 'Imamgonj'),
+    ('Rupali Hardware',          'Imamgonj'),
+    ('Sattar Metal',             'Namashampur'),
+    ('New Hardware Store',       'Imamgonj')
+  ) AS v(name, address)
+  WHERE NOT EXISTS (
+    SELECT 1 FROM parties p WHERE lower(p.name) = lower(v.name)
+  );
 
   RAISE NOTICE '11 customers seeded successfully.';
 END $$;
