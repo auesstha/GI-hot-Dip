@@ -155,10 +155,12 @@ export default function DailyAttendance() {
     }
   }
 
+  const DEFAULT_ROW: AttRow = { is_present: false, hours_input: '', note: '', saved: false, saving: false, error: null }
+
   function updateRow(workerId: string, patch: Partial<AttRow>) {
     setAttMap(prev => ({
       ...prev,
-      [workerId]: { ...getRow(workerId), ...patch, error: null },
+      [workerId]: { ...(prev[workerId] ?? DEFAULT_ROW), ...patch, error: null },
     }))
   }
 
@@ -167,11 +169,17 @@ export default function DailyAttendance() {
   const readOnly = isLocked || isFuture
 
   // ── Save single row ──────────────────────────────────────────
-  // overrides: pass values explicitly to avoid stale-closure bugs on checkbox toggle
   async function saveRow(workerId: string, overrides?: Partial<AttRow>) {
     if (!online || readOnly) return
-    const row = { ...getRow(workerId), ...overrides }
-    updateRow(workerId, { saving: true, error: null })
+    // Merge overrides + saving flag in ONE setAttMap call to avoid stale closure overwrite
+    let row: AttRow = DEFAULT_ROW
+    setAttMap(prev => {
+      row = { ...(prev[workerId] ?? DEFAULT_ROW), ...overrides }
+      return {
+        ...prev,
+        [workerId]: { ...row, saving: true, error: null },
+      }
+    })
     try {
       const mins = parseHoursInput(row.hours_input)
       const { error } = await supabase.from('daily_attendance').upsert({
@@ -361,9 +369,7 @@ export default function DailyAttendance() {
             const row = getRow(w.id)
             function togglePresence() {
                 if (readOnly) return
-                const isPresent = !row.is_present
-                updateRow(w.id, { is_present: isPresent })
-                saveRow(w.id, { is_present: isPresent })
+                saveRow(w.id, { is_present: !row.is_present })
               }
               return (
               <div key={w.id}
