@@ -133,6 +133,12 @@ export default function PayrollReport() {
           </svg>
         </button>
         <h1 className="text-lg font-bold flex-1">পেরোল রিপোর্ট</h1>
+        <button
+          onClick={() => navigate('/payroll/wage-bill')}
+          className="bg-white text-purple-800 text-xs font-bold px-3 py-1.5 rounded-full active:opacity-80"
+        >
+          মজুরি বিল
+        </button>
       </div>
 
       {/* Tabs */}
