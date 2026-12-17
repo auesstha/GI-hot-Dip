@@ -10,6 +10,18 @@ export interface ChangeEntry {
 
 export const CHANGELOG: ChangeEntry[] = [
   {
+    version: 'v1.9.0',
+    date: '2026-12-17',
+    title: 'স্বয়ংক্রিয় সাপ্তাহিক মজুরি বিল সিস্টেম',
+    changes: [
+      { type: 'feature', text: 'দৈনিক হাজিরা এন্ট্রি — একসাথে সব শ্রমিকের হাজিরা দিন' },
+      { type: 'feature', text: 'সাপ্তাহিক মজুরি বিল — স্বয়ংক্রিয় হিসাব, ওভারটাইম, অগ্রিম কর্তন' },
+      { type: 'feature', text: 'বিভাগভিত্তিক ফিল্টার — GI উৎপাদন ও ভাট্টি আলাদা' },
+      { type: 'feature', text: 'Excel ও প্রিন্ট এক্সপোর্ট সাপোর্ট' },
+      { type: 'fix',     text: 'Cloudflare deploy সমস্যা সমাধান — সঠিক worker-এ deploy হচ্ছে' },
+    ],
+  },
+  {
     version: 'v1.8.0',
     date: '2026-12-15',
     title: 'কাজের তালিকা, লেজার ফিক্স ও একাধিক পণ্য ক্রয়',
