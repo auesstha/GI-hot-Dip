@@ -72,6 +72,8 @@ import TaskNew from './pages/tasks/TaskNew'
 import TaskDetail from './pages/tasks/TaskDetail'
 import TaskEdit from './pages/tasks/TaskEdit'
 import AdminTaskList from './pages/admin/tasks/AdminTaskList'
+import DailyAttendance from './pages/entry/DailyAttendance'
+import WageBill from './pages/payroll/WageBill'
 
 // Must be inside AuthProvider to call useAuth
 function RootRedirect() {
@@ -126,7 +128,9 @@ export default function App() {
           <Route path="/reports/pl"            element={<ProtectedRoute><PLReport /></ProtectedRoute>} />
           <Route path="/reports/production"    element={<ProtectedRoute><ProductionReport /></ProtectedRoute>} />
           <Route path="/reports/payroll"       element={<ProtectedRoute><PayrollReport /></ProtectedRoute>} />
-          <Route path="/entry/attendance"      element={<ProtectedRoute><AttendanceForm /></ProtectedRoute>} />
+          <Route path="/entry/attendance"            element={<ProtectedRoute><AttendanceForm /></ProtectedRoute>} />
+          <Route path="/entry/daily-attendance"    element={<ProtectedRoute><DailyAttendance /></ProtectedRoute>} />
+          <Route path="/payroll/wage-bill"         element={<ProtectedRoute><WageBill /></ProtectedRoute>} />
           <Route path="/entry/outside-labour"  element={<ProtectedRoute><OutsideLabourForm /></ProtectedRoute>} />
           <Route path="/entry/trip"            element={<ProtectedRoute><TripForm /></ProtectedRoute>} />
           <Route path="/ledger/workers"            element={<ProtectedRoute><WorkerList /></ProtectedRoute>} />

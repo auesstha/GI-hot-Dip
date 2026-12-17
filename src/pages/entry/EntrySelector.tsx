@@ -121,7 +121,9 @@ export default function EntrySelector() {
           <div className="grid grid-cols-2 gap-2">
             {[
               { label: 'উৎপাদন', path: '/entry/production' },
-              { label: 'হাজিরা', path: '/entry/attendance' },
+              { label: 'দৈনিক হাজিরা', path: '/entry/daily-attendance' },
+              { label: 'মজুরি বিল', path: '/payroll/wage-bill' },
+              { label: 'হাজিরা (পুরনো)', path: '/entry/attendance' },
               { label: 'বাইরের শ্রমিক', path: '/entry/outside-labour' },
               { label: 'ট্রিপ রেজিস্টার', path: '/entry/trip' },
               { label: 'বাটি পাঠানো/আনা', path: '/entry/bhatti' },

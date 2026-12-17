@@ -11,6 +11,8 @@ interface Worker {
   designation: string | null
   pay_type: string
   team: string | null
+  section: string | null
+  default_duty_minutes: number
   status: string
   party?: Party
 }
@@ -29,7 +31,14 @@ const PAY_LABELS: Record<string, string> = {
   monthly: 'মাসিক',
 }
 
-const BLANK_WORKER = { party_id: '', designation: '', pay_type: 'weekly', team: '', status: 'active' }
+const BLANK_WORKER = { party_id: '', designation: '', pay_type: 'weekly', team: '', status: 'active', section: '', default_duty_minutes: 480 }
+
+const SECTION_OPTIONS = [
+  { value: '', label: '— বিভাগ নির্বাচন —' },
+  { value: 'GI_PRODUCTION', label: 'GI উৎপাদন' },
+  { value: 'BHATTI', label: 'ভাট্টি' },
+  { value: 'ADMIN', label: 'অ্যাডমিন' },
+]
 const BLANK_SALARY = { effective_from: '', salary: 0, work_days_per_week: 6, paid_days_per_week: 6 }
 
 interface Toast { message: string; type: 'success' | 'error' }
@@ -65,6 +74,25 @@ function WorkerFormFields({ form, setForm, parties }: {
           <label className="text-xs text-gray-500 font-medium">টিম</label>
           <input className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm mt-1"
             value={form.team ?? ''} onChange={e => setForm({ ...form, team: e.target.value })} placeholder="টিম নাম" />
+        </div>
+      </div>
+      <div className="grid grid-cols-2 gap-2">
+        <div>
+          <label className="text-xs text-gray-500 font-medium">উৎপাদন বিভাগ</label>
+          <select className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm mt-1 bg-white"
+            value={(form as typeof BLANK_WORKER).section ?? ''}
+            onChange={e => setForm({ ...form, section: e.target.value } as typeof BLANK_WORKER)}>
+            {SECTION_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+          </select>
+        </div>
+        <div>
+          <label className="text-xs text-gray-500 font-medium">ডিফল্ট কর্মঘণ্টা</label>
+          <input type="number" inputMode="decimal" step="0.5" min="1" max="24"
+            className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm mt-1"
+            value={(form as typeof BLANK_WORKER).default_duty_minutes / 60}
+            onChange={e => setForm({ ...form, default_duty_minutes: Math.round(parseFloat(e.target.value || '8') * 60) } as typeof BLANK_WORKER)}
+            placeholder="8" />
+          <p className="text-[10px] text-gray-400 mt-0.5">{(form as typeof BLANK_WORKER).default_duty_minutes} মিনিট</p>
         </div>
       </div>
       <div className="flex items-center gap-3">
@@ -141,6 +169,8 @@ export default function WorkerMaster() {
       designation: newForm.designation?.trim() || null,
       pay_type: newForm.pay_type,
       team: newForm.team?.trim() || null,
+      section: (newForm as typeof BLANK_WORKER).section || null,
+      default_duty_minutes: (newForm as typeof BLANK_WORKER).default_duty_minutes || 480,
       status: newForm.status,
     })
     setSaving(false)
@@ -158,6 +188,8 @@ export default function WorkerMaster() {
       designation: editForm.designation?.trim() || null,
       pay_type: editForm.pay_type,
       team: editForm.team?.trim() || null,
+      section: (editForm as typeof BLANK_WORKER).section || null,
+      default_duty_minutes: (editForm as typeof BLANK_WORKER).default_duty_minutes || 480,
       status: editForm.status,
     }).eq('id', editId)
     setSaving(false)
@@ -189,7 +221,8 @@ export default function WorkerMaster() {
     setEditForm({
       party_id: w.party_id, designation: w.designation ?? '',
       pay_type: w.pay_type, team: w.team ?? '', status: w.status,
-    })
+      section: w.section ?? '', default_duty_minutes: w.default_duty_minutes ?? 480,
+    } as typeof BLANK_WORKER)
   }
 
   const sorted = [...workers].sort((a, b) => {
