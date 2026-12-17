@@ -28,11 +28,11 @@ interface TxnRow {
 
 function partyRoute(type: string | null, id: string): string {
   switch (type) {
-    case 'supplier':        return `/ledger/suppliers/${id}`
-    case 'customer':        return `/ledger/customers/${id}`
-    case 'worker':          return `/ledger/workers/${id}`
+    case 'supplier':        return `/ledger/supplier/${id}`
+    case 'customer':        return `/ledger/customer/${id}`
+    case 'worker':          return `/ledger/worker/${id}`
     case 'outside_labour':  return `/ledger/outside-labour/${id}`
-    case 'driver':          return `/ledger/drivers/${id}`
+    case 'driver':          return `/ledger/driver/${id}`
     case 'bhatti_owner':    return `/ledger/bhatti/${id}`
     case 'lender':
     case 'borrower':
