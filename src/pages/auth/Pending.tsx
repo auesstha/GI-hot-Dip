@@ -14,8 +14,12 @@ export default function Pending() {
     }
     const interval = setInterval(async () => {
       if (!user) return
-      const { data } = await supabase.rpc('get_my_profile')
-      if (data?.[0]?.status === 'active') {
+      const { data } = await supabase
+        .from('profiles')
+        .select('status')
+        .eq('id', user.id)
+        .single()
+      if (data?.status === 'active') {
         clearInterval(interval)
         navigate('/dashboard', { replace: true })
       }

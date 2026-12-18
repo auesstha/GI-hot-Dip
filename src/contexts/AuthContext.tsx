@@ -34,14 +34,21 @@ interface AuthContextValue {
 
 const AuthContext = createContext<AuthContextValue | null>(null)
 
-async function fetchProfile(_userId: string): Promise<Profile | null> {
-  const { data, error } = await supabase.rpc('get_my_profile')
-  if (error || !data || data.length === 0) return null
-  return data[0] as Profile
+async function fetchProfile(userId: string): Promise<Profile | null> {
+  const { data, error } = await supabase
+    .from('profiles')
+    .select('*')
+    .eq('id', userId)
+    .single()
+  if (error || !data) return null
+  return data as Profile
 }
 
-async function fetchPermissions(): Promise<UserPermission[]> {
-  const { data } = await supabase.rpc('get_my_permissions')
+async function fetchPermissions(userId: string): Promise<UserPermission[]> {
+  const { data } = await supabase
+    .from('permissions')
+    .select('*')
+    .eq('user_id', userId)
   return (data ?? []) as UserPermission[]
 }
 
@@ -52,7 +59,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true)
 
   async function loadUser(u: User) {
-    const [prof, perms] = await Promise.all([fetchProfile(u.id), fetchPermissions()])
+    const [prof, perms] = await Promise.all([fetchProfile(u.id), fetchPermissions(u.id)])
     setProfile(prof)
     setPermissions(perms)
   }
