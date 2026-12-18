@@ -2,6 +2,7 @@ import { BrowserRouter, Routes, Route, Navigate } from 'react-router'
 import { AuthProvider, useAuth } from './contexts/AuthContext'
 import ProtectedRoute from './components/ProtectedRoute'
 import AdminRoute from './components/AdminRoute'
+import ModuleRoute from './components/ModuleRoute'
 import Login from './pages/auth/Login'
 import Register from './pages/auth/Register'
 import Pending from './pages/auth/Pending'
@@ -14,6 +15,7 @@ import ProductionForm from './pages/entry/ProductionForm'
 import ProductionEntryBatch from './pages/entry/ProductionEntryBatch'
 import PurchaseMultiForm from './pages/entry/PurchaseMultiForm'
 import SmartSalesForm from './pages/entry/SmartSalesForm'
+import SmartPurchaseForm from './pages/entry/SmartPurchaseForm'
 import BhattiForm from './pages/entry/BhattiForm'
 import PhysicalCountForm from './pages/entry/PhysicalCountForm'
 import ProductStock from './pages/stock/ProductStock'
@@ -109,46 +111,47 @@ export default function App() {
 
           {/* App */}
           <Route path="/dashboard"      element={<ProtectedRoute><Dashboard /></ProtectedRoute>} />
-          <Route path="/entry"          element={<ProtectedRoute><EntrySelector /></ProtectedRoute>} />
-          <Route path="/entry/cashbook"    element={<ProtectedRoute><CashbookForm /></ProtectedRoute>} />
-          <Route path="/entry/production"       element={<ProtectedRoute><ProductionEntryBatch /></ProtectedRoute>} />
-          <Route path="/entry/production-legacy" element={<ProtectedRoute><ProductionForm /></ProtectedRoute>} />
-          <Route path="/entry/purchase-multi" element={<ProtectedRoute><PurchaseMultiForm /></ProtectedRoute>} />
-          <Route path="/entry/sale-multi" element={<Navigate to="/entry/sales" replace />} />
-          <Route path="/entry/sales" element={<ProtectedRoute><SmartSalesForm /></ProtectedRoute>} />
-          <Route path="/entry/bhatti"         element={<ProtectedRoute><BhattiForm /></ProtectedRoute>} />
-          <Route path="/entry/physical-count" element={<ProtectedRoute><PhysicalCountForm /></ProtectedRoute>} />
-          <Route path="/ledger/cashbook"   element={<ProtectedRoute><CashbookList /></ProtectedRoute>} />
-          <Route path="/stock/products"    element={<ProtectedRoute><ProductStock /></ProtectedRoute>} />
-          <Route path="/stock/materials"   element={<ProtectedRoute><MaterialStock /></ProtectedRoute>} />
-          <Route path="/stock/production"  element={<ProtectedRoute><ProductionLog /></ProtectedRoute>} />
-          <Route path="/ledger/suppliers"      element={<ProtectedRoute><SupplierList /></ProtectedRoute>} />
-          <Route path="/ledger/supplier/:id"       element={<ProtectedRoute><SupplierDetail /></ProtectedRoute>} />
-          <Route path="/ledger/supplier/:id/print" element={<ProtectedRoute><SupplierPrint /></ProtectedRoute>} />
-          <Route path="/ledger/customers"      element={<ProtectedRoute><CustomerList /></ProtectedRoute>} />
-          <Route path="/ledger/customer/:id"   element={<ProtectedRoute><CustomerDetail /></ProtectedRoute>} />
-          <Route path="/stock/pending-rates"   element={<ProtectedRoute><PendingRatesList /></ProtectedRoute>} />
-          <Route path="/ledger/loans"          element={<ProtectedRoute><LoanList /></ProtectedRoute>} />
-          <Route path="/ledger/loan/:id"       element={<ProtectedRoute><LoanDetail /></ProtectedRoute>} />
-          <Route path="/ledger/investors"      element={<ProtectedRoute><InvestorList /></ProtectedRoute>} />
-          <Route path="/ledger/investor/:id"   element={<ProtectedRoute><InvestorDetail /></ProtectedRoute>} />
-          <Route path="/reports/assets"        element={<ProtectedRoute><AssetRegister /></ProtectedRoute>} />
-          <Route path="/reports/pl"            element={<ProtectedRoute><PLReport /></ProtectedRoute>} />
-          <Route path="/reports/production"    element={<ProtectedRoute><ProductionReport /></ProtectedRoute>} />
-          <Route path="/reports/payroll"       element={<ProtectedRoute><PayrollReport /></ProtectedRoute>} />
-          <Route path="/entry/attendance"            element={<ProtectedRoute><AttendanceForm /></ProtectedRoute>} />
-          <Route path="/entry/daily-attendance"    element={<ProtectedRoute><DailyAttendance /></ProtectedRoute>} />
-          <Route path="/payroll/wage-bill"         element={<ProtectedRoute><WageBill /></ProtectedRoute>} />
-          <Route path="/entry/outside-labour"  element={<ProtectedRoute><OutsideLabourForm /></ProtectedRoute>} />
-          <Route path="/entry/trip"            element={<ProtectedRoute><TripForm /></ProtectedRoute>} />
-          <Route path="/ledger/workers"            element={<ProtectedRoute><WorkerList /></ProtectedRoute>} />
-          <Route path="/ledger/worker/:id"         element={<ProtectedRoute><WorkerDetail /></ProtectedRoute>} />
-          <Route path="/ledger/outside-labour"     element={<ProtectedRoute><OutsideLabourList /></ProtectedRoute>} />
-          <Route path="/ledger/outside-labour/:id" element={<ProtectedRoute><OutsideLabourDetail /></ProtectedRoute>} />
-          <Route path="/ledger/drivers"            element={<ProtectedRoute><DriverList /></ProtectedRoute>} />
-          <Route path="/ledger/driver/:id"         element={<ProtectedRoute><DriverDetail /></ProtectedRoute>} />
-          <Route path="/ledger/bhatti-owners"      element={<ProtectedRoute><BhattiOwnerList /></ProtectedRoute>} />
-          <Route path="/ledger/bhatti/:id"         element={<ProtectedRoute><BhattiOwnerDetail /></ProtectedRoute>} />
+          <Route path="/entry" element={<ProtectedRoute><ModuleRoute modules={['cashbook','production','workers_payroll','outside_labour','trips','bhatti','stock']}><EntrySelector /></ModuleRoute></ProtectedRoute>} />
+          <Route path="/entry/cashbook"          element={<ProtectedRoute><ModuleRoute modules="cashbook"><CashbookForm /></ModuleRoute></ProtectedRoute>} />
+          <Route path="/entry/production"        element={<ProtectedRoute><ModuleRoute modules="production"><ProductionEntryBatch /></ModuleRoute></ProtectedRoute>} />
+          <Route path="/entry/production-legacy" element={<ProtectedRoute><ModuleRoute modules="production"><ProductionForm /></ModuleRoute></ProtectedRoute>} />
+          <Route path="/entry/purchase-multi"    element={<Navigate to="/entry/purchase" replace />} />
+          <Route path="/entry/purchase"          element={<ProtectedRoute><ModuleRoute modules={['cashbook','suppliers']}><SmartPurchaseForm /></ModuleRoute></ProtectedRoute>} />
+          <Route path="/entry/sale-multi"        element={<Navigate to="/entry/sales" replace />} />
+          <Route path="/entry/sales"             element={<ProtectedRoute><ModuleRoute modules={['cashbook','customers']}><SmartSalesForm /></ModuleRoute></ProtectedRoute>} />
+          <Route path="/entry/bhatti"            element={<ProtectedRoute><ModuleRoute modules="bhatti"><BhattiForm /></ModuleRoute></ProtectedRoute>} />
+          <Route path="/entry/physical-count"    element={<ProtectedRoute><ModuleRoute modules="stock"><PhysicalCountForm /></ModuleRoute></ProtectedRoute>} />
+          <Route path="/entry/attendance"        element={<ProtectedRoute><ModuleRoute modules="workers_payroll"><AttendanceForm /></ModuleRoute></ProtectedRoute>} />
+          <Route path="/entry/daily-attendance"  element={<ProtectedRoute><ModuleRoute modules="workers_payroll"><DailyAttendance /></ModuleRoute></ProtectedRoute>} />
+          <Route path="/entry/outside-labour"    element={<ProtectedRoute><ModuleRoute modules="outside_labour"><OutsideLabourForm /></ModuleRoute></ProtectedRoute>} />
+          <Route path="/entry/trip"              element={<ProtectedRoute><ModuleRoute modules="trips"><TripForm /></ModuleRoute></ProtectedRoute>} />
+          <Route path="/ledger/cashbook"         element={<ProtectedRoute><ModuleRoute modules="cashbook"><CashbookList /></ModuleRoute></ProtectedRoute>} />
+          <Route path="/ledger/suppliers"        element={<ProtectedRoute><ModuleRoute modules="suppliers"><SupplierList /></ModuleRoute></ProtectedRoute>} />
+          <Route path="/ledger/supplier/:id"       element={<ProtectedRoute><ModuleRoute modules="suppliers"><SupplierDetail /></ModuleRoute></ProtectedRoute>} />
+          <Route path="/ledger/supplier/:id/print" element={<ProtectedRoute><ModuleRoute modules="suppliers"><SupplierPrint /></ModuleRoute></ProtectedRoute>} />
+          <Route path="/ledger/customers"        element={<ProtectedRoute><ModuleRoute modules="customers"><CustomerList /></ModuleRoute></ProtectedRoute>} />
+          <Route path="/ledger/customer/:id"     element={<ProtectedRoute><ModuleRoute modules="customers"><CustomerDetail /></ModuleRoute></ProtectedRoute>} />
+          <Route path="/stock/pending-rates"     element={<ProtectedRoute><ModuleRoute modules="cashbook"><PendingRatesList /></ModuleRoute></ProtectedRoute>} />
+          <Route path="/ledger/loans"            element={<ProtectedRoute><ModuleRoute modules="loans"><LoanList /></ModuleRoute></ProtectedRoute>} />
+          <Route path="/ledger/loan/:id"         element={<ProtectedRoute><ModuleRoute modules="loans"><LoanDetail /></ModuleRoute></ProtectedRoute>} />
+          <Route path="/ledger/investors"        element={<ProtectedRoute><ModuleRoute modules="loans"><InvestorList /></ModuleRoute></ProtectedRoute>} />
+          <Route path="/ledger/investor/:id"     element={<ProtectedRoute><ModuleRoute modules="loans"><InvestorDetail /></ModuleRoute></ProtectedRoute>} />
+          <Route path="/stock/products"          element={<ProtectedRoute><ModuleRoute modules={['stock','production','bhatti']}><ProductStock /></ModuleRoute></ProtectedRoute>} />
+          <Route path="/stock/materials"         element={<ProtectedRoute><ModuleRoute modules="stock"><MaterialStock /></ModuleRoute></ProtectedRoute>} />
+          <Route path="/stock/production"        element={<ProtectedRoute><ModuleRoute modules={['production','stock']}><ProductionLog /></ModuleRoute></ProtectedRoute>} />
+          <Route path="/reports/assets"          element={<ProtectedRoute><ModuleRoute modules="assets"><AssetRegister /></ModuleRoute></ProtectedRoute>} />
+          <Route path="/reports/pl"              element={<ProtectedRoute><ModuleRoute modules="reports"><PLReport /></ModuleRoute></ProtectedRoute>} />
+          <Route path="/reports/production"      element={<ProtectedRoute><ModuleRoute modules={['reports','production']}><ProductionReport /></ModuleRoute></ProtectedRoute>} />
+          <Route path="/reports/payroll"         element={<ProtectedRoute><ModuleRoute modules={['reports','workers_payroll']}><PayrollReport /></ModuleRoute></ProtectedRoute>} />
+          <Route path="/payroll/wage-bill"       element={<ProtectedRoute><ModuleRoute modules="workers_payroll"><WageBill /></ModuleRoute></ProtectedRoute>} />
+          <Route path="/ledger/workers"          element={<ProtectedRoute><ModuleRoute modules="workers_payroll"><WorkerList /></ModuleRoute></ProtectedRoute>} />
+          <Route path="/ledger/worker/:id"       element={<ProtectedRoute><ModuleRoute modules="workers_payroll"><WorkerDetail /></ModuleRoute></ProtectedRoute>} />
+          <Route path="/ledger/outside-labour"     element={<ProtectedRoute><ModuleRoute modules="outside_labour"><OutsideLabourList /></ModuleRoute></ProtectedRoute>} />
+          <Route path="/ledger/outside-labour/:id" element={<ProtectedRoute><ModuleRoute modules="outside_labour"><OutsideLabourDetail /></ModuleRoute></ProtectedRoute>} />
+          <Route path="/ledger/drivers"          element={<ProtectedRoute><ModuleRoute modules="trips"><DriverList /></ModuleRoute></ProtectedRoute>} />
+          <Route path="/ledger/driver/:id"       element={<ProtectedRoute><ModuleRoute modules="trips"><DriverDetail /></ModuleRoute></ProtectedRoute>} />
+          <Route path="/ledger/bhatti-owners"    element={<ProtectedRoute><ModuleRoute modules="bhatti"><BhattiOwnerList /></ModuleRoute></ProtectedRoute>} />
+          <Route path="/ledger/bhatti/:id"       element={<ProtectedRoute><ModuleRoute modules="bhatti"><BhattiOwnerDetail /></ModuleRoute></ProtectedRoute>} />
 
           {/* Admin */}
           <Route path="/admin/loans"        element={<AdminRoute><LoanAdmin /></AdminRoute>} />
@@ -171,10 +174,10 @@ export default function App() {
           <Route path="/admin/master/accounts"    element={<AdminRoute><AccountMaster /></AdminRoute>} />
           <Route path="/admin/master/cost-centers" element={<AdminRoute><CostCenterMaster /></AdminRoute>} />
 
-          <Route path="/orders"           element={<ProtectedRoute><OrderList /></ProtectedRoute>} />
-          <Route path="/orders/new"      element={<ProtectedRoute><OrderNew /></ProtectedRoute>} />
-          <Route path="/orders/:id"      element={<ProtectedRoute><OrderDetail /></ProtectedRoute>} />
-          <Route path="/orders/:id/edit" element={<ProtectedRoute><OrderEdit /></ProtectedRoute>} />
+          <Route path="/orders"           element={<ProtectedRoute><ModuleRoute modules="customers"><OrderList /></ModuleRoute></ProtectedRoute>} />
+          <Route path="/orders/new"      element={<ProtectedRoute><ModuleRoute modules="customers"><OrderNew /></ModuleRoute></ProtectedRoute>} />
+          <Route path="/orders/:id"      element={<ProtectedRoute><ModuleRoute modules="customers"><OrderDetail /></ModuleRoute></ProtectedRoute>} />
+          <Route path="/orders/:id/edit" element={<ProtectedRoute><ModuleRoute modules="customers"><OrderEdit /></ModuleRoute></ProtectedRoute>} />
 
           <Route path="/tasks"              element={<ProtectedRoute><TaskList /></ProtectedRoute>} />
           <Route path="/tasks/calendar"     element={<ProtectedRoute><TaskCalendar /></ProtectedRoute>} />
