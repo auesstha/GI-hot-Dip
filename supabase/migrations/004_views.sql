@@ -559,7 +559,6 @@ CREATE OR REPLACE VIEW v_supplier_summary AS
 SELECT
     p.id        AS party_id,
     p.name      AS party_name,
-    p.name,
     p.phone,
     p.address,
     p.status,
@@ -599,7 +598,6 @@ CREATE OR REPLACE VIEW v_customer_summary AS
 SELECT
     p.id        AS party_id,
     p.name      AS party_name,
-    p.name,
     p.phone,
     p.address,
     p.credit_limit,
