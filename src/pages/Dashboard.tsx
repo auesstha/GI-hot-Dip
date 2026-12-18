@@ -20,6 +20,7 @@ interface DashboardData {
   net_position: number
   pl_net_profit_mtd: number
   integrity_issue_count: number
+  total_wire_kg: number   // sum of factory_stock + at_bhatti for all wire products
 }
 
 // ── Chevron icon ─────────────────────────────────────────────
@@ -66,8 +67,26 @@ export default function Dashboard() {
         .select('id,total_remaining_kg')
         .eq('order_date', todayDhaka)
         .not('status', 'in', '(cancelled,fully_delivered)'),
-    ]).then(([{ count }, { data }, { data: orders }]) => {
+      // Direct supplier payables: sum of positive balances (we owe them)
+      supabase.from('v_supplier_summary').select('balance').gt('balance', 0),
+      // Direct customer receivables: sum of positive balances (they owe us)
+      supabase.from('v_customer_summary').select('balance').gt('balance', 0),
+      // Wire stock in KG (factory + bhatti)
+      supabase.from('v_product_stock').select('factory_stock,at_bhatti,type').eq('status', 'active'),
+    ]).then(([{ count }, { data }, { data: orders }, { data: suppData }, { data: custData }, { data: stockRows }]) => {
       setPendingRateCount(count ?? 0)
+
+      // Compute payables/receivables directly from summary views
+      const payables    = (suppData ?? []).reduce((s: number, r: { balance: number }) => s + Number(r.balance ?? 0), 0)
+      const receivables = (custData  ?? []).reduce((s: number, r: { balance: number }) => s + Number(r.balance ?? 0), 0)
+
+      // Total wire stock in KG (all product types combined)
+      const totalWireKg = (stockRows ?? []).reduce(
+        (s: number, r: { factory_stock: number; at_bhatti: number }) =>
+          s + Number(r.factory_stock ?? 0) + Number(r.at_bhatti ?? 0),
+        0
+      )
+
       if (data) {
         setDashData({
           cash_in_hand:          Number(data.cash_in_hand ?? 0),
@@ -79,11 +98,12 @@ export default function Dashboard() {
           kg_at_bhatti:          Number(data.kg_at_bhatti ?? 0),
           wire_stock_value:      Number(data.wire_stock_value ?? 0),
           raw_stock_value:       Number(data.raw_stock_value ?? 0),
-          receivables_total:     Number(data.receivables_total ?? 0),
-          payables_total:        Number(data.payables_total ?? 0),
+          receivables_total:     receivables,
+          payables_total:        payables,
           net_position:          Number(data.net_position ?? 0),
           pl_net_profit_mtd:     Number(data.pl_net_profit_mtd ?? 0),
           integrity_issue_count: Number(data.integrity_issue_count ?? 0),
+          total_wire_kg:         totalWireKg,
         })
       }
       if (orders && orders.length > 0) {
@@ -224,16 +244,18 @@ export default function Dashboard() {
             </div>
             <div className="grid grid-cols-3 divide-x divide-gray-100">
               {[
-                { label: 'পাওনা', value: dashData?.receivables_total ?? 0, color: 'text-teal-700' },
-                { label: 'দেনা',  value: dashData?.payables_total ?? 0,    color: 'text-rose-700' },
-                { label: 'নেট',   value: dashData?.net_position ?? 0,      color: 'text-indigo-700' },
+                { label: 'পাওনা (ক্রেতা)', value: dashData?.receivables_total ?? 0, color: 'text-teal-700', path: '/ledger/customers' },
+                { label: 'দেনা (সরবরাহ)', value: dashData?.payables_total ?? 0,    color: 'text-rose-700', path: '/ledger/suppliers' },
+                { label: 'নেট',           value: dashData?.net_position ?? 0,      color: 'text-indigo-700', path: '' },
               ].map(item => (
-                <div key={item.label} className="px-3 py-3 text-center">
-                  <p className="text-[11px] text-gray-400 mb-0.5">{item.label}</p>
+                <button key={item.label}
+                  onClick={() => item.path && navigate(item.path)}
+                  className={`px-3 py-3 text-center ${item.path ? 'active:bg-gray-50' : ''}`}>
+                  <p className="text-[10px] text-gray-400 mb-0.5 leading-tight">{item.label}</p>
                   {loading
                     ? <div className="h-4 bg-gray-100 rounded animate-pulse mx-auto w-16" />
                     : <p className={`text-sm font-bold ${item.color}`}>{formatBDT(item.value)}</p>}
-                </div>
+                </button>
               ))}
             </div>
             <div className="border-t border-gray-100 px-4 py-2.5 flex items-center justify-between">
@@ -271,9 +293,15 @@ export default function Dashboard() {
             hasAnyPermission('stock') && (
               <button key="stock" onClick={() => navigate('/stock/products')}
                 className="bg-white rounded-2xl p-3.5 shadow-sm press border border-gray-100">
-                <p className="text-[11px] text-gray-400 mb-1">তারের স্টক মূল্য</p>
-                {loading ? <div className="h-5 w-20 bg-gray-100 rounded animate-pulse" />
-                  : <p className="text-base font-bold text-orange-700">{formatBDT(dashData?.wire_stock_value ?? 0)}</p>}
+                <p className="text-[11px] text-gray-400 mb-1">তারের স্টক</p>
+                {loading ? <div className="h-5 w-20 bg-gray-100 rounded animate-pulse" /> : (
+                  <div>
+                    <p className="text-base font-bold text-orange-700">
+                      {(dashData?.total_wire_kg ?? 0).toLocaleString('en-IN', { maximumFractionDigits: 0 })} KG
+                    </p>
+                    <p className="text-[10px] text-gray-400">{formatBDT(dashData?.wire_stock_value ?? 0)}</p>
+                  </div>
+                )}
               </button>
             ),
             hasAnyPermission('bhatti') && (
