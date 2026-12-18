@@ -111,6 +111,7 @@ export default function WorkerMaster() {
   const { profile } = useAuth()
   const navigate = useNavigate()
   const isAdmin = profile?.role === 'super_admin' || profile?.role === 'admin'
+  const isSuperAdmin = profile?.role === 'super_admin'
 
   const [workers, setWorkers] = useState<Worker[]>([])
   const [parties, setParties] = useState<Party[]>([])
@@ -125,6 +126,8 @@ export default function WorkerMaster() {
   const [expandedId, setExpandedId] = useState<string | null>(null)
   const [showNewSalary, setShowNewSalary] = useState<string | null>(null)
   const [newSalaryForm, setNewSalaryForm] = useState({ ...BLANK_SALARY })
+  const [editSalaryId, setEditSalaryId] = useState<string | null>(null)
+  const [editSalaryForm, setEditSalaryForm] = useState({ ...BLANK_SALARY })
   const [saving, setSaving] = useState(false)
   const [savingSalary, setSavingSalary] = useState(false)
 
@@ -196,6 +199,22 @@ export default function WorkerMaster() {
     if (error) { showToast('আপডেট ব্যর্থ হয়েছে', 'error'); return }
     showToast('আপডেট হয়েছে', 'success')
     setEditId(null); fetchWorkers()
+  }
+
+  async function handleUpdateSalary(workerId: string) {
+    if (!editSalaryId) return
+    if (!editSalaryForm.effective_from) { showToast('তারিখ আবশ্যক', 'error'); return }
+    setSavingSalary(true)
+    const { error } = await supabase.from('salary_history').update({
+      effective_from: editSalaryForm.effective_from,
+      salary: editSalaryForm.salary,
+      work_days_per_week: editSalaryForm.work_days_per_week,
+      paid_days_per_week: editSalaryForm.paid_days_per_week,
+    }).eq('id', editSalaryId)
+    setSavingSalary(false)
+    if (error) { showToast('আপডেট ব্যর্থ হয়েছে', 'error'); return }
+    showToast('বেতন আপডেট হয়েছে', 'success')
+    setEditSalaryId(null); fetchSalaries(workerId)
   }
 
   async function handleAddSalary(workerId: string) {
@@ -386,11 +405,60 @@ export default function WorkerMaster() {
                     ) : (
                       <div className="space-y-2">
                         {(salaries[w.id] ?? []).map(s => (
-                          <div key={s.id} className="bg-white rounded-xl px-3 py-2 text-sm flex items-center justify-between">
-                            <div>
-                              <p className="font-semibold text-gray-800">৳ {s.salary.toLocaleString('en-IN')}</p>
-                              <p className="text-xs text-gray-400">{s.effective_from} থেকে · {s.work_days_per_week} দিন/সপ্তাহ</p>
-                            </div>
+                          <div key={s.id} className="bg-white rounded-xl px-3 py-2 text-sm">
+                            {editSalaryId === s.id ? (
+                              <div className="space-y-2">
+                                <div>
+                                  <label className="text-xs text-gray-500 font-medium">কার্যকর তারিখ *</label>
+                                  <input type="date" className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm mt-1"
+                                    value={editSalaryForm.effective_from}
+                                    onChange={e => setEditSalaryForm(f => ({ ...f, effective_from: e.target.value }))} />
+                                </div>
+                                <div>
+                                  <label className="text-xs text-gray-500 font-medium">বেতন (৳)</label>
+                                  <input type="number" className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm mt-1"
+                                    value={editSalaryForm.salary}
+                                    onChange={e => setEditSalaryForm(f => ({ ...f, salary: Number(e.target.value) }))} />
+                                </div>
+                                <div className="grid grid-cols-2 gap-2">
+                                  <div>
+                                    <label className="text-xs text-gray-500 font-medium">কাজের দিন/সপ্তাহ</label>
+                                    <input type="number" className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm mt-1"
+                                      value={editSalaryForm.work_days_per_week}
+                                      onChange={e => setEditSalaryForm(f => ({ ...f, work_days_per_week: Number(e.target.value) }))} />
+                                  </div>
+                                  <div>
+                                    <label className="text-xs text-gray-500 font-medium">বেতনের দিন/সপ্তাহ</label>
+                                    <input type="number" className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm mt-1"
+                                      value={editSalaryForm.paid_days_per_week}
+                                      onChange={e => setEditSalaryForm(f => ({ ...f, paid_days_per_week: Number(e.target.value) }))} />
+                                  </div>
+                                </div>
+                                <div className="flex gap-2 mt-1">
+                                  <button onClick={() => handleUpdateSalary(w.id)} disabled={savingSalary}
+                                    className="flex-1 bg-blue-700 text-white rounded-xl py-2 text-sm font-semibold disabled:opacity-60 active:opacity-80">
+                                    {savingSalary ? 'সংরক্ষণ হচ্ছে...' : 'সংরক্ষণ করুন'}
+                                  </button>
+                                  <button onClick={() => setEditSalaryId(null)}
+                                    className="flex-1 bg-gray-100 text-gray-700 rounded-xl py-2 text-sm font-semibold active:opacity-80">
+                                    বাতিল
+                                  </button>
+                                </div>
+                              </div>
+                            ) : (
+                              <div className="flex items-center justify-between">
+                                <div>
+                                  <p className="font-semibold text-gray-800">৳ {s.salary.toLocaleString('en-IN')}</p>
+                                  <p className="text-xs text-gray-400">{s.effective_from} থেকে · {s.work_days_per_week} দিন/সপ্তাহ</p>
+                                </div>
+                                {isSuperAdmin && (
+                                  <button onClick={() => { setEditSalaryId(s.id); setEditSalaryForm({ effective_from: s.effective_from, salary: s.salary, work_days_per_week: s.work_days_per_week, paid_days_per_week: s.paid_days_per_week }) }}
+                                    className="ml-2 px-3 py-1 bg-gray-100 rounded-lg text-xs font-medium text-gray-600 active:opacity-70">
+                                    সম্পাদনা
+                                  </button>
+                                )}
+                              </div>
+                            )}
                           </div>
                         ))}
                       </div>
