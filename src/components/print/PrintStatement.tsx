@@ -57,7 +57,7 @@ export default function PrintStatement({
   const today = new Date().toLocaleDateString('bn-BD', { day: 'numeric', month: 'long', year: 'numeric' })
 
   return (
-    <div id="print-area" className="hidden print:block">
+    <div id="print-area" style={{ display: 'none' }}>
       {/* ── Page header ── */}
       <div className="print-header">
         <div className="print-header-top">
