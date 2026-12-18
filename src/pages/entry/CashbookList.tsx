@@ -5,6 +5,7 @@ import { useAuth } from '../../contexts/AuthContext'
 import { ENTRY_TYPE_MAP, type EntryType } from './entryTypes'
 import { formatBDT } from '../../utils/formatBDT'
 import MobileLayout from '../../components/layout/MobileLayout'
+import { exportToExcel } from '../../utils/exportUtils'
 
 interface TxnRow {
   id: string
@@ -218,6 +219,23 @@ export default function CashbookList() {
   const totalIn = filtered.reduce((s, r) => s + r.cash_in, 0)
   const totalOut = filtered.reduce((s, r) => s + r.cash_out, 0)
 
+  function handleExport() {
+    const exportRows = filtered.map(r => ({
+      তারিখ: r.entry_date,
+      ক্রমিক: r.txn_no,
+      এন্ট্রি_টাইপ: ENTRY_TYPE_MAP[r.entry_type as EntryType]?.label ?? r.entry_type,
+      পক্ষ: r.party_name ?? '',
+      পণ্য: r.product_name ?? r.material_name ?? '',
+      বিবরণ: r.description ?? '',
+      নগদ_আসে: r.cash_in || '',
+      নগদ_যায়: r.cash_out || '',
+      নিট: r.net,
+      হিসাব: r.account_name ?? '',
+    }))
+    const label = dateFrom && dateTo ? `${dateFrom}_${dateTo}` : new Date().toLocaleDateString('en-CA')
+    exportToExcel(exportRows, `Cashbook_${label}`, 'ক্যাশবুক')
+  }
+
   return (
     <MobileLayout>
     <div className="min-h-screen bg-gray-50 pb-4">
@@ -235,6 +253,9 @@ export default function CashbookList() {
             <svg xmlns="http://www.w3.org/2000/svg" className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}><path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" /></svg>
           </button>
           <h1 className="text-base font-bold flex-1">ক্যাশবুক</h1>
+          <button onClick={handleExport} className="text-xs bg-white/20 text-white px-3 py-1.5 rounded-full active:bg-white/30">
+            ⬇ Excel
+          </button>
           <button onClick={() => navigate('/entry')} className="bg-white text-blue-700 text-xs font-bold px-3 py-1.5 rounded-full press active:opacity-80">
             + নতুন
           </button>

@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from 'react'
 import { useNavigate } from 'react-router'
 import { supabase } from '../../supabase'
 import MobileLayout from '../../components/layout/MobileLayout'
+import { useAuth } from '../../contexts/AuthContext'
 
 interface StockRow {
   id: string
@@ -27,11 +28,26 @@ const TYPE_LABEL: Record<string, string> = {
 function fmt(n: number) { return n.toLocaleString('en-BD', { maximumFractionDigits: 1 }) }
 function fmtBDT(n: number) { return '৳' + Math.round(n).toLocaleString() }
 
+interface DebugPurchase {
+  txn_no: string
+  entry_date: string
+  product_name: string | null
+  product_id: string | null
+  qty_in_kg: number
+  rate: number | null
+  entry_type: string
+}
+
 export default function ProductStock() {
   const navigate = useNavigate()
+  const { profile } = useAuth()
+  const isAdmin = profile?.role === 'super_admin' || profile?.role === 'admin'
   const [rows, setRows] = useState<StockRow[]>([])
   const [loading, setLoading] = useState(true)
   const [filterType, setFilterType] = useState<string>('all')
+  const [debugOpen, setDebugOpen] = useState(false)
+  const [debugRows, setDebugRows] = useState<DebugPurchase[]>([])
+  const [debugLoading, setDebugLoading] = useState(false)
 
   const fetchStock = useCallback(async () => {
     setLoading(true)
@@ -47,6 +63,27 @@ export default function ProductStock() {
 
   useEffect(() => { fetchStock() }, [fetchStock])
 
+  async function fetchDebug() {
+    setDebugLoading(true)
+    const { data } = await supabase
+      .from('transactions')
+      .select('txn_no,entry_date,product_id,qty_in_kg,rate,entry_type,products(name)')
+      .eq('entry_type', 'purchase')
+      .eq('is_deleted', false)
+      .order('entry_date', { ascending: false })
+      .limit(20)
+    setDebugRows((data ?? []).map((r: Record<string, unknown>) => ({
+      txn_no: r.txn_no as string,
+      entry_date: r.entry_date as string,
+      product_id: r.product_id as string | null,
+      product_name: (r.products as { name: string } | null)?.name ?? null,
+      qty_in_kg: r.qty_in_kg as number,
+      rate: r.rate as number | null,
+      entry_type: r.entry_type as string,
+    })))
+    setDebugLoading(false)
+  }
+
   const types = ['all', ...Array.from(new Set(rows.map(r => r.type)))]
   const filtered = filterType === 'all' ? rows : rows.filter(r => r.type === filterType)
   const totalValue = filtered.reduce((s, r) => s + r.stock_value, 0)
@@ -61,9 +98,17 @@ export default function ProductStock() {
             <svg xmlns="http://www.w3.org/2000/svg" className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}><path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" /></svg>
           </button>
           <h1 className="text-base font-bold flex-1">পণ্য স্টক</h1>
-          <button onClick={() => navigate('/stock/materials')} className="text-xs bg-white/15 text-white px-3 py-1.5 rounded-full active:bg-white/30">
-            কাঁচামাল →
-          </button>
+          <div className="flex gap-2">
+            {isAdmin && (
+              <button onClick={() => { setDebugOpen(o => !o); if (!debugOpen) fetchDebug() }}
+                className="text-xs bg-yellow-400/80 text-yellow-900 px-3 py-1.5 rounded-full font-semibold active:bg-yellow-500">
+                🔍 যাচাই
+              </button>
+            )}
+            <button onClick={() => navigate('/stock/materials')} className="text-xs bg-white/15 text-white px-3 py-1.5 rounded-full active:bg-white/30">
+              কাঁচামাল →
+            </button>
+          </div>
         </div>
         {!loading && filtered.length > 0 && (
           <div className="grid grid-cols-3 gap-2">
@@ -87,6 +132,37 @@ export default function ProductStock() {
           ))}
         </div>
       </div>
+
+      {/* Debug panel — admin only */}
+      {debugOpen && isAdmin && (
+        <div className="bg-yellow-50 border-b border-yellow-200 px-4 py-3">
+          <p className="text-xs font-bold text-yellow-800 mb-2">🔍 সাম্প্রতিক ক্রয় এন্ট্রি (purchase)</p>
+          {debugLoading ? (
+            <p className="text-xs text-yellow-700">লোড হচ্ছে...</p>
+          ) : debugRows.length === 0 ? (
+            <p className="text-xs text-red-700 font-semibold">⚠️ কোনো "ক্রয়" (purchase) এন্ট্রি পাওয়া যায়নি। এন্ট্রি টাইপ "সরবরাহকারী পরিশোধ" দিয়ে থাকলে পণ্য স্টকে যাবে না।</p>
+          ) : (
+            <div className="space-y-1.5">
+              {debugRows.map(r => (
+                <div key={r.txn_no} className={`text-xs rounded-lg p-2 ${!r.product_id ? 'bg-red-100 border border-red-300' : r.qty_in_kg <= 0 ? 'bg-orange-100 border border-orange-300' : 'bg-white border border-yellow-200'}`}>
+                  <div className="flex justify-between">
+                    <span className="font-semibold">{r.txn_no}</span>
+                    <span className="text-gray-500">{r.entry_date}</span>
+                  </div>
+                  <div className="mt-0.5">
+                    {!r.product_id
+                      ? <span className="text-red-700 font-bold">❌ পণ্য নির্বাচন করা হয়নি!</span>
+                      : r.qty_in_kg <= 0
+                        ? <span className="text-orange-700 font-bold">⚠️ পরিমাণ (KG) = {r.qty_in_kg}</span>
+                        : <span className="text-green-700">✓ {r.product_name} · {r.qty_in_kg} KG</span>
+                    }
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
 
       <div className="px-4 py-3 space-y-2">
         {loading ? (

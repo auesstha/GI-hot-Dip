@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router'
 import { supabase } from '../../supabase'
 import MobileLayout from '../../components/layout/MobileLayout'
 import { formatBDT } from '../../utils/formatBDT'
+import { exportToExcel } from '../../utils/exportUtils'
 
 interface PLRow {
   gross_sales: number
@@ -92,6 +93,37 @@ export default function PLReport() {
   const grossProfit = data?.gross_profit ?? 0
   const isNetPos = data ? data.net_profit >= 0 : true
 
+  function handleExport() {
+    if (!data) return
+    const rows = [
+      { বিভাগ: 'আয়', বিবরণ: 'মোট বিক্রয়', পরিমাণ: data.gross_sales },
+      { বিভাগ: 'আয়', বিবরণ: '(-) বিক্রয় ছাড়', পরিমাণ: -data.sales_discount },
+      { বিভাগ: 'আয়', বিবরণ: '(-) বিক্রয় ফেরত', পরিমাণ: -data.sales_returns },
+      { বিভাগ: 'আয়', বিবরণ: '(+) অন্যান্য আয়', পরিমাণ: data.other_income + data.purchase_discount_income },
+      { বিভাগ: 'আয়', বিবরণ: 'নিট আয়', পরিমাণ: data.net_income },
+      { বিভাগ: 'উৎপাদন খরচ', বিবরণ: 'কাঁচা তার (BW)', পরিমাণ: data.bw_production_cost },
+      { বিভাগ: 'উৎপাদন খরচ', বিবরণ: 'সীসা/দস্তা', পরিমাণ: data.lead_production_cost },
+      { বিভাগ: 'উৎপাদন খরচ', বিবরণ: 'কাঁচামাল ইস্যু', পরিমাণ: data.material_issue_cost + data.direct_material_cost },
+      { বিভাগ: 'উৎপাদন খরচ', বিবরণ: 'শ্রমিক বিল', পরিমাণ: data.worker_bill_cost + data.staff_bill_cost },
+      { বিভাগ: 'উৎপাদন খরচ', বিবরণ: 'বাইরের শ্রম', পরিমাণ: data.outside_labour_cost },
+      { বিভাগ: 'উৎপাদন খরচ', বিবরণ: 'ভাটি বিল', পরিমাণ: data.bhatti_bill_cost },
+      { বিভাগ: 'উৎপাদন খরচ', বিবরণ: 'মোট উৎপাদন খরচ', পরিমাণ: data.total_production_cost },
+      { বিভাগ: 'মুনাফা', বিবরণ: 'মোট মুনাফা (Gross Profit)', পরিমাণ: data.gross_profit },
+      { বিভাগ: 'পরিচালনা ব্যয়', বিবরণ: 'মেরামত/যন্ত্রাংশ', পরিমাণ: data.opex_repairs },
+      { বিভাগ: 'পরিচালনা ব্যয়', বিবরণ: 'বিদ্যুৎ/ভাড়া', পরিমাণ: data.opex_utilities },
+      { বিভাগ: 'পরিচালনা ব্যয়', বিবরণ: 'খাবার', পরিমাণ: data.opex_food },
+      { বিভাগ: 'পরিচালনা ব্যয়', বিবরণ: 'স্থানীয় পরিবহন', পরিমাণ: data.opex_local_transport },
+      { বিভাগ: 'পরিচালনা ব্যয়', বিবরণ: 'ট্রাক', পরিমাণ: data.opex_truck },
+      { বিভাগ: 'পরিচালনা ব্যয়', বিবরণ: 'বেতন ব্যয়', পরিমাণ: data.opex_wages_expense },
+      { বিভাগ: 'পরিচালনা ব্যয়', বিবরণ: 'অফিস/অন্যান্য', পরিমাণ: data.opex_office_other },
+      { বিভাগ: 'পরিচালনা ব্যয়', বিবরণ: 'মোট পরিচালনা ব্যয়', পরিমাণ: data.total_opex },
+      { বিভাগ: 'অর্থায়ন', বিবরণ: 'অর্থায়ন খরচ', পরিমাণ: data.finance_cost },
+      { বিভাগ: 'নিট মুনাফা', বিবরণ: 'নিট মুনাফা (Net Profit)', পরিমাণ: data.net_profit },
+      { বিভাগ: 'অন্যান্য', বিবরণ: 'মোট বিক্রয় (KG)', পরিমাণ: data.total_sales_kg },
+    ]
+    exportToExcel(rows, `PL_${startDate}_${endDate}`, 'লাভ-ক্ষতি')
+  }
+
   return (
     <MobileLayout>
       {/* Header */}
@@ -102,6 +134,11 @@ export default function PLReport() {
           </svg>
         </button>
         <h1 className="text-lg font-bold flex-1">লাভ-ক্ষতি রিপোর্ট</h1>
+        {data && (
+          <button onClick={handleExport} className="text-xs bg-white/20 px-3 py-1.5 rounded-full active:bg-white/30">
+            ⬇ Excel
+          </button>
+        )}
       </div>
 
       {/* Date range picker */}
