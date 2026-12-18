@@ -49,14 +49,18 @@ export default function ProductStock() {
   const [debugRows, setDebugRows] = useState<DebugPurchase[]>([])
   const [debugLoading, setDebugLoading] = useState(false)
 
+  const [fetchError, setFetchError] = useState<string | null>(null)
+
   const fetchStock = useCallback(async () => {
     setLoading(true)
-    const { data } = await supabase
+    setFetchError(null)
+    const { data, error } = await supabase
       .from('v_product_stock')
       .select('id,code,name,type,size,factory_stock,at_bhatti,total_stock,avg_cost,stock_value')
       .eq('status', 'active')
       .order('type')
       .order('name')
+    if (error) setFetchError(error.message)
     setRows((data ?? []) as StockRow[])
     setLoading(false)
   }, [])
@@ -161,6 +165,12 @@ export default function ProductStock() {
               ))}
             </div>
           )}
+        </div>
+      )}
+
+      {fetchError && (
+        <div className="mx-4 mt-3 bg-red-50 border border-red-200 rounded-xl p-3">
+          <p className="text-xs text-red-700 font-semibold">ত্রুটি: {fetchError}</p>
         </div>
       )}
 
