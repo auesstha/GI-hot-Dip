@@ -21,6 +21,13 @@ interface WorkerProfile {
   balance:        number
 }
 
+interface WorkerDetails {
+  section:                  string | null
+  joining_date:             string | null
+  default_duty_minutes:     number | null
+  overtime_rate_multiplier: number | null
+}
+
 interface WeekRow {
   week_start:         string
   week_end:           string
@@ -99,6 +106,7 @@ export default function WorkerDetail() {
 
   const [activeTab, setActiveTab]           = useState<TabKey>('payroll')
   const [workerProfile, setWorkerProfile]   = useState<WorkerProfile | null>(null)
+  const [workerDetails, setWorkerDetails]   = useState<WorkerDetails | null>(null)
   const [weekRows,  setWeekRows]            = useState<WeekRow[]>([])
   const [monthRows, setMonthRows]           = useState<MonthRow[]>([])
   const [salaryRows, setSalaryRows]         = useState<SalaryHistoryRow[]>([])
@@ -111,10 +119,9 @@ export default function WorkerDetail() {
   const [incrSaving,    setIncrSaving]      = useState(false)
   const [incrErr,       setIncrErr]         = useState<string | null>(null)
   const [incrForm, setIncrForm] = useState({
-    new_salary:         '',
+    new_daily_wage:     '',
     effective_from:     new Date().toISOString().split('T')[0],
     work_days_per_week: '6',
-    paid_days_per_week: '6',
     reason:             '',
     revision_type:      'increment' as string,
   })
@@ -125,6 +132,7 @@ export default function WorkerDetail() {
 
     const [
       { data: ledger,  error: ledgerErr },
+      { data: wdet },
       { data: weeks },
       { data: months },
       { data: salary },
@@ -133,6 +141,9 @@ export default function WorkerDetail() {
       supabase.from('v_worker_ledger')
         .select('worker_id, party_id, worker_name, pay_type, designation, team, status, total_bill, cash_paid, advance_given, balance')
         .eq('worker_id', id).single(),
+      supabase.from('workers')
+        .select('section, joining_date, default_duty_minutes, overtime_rate_multiplier')
+        .eq('id', id).single(),
       supabase.from('v_weekly_payroll')
         .select('week_start, week_end, daily_rate, days_worked, friday_extra_days, bonus, bill, cash_paid, advance, balance, has_midweek_change, salary_at_start, salary_at_end, old_rate_days, new_rate_days')
         .eq('worker_id', id).order('week_start', { ascending: true }).limit(1000),
@@ -150,13 +161,14 @@ export default function WorkerDetail() {
         .eq('worker_id', id)
         .order('effective_from', { ascending: false })
         .limit(100),
-      // payments fetched separately after ledger load (need party_id)
-      Promise.resolve({ data: [], error: null }),
+      // payments fetched via useEffect after ledger (needs party_id)
+      Promise.resolve({ data: [] as PaymentRow[], error: null }),
     ])
 
     if (ledgerErr) { setError(ledgerErr.message); setLoading(false); return }
 
     setWorkerProfile(ledger as WorkerProfile)
+    if (wdet) setWorkerDetails(wdet as WorkerDetails)
     setWeekRows((weeks ?? []) as WeekRow[])
     setMonthRows((months ?? []) as MonthRow[])
 
@@ -202,14 +214,13 @@ export default function WorkerDetail() {
 
   async function handleSaveIncrement() {
     if (!id || !workerProfile) return
-    const newSal = parseFloat(incrForm.new_salary)
-    if (isNaN(newSal) || newSal <= 0) { setIncrErr('সঠিক বেতন পরিমাণ দিন'); return }
-    if (!incrForm.effective_from)      { setIncrErr('কার্যকর তারিখ দিন'); return }
+    const workDays = parseInt(incrForm.work_days_per_week) || 6
+    const newDaily = parseFloat(incrForm.new_daily_wage)
+    if (isNaN(newDaily) || newDaily <= 0) { setIncrErr('সঠিক দৈনিক মজুরি দিন'); return }
+    if (!incrForm.effective_from)          { setIncrErr('কার্যকর তারিখ দিন'); return }
 
+    const newWeeklySal = newDaily * workDays
     setIncrSaving(true); setIncrErr(null)
-
-    // id param is the workers.id (from route /ledger/worker/:id)
-    const workerId = id
 
     // Update previous row's effective_end_date
     if (salaryRows.length > 0) {
@@ -221,12 +232,12 @@ export default function WorkerDetail() {
     }
 
     const { error: insertErr } = await supabase.from('salary_history').insert({
-      worker_id:          workerId,
+      worker_id:          id,
       effective_from:     incrForm.effective_from,
-      salary:             newSal,
+      salary:             newWeeklySal,
       prev_salary:        currentSalary,
-      work_days_per_week: parseInt(incrForm.work_days_per_week),
-      paid_days_per_week: parseInt(incrForm.paid_days_per_week),
+      work_days_per_week: workDays,
+      paid_days_per_week: workDays,
       reason:             incrForm.reason || null,
       revision_type:      incrForm.revision_type,
       approved_by:        profile?.id ?? null,
@@ -237,7 +248,7 @@ export default function WorkerDetail() {
 
     setIncrSaving(false)
     setShowIncrModal(false)
-    setIncrForm({ new_salary: '', effective_from: new Date().toISOString().split('T')[0], work_days_per_week: '6', paid_days_per_week: '6', reason: '', revision_type: 'increment' })
+    setIncrForm({ new_daily_wage: '', effective_from: new Date().toISOString().split('T')[0], work_days_per_week: '6', reason: '', revision_type: 'increment' })
     fetchData()
   }
 
@@ -371,129 +382,187 @@ export default function WorkerDetail() {
         )}
       </div>
 
-      {/* ── Salary Increment Modal ── */}
-      {showIncrModal && (
-        <div className="fixed inset-0 z-50 bg-black/50 flex items-end justify-center p-0">
-          <div className="w-full max-w-lg bg-white rounded-t-3xl p-5 pb-8 max-h-[90vh] overflow-y-auto">
+      {/* ── Salary Increment Modal (full-screen) ── */}
+      {showIncrModal && workerProfile && (() => {
+        const workDays       = parseInt(incrForm.work_days_per_week) || 6
+        const curDaily       = currentSalary ? currentSalary / (salaryRows[0]?.work_days_per_week || 6) : 0
+        const curWeekly      = currentSalary ?? 0
+        const newDaily       = parseFloat(incrForm.new_daily_wage) || 0
+        const newWeekly      = newDaily * workDays
+        const dailyDiff      = newDaily - curDaily
+        const pct            = curDaily > 0 ? (dailyDiff / curDaily * 100) : 0
+        const weeklyExtra    = newWeekly - curWeekly
+        const hasStats       = newDaily > 0 && curDaily > 0
 
-            <div className="flex items-center justify-between mb-5">
-              <h2 className="text-base font-bold text-gray-900">বেতন বৃদ্ধি / সংশোধন</h2>
-              <button onClick={() => { setShowIncrModal(false); setIncrErr(null) }} className="w-8 h-8 bg-gray-100 rounded-full flex items-center justify-center">
-                <svg className="w-4 h-4 text-gray-500" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
-                </svg>
-              </button>
+        return (
+          <div className="fixed inset-0 z-50 bg-white overflow-y-auto flex flex-col">
+
+            {/* Blue header */}
+            <div className="bg-gradient-to-r from-blue-700 to-blue-500 text-white px-4 pt-5 pb-4 flex-shrink-0">
+              <div className="flex items-center gap-3">
+                <button
+                  onClick={() => { setShowIncrModal(false); setIncrErr(null) }}
+                  className="w-9 h-9 bg-white/20 rounded-full flex items-center justify-center active:bg-white/30"
+                >
+                  <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth={2.5} viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" />
+                  </svg>
+                </button>
+                <h1 className="text-base font-bold">বেতন বৃদ্ধি করুন</h1>
+              </div>
             </div>
 
-            {/* Current salary info */}
-            {currentSalary && (
-              <div className="bg-indigo-50 rounded-xl px-4 py-3 mb-4 flex items-center justify-between">
-                <span className="text-xs text-indigo-600 font-medium">বর্তমান বেতন</span>
-                <span className="text-sm font-black text-indigo-800">{formatBDT(currentSalary)}</span>
-              </div>
-            )}
+            <div className="flex-1 px-4 py-4 space-y-4">
 
-            {/* Live preview */}
-            {incrForm.new_salary && currentSalary && !isNaN(parseFloat(incrForm.new_salary)) && (
-              <div className={`rounded-xl px-4 py-3 mb-4 flex items-center justify-between ${parseFloat(incrForm.new_salary) > currentSalary ? 'bg-green-50 border border-green-200' : 'bg-red-50 border border-red-200'}`}>
-                <span className="text-xs font-medium text-gray-600">পরিবর্তন</span>
-                <div className="text-right">
-                  <span className={`text-sm font-black ${parseFloat(incrForm.new_salary) > currentSalary ? 'text-green-700' : 'text-red-700'}`}>
-                    {parseFloat(incrForm.new_salary) > currentSalary ? '+' : ''}
-                    {formatBDT(parseFloat(incrForm.new_salary) - currentSalary)}
-                  </span>
-                  <span className={`ml-1 text-xs font-semibold ${parseFloat(incrForm.new_salary) > currentSalary ? 'text-green-500' : 'text-red-500'}`}>
-                    ({parseFloat(incrForm.new_salary) > currentSalary ? '+' : ''}{((parseFloat(incrForm.new_salary) - currentSalary) / currentSalary * 100).toFixed(1)}%)
-                  </span>
+              {/* Worker info card */}
+              <div className="bg-white rounded-2xl border border-gray-200 shadow-sm p-4">
+                <div className="flex items-start gap-3">
+                  <div className="w-12 h-12 rounded-full bg-gray-200 flex items-center justify-center flex-shrink-0">
+                    <svg className="w-6 h-6 text-gray-500" fill="none" stroke="currentColor" strokeWidth={1.5} viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M15.75 6a3.75 3.75 0 11-7.5 0 3.75 3.75 0 017.5 0zM4.501 20.118a7.5 7.5 0 0114.998 0A17.933 17.933 0 0112 21.75c-2.676 0-5.216-.584-7.499-1.632z" />
+                    </svg>
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <p className="font-bold text-gray-900 text-base leading-tight">{workerProfile.worker_name}</p>
+                        <p className="text-xs text-gray-500 mt-0.5">
+                          {workerProfile.designation ?? 'শ্রমিক'}
+                          {workerDetails?.section ? ` · ${workerDetails.section}` : ''}
+                        </p>
+                      </div>
+                      {workerDetails?.joining_date && (
+                        <div className="text-right flex-shrink-0">
+                          <p className="text-[10px] text-gray-400">যোগদান</p>
+                          <p className="text-xs font-semibold text-gray-600">
+                            {new Date(workerDetails.joining_date).toLocaleDateString('bn-BD', { day: '2-digit', month: '2-digit', year: 'numeric' })}
+                          </p>
+                        </div>
+                      )}
+                    </div>
+                  </div>
                 </div>
               </div>
-            )}
 
-            <div className="space-y-4">
-
-              <div>
-                <label className="block text-xs font-semibold text-gray-600 mb-1.5">নতুন বেতন (৳) *</label>
-                <input
-                  type="number"
-                  value={incrForm.new_salary}
-                  onChange={e => setIncrForm(f => ({ ...f, new_salary: e.target.value }))}
-                  className="w-full border border-gray-200 rounded-xl px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-300"
-                  placeholder="নতুন বেতন লিখুন"
-                />
+              {/* Current vs New wage comparison */}
+              <div className="grid grid-cols-2 gap-3">
+                {/* Current */}
+                <div className="bg-gray-50 rounded-2xl p-3 border border-gray-200">
+                  <p className="text-[11px] text-gray-500 mb-1">বর্তমান দৈনিক মজুরি</p>
+                  <p className="text-xl font-black text-gray-800">
+                    {curDaily > 0 ? `৳${curDaily.toLocaleString('bn-BD', { maximumFractionDigits: 0 })}` : '—'}
+                  </p>
+                  <div className="mt-2 pt-2 border-t border-gray-200">
+                    <p className="text-[10px] text-gray-400">বর্তমান সাপ্তাহিক মজুরি</p>
+                    <p className="text-sm font-bold text-gray-700">
+                      {curWeekly > 0 ? `৳${curWeekly.toLocaleString('bn-BD', { maximumFractionDigits: 0 })}` : '—'}
+                    </p>
+                  </div>
+                </div>
+                {/* New */}
+                <div className="bg-blue-50 rounded-2xl p-3 border border-blue-200">
+                  <p className="text-[11px] text-blue-700 mb-1 font-semibold">নতুন দৈনিক মজুরি *</p>
+                  <input
+                    type="number"
+                    value={incrForm.new_daily_wage}
+                    onChange={e => setIncrForm(f => ({ ...f, new_daily_wage: e.target.value }))}
+                    className="w-full bg-white border border-blue-300 rounded-xl px-2 py-1.5 text-base font-bold text-gray-800 focus:outline-none focus:ring-2 focus:ring-blue-400"
+                    placeholder="0"
+                    inputMode="numeric"
+                  />
+                  <div className="mt-2 pt-2 border-t border-blue-200">
+                    <p className="text-[10px] text-blue-500">নতুন সাপ্তাহিক মজুরি</p>
+                    <p className="text-sm font-bold text-blue-700">
+                      {newWeekly > 0 ? `৳${newWeekly.toLocaleString('bn-BD', { maximumFractionDigits: 0 })}` : '—'}
+                    </p>
+                  </div>
+                </div>
               </div>
 
+              {/* Effective date */}
               <div>
-                <label className="block text-xs font-semibold text-gray-600 mb-1.5">কার্যকর তারিখ *</label>
+                <label className="block text-sm font-semibold text-gray-700 mb-2">কার্যকর হওয়ার তারিখ *</label>
                 <input
                   type="date"
                   value={incrForm.effective_from}
                   onChange={e => setIncrForm(f => ({ ...f, effective_from: e.target.value }))}
-                  className="w-full border border-gray-200 rounded-xl px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-300"
+                  className="w-full border border-gray-200 rounded-xl px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-blue-300"
                 />
               </div>
 
+              {/* Reason */}
               <div>
-                <label className="block text-xs font-semibold text-gray-600 mb-1.5">ধরন</label>
-                <select
-                  value={incrForm.revision_type}
-                  onChange={e => setIncrForm(f => ({ ...f, revision_type: e.target.value }))}
-                  className="w-full border border-gray-200 rounded-xl px-3 py-2.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-indigo-300"
-                >
-                  <option value="increment">বেতন বৃদ্ধি</option>
-                  <option value="correction">সংশোধন</option>
-                  <option value="decrement">হ্রাস</option>
-                </select>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-semibold text-gray-600 mb-1.5">কাজের দিন/সপ্তাহ</label>
-                  <input
-                    type="number"
-                    value={incrForm.work_days_per_week}
-                    onChange={e => setIncrForm(f => ({ ...f, work_days_per_week: e.target.value }))}
-                    className="w-full border border-gray-200 rounded-xl px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-300"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-gray-600 mb-1.5">পারিশ্রমিক দিন/সপ্তাহ</label>
-                  <input
-                    type="number"
-                    value={incrForm.paid_days_per_week}
-                    onChange={e => setIncrForm(f => ({ ...f, paid_days_per_week: e.target.value }))}
-                    className="w-full border border-gray-200 rounded-xl px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-300"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-gray-600 mb-1.5">কারণ</label>
+                <label className="block text-sm font-semibold text-gray-700 mb-2">বেতন বৃদ্ধির কারণ *</label>
                 <textarea
                   value={incrForm.reason}
                   onChange={e => setIncrForm(f => ({ ...f, reason: e.target.value }))}
                   rows={2}
-                  className="w-full border border-gray-200 rounded-xl px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-300"
-                  placeholder="কারণ লিখুন (ঐচ্ছিক)"
+                  className="w-full border border-gray-200 rounded-xl px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-blue-300 resize-none"
+                  placeholder="কারণ লিখুন…"
                 />
               </div>
 
+              {/* Stats box */}
+              {hasStats && (
+                <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4">
+                  <div className="flex items-center gap-2 mb-3">
+                    <svg className="w-4 h-4 text-amber-600" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M3 13.125C3 12.504 3.504 12 4.125 12h2.25c.621 0 1.125.504 1.125 1.125v6.75C7.5 20.496 6.996 21 6.375 21h-2.25A1.125 1.125 0 013 19.875v-6.75zM9.75 8.625c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125v11.25c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 01-1.125-1.125V8.625zM16.5 4.125c0-.621.504-1.125 1.125-1.125h2.25C20.496 3 21 3.504 21 4.125v15.75c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 01-1.125-1.125V4.125z" />
+                    </svg>
+                    <span className="text-sm font-bold text-amber-800">বৃদ্ধির পরিসংখ্যান</span>
+                  </div>
+                  <div className="grid grid-cols-3 gap-2 text-center">
+                    <div>
+                      <p className="text-[11px] text-amber-600 mb-1">দৈনিক বৃদ্ধি</p>
+                      <p className={`text-base font-black ${dailyDiff >= 0 ? 'text-amber-800' : 'text-red-700'}`}>
+                        {dailyDiff >= 0 ? '৳' : '−৳'}{Math.abs(dailyDiff).toLocaleString('bn-BD', { maximumFractionDigits: 0 })}
+                      </p>
+                    </div>
+                    <div className="border-x border-amber-200">
+                      <p className="text-[11px] text-amber-600 mb-1">বৃদ্ধির হার</p>
+                      <p className={`text-base font-black ${pct >= 0 ? 'text-amber-800' : 'text-red-700'}`}>
+                        {pct >= 0 ? '' : '−'}{Math.abs(pct).toFixed(0)}%
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-[11px] text-amber-600 mb-1 leading-tight">সাপ্তাহিক অতিরিক্ত ({workDays} দিন)</p>
+                      <p className={`text-base font-black ${weeklyExtra >= 0 ? 'text-amber-800' : 'text-red-700'}`}>
+                        {weeklyExtra >= 0 ? '৳' : '−৳'}{Math.abs(weeklyExtra).toLocaleString('bn-BD', { maximumFractionDigits: 0 })}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              )}
+
               {incrErr && (
-                <div className="bg-red-50 border border-red-200 rounded-xl px-3 py-2.5 text-xs text-red-700">
+                <div className="bg-red-50 border border-red-200 rounded-xl px-4 py-3 text-sm text-red-700">
                   {incrErr}
                 </div>
               )}
 
+              {/* Confirm button */}
               <button
                 onClick={handleSaveIncrement}
                 disabled={incrSaving}
-                className="w-full bg-indigo-600 text-white rounded-2xl py-3.5 font-bold text-sm active:bg-indigo-700 disabled:opacity-50"
+                className="w-full bg-teal-600 text-white rounded-2xl py-4 font-bold text-sm flex items-center justify-center gap-2 active:bg-teal-700 disabled:opacity-50"
               >
-                {incrSaving ? 'সংরক্ষণ হচ্ছে…' : 'সংরক্ষণ করুন'}
+                {incrSaving ? (
+                  <><div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" /> সংরক্ষণ হচ্ছে…</>
+                ) : (
+                  <><svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth={2.5} viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M4.5 12.75l6 6 9-13.5" /></svg> বেতন বৃদ্ধি নিশ্চিত করুন</>
+                )}
               </button>
+
+              {/* Super admin note */}
+              <div className="flex items-center justify-center gap-2 pb-4">
+                <span className="w-5 h-5 bg-blue-600 text-white rounded-full text-[10px] font-black flex items-center justify-center flex-shrink-0">৩</span>
+                <span className="text-xs text-gray-400">বেতনবৃদ্ধি (শুধু সুপার এডমিন)</span>
+              </div>
+
             </div>
           </div>
-        </div>
-      )}
+        )
+      })()}
 
     </MobileLayout>
   )
