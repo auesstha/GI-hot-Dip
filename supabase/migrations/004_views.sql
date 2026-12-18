@@ -184,6 +184,7 @@ purchase_value AS (
     GROUP BY product_id
 )
 SELECT
+    p.id                                        AS id,
     p.id                                        AS product_id,
     p.code,
     p.name,
@@ -201,8 +202,8 @@ SELECT
         - COALESCE(sal.qty_out, 0)
         - COALESCE(bu.kg,       0)
         - COALESCE(bs.kg,       0)
-                                                AS factory_stock_kg,
-    COALESCE(ba.at_bhatti_kg, 0)               AS at_bhatti_kg,
+                                                AS factory_stock,
+    COALESCE(ba.at_bhatti_kg, 0)               AS at_bhatti,
     -- Total (factory + at bhatti)
     p.opening_qty
         + COALESCE(pur.qty_in,  0)
@@ -213,14 +214,14 @@ SELECT
         - COALESCE(bu.kg,       0)
         - COALESCE(bs.kg,       0)
         + COALESCE(ba.at_bhatti_kg, 0)
-                                                AS total_stock_kg,
+                                                AS total_stock,
     -- Weighted avg purchase rate
     CASE
         WHEN (p.opening_qty + COALESCE(pur.qty_in, 0)) > 0
         THEN (p.opening_qty * p.opening_rate + COALESCE(pv.total_value, 0))
              / (p.opening_qty + COALESCE(pur.qty_in, 0))
         ELSE p.opening_rate
-    END                                         AS avg_purchase_rate,
+    END                                         AS avg_cost,
     -- Stock value (factory stock × avg rate)
     (
         p.opening_qty
