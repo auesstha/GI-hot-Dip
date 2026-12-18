@@ -20,13 +20,19 @@ interface TxnRow {
   net: number
   cash_in: number
   cash_out: number
+  qty_in_kg: number
+  qty_out_kg: number
+  rate: number | null
   party_id: string | null
   party_type: string | null
   party_name: string | null
+  product_id: string | null
   product_name: string | null
   material_name: string | null
   account_name: string | null
 }
+
+interface ProductOption { id: string; name: string; code: string }
 
 function partyRoute(type: string | null, id: string): string {
   switch (type) {
@@ -75,6 +81,12 @@ export default function CashbookList() {
   const [rateEditId,   setRateEditId]   = useState<string | null>(null)
   const [rateInput,    setRateInput]    = useState('')
   const [rateSaving,   setRateSaving]   = useState(false)
+  const [productEditId, setProductEditId] = useState<string | null>(null)
+  const [productEditProductId, setProductEditProductId] = useState('')
+  const [productEditQty, setProductEditQty] = useState('')
+  const [productEditRate, setProductEditRate] = useState('')
+  const [productOptions, setProductOptions] = useState<ProductOption[]>([])
+  const [productSaving, setProductSaving] = useState(false)
 
   function showToast(msg: string, ok: boolean) {
     setToast({ msg, ok })
@@ -93,7 +105,7 @@ export default function CashbookList() {
       .select(`
         id, txn_no, entry_date, entry_type, description, reference,
         rate_status, is_deleted, amount_input, qty_in_kg, qty_out_kg,
-        rate, discount, party_id,
+        rate, discount, party_id, product_id,
         parties(name, type),
         products(name),
         materials(name),
@@ -143,9 +155,13 @@ export default function CashbookList() {
         net,
         cash_in,
         cash_out,
+        qty_in_kg: Number(r.qty_in_kg ?? 0),
+        qty_out_kg: Number(r.qty_out_kg ?? 0),
+        rate: r.rate != null ? Number(r.rate) : null,
         party_id: r.party_id as string | null,
         party_type: (r.parties as { name: string; type: string } | null)?.type ?? null,
         party_name: (r.parties as { name: string; type: string } | null)?.name ?? null,
+        product_id: r.product_id as string | null,
         product_name: (r.products as { name: string } | null)?.name ?? null,
         material_name: (r.materials as { name: string } | null)?.name ?? null,
         account_name: (r.payment_accounts as { name: string } | null)?.name ?? null,
@@ -192,6 +208,43 @@ export default function CashbookList() {
     })
     showToast('রেট সংরক্ষিত হয়েছে ✓', true)
     setRateEditId(null); setRateInput('')
+    fetchRows()
+  }
+
+  async function openProductEdit(txn: TxnRow) {
+    if (productOptions.length === 0) {
+      const { data } = await supabase.from('products').select('id,name,code').eq('status', 'active').order('name')
+      setProductOptions((data ?? []) as ProductOption[])
+    }
+    setProductEditId(txn.id)
+    setProductEditProductId(txn.product_id ?? '')
+    setProductEditQty(txn.qty_in_kg > 0 ? String(txn.qty_in_kg) : '')
+    setProductEditRate(txn.rate != null ? String(txn.rate) : '')
+  }
+
+  async function handleSaveProductEdit(txn: TxnRow) {
+    const qty = parseFloat(productEditQty)
+    const rate = parseFloat(productEditRate)
+    if (!productEditProductId) { showToast('পণ্য বেছে নিন', false); return }
+    if (!qty || qty <= 0) { showToast('পরিমাণ (KG) দিন', false); return }
+    setProductSaving(true)
+    const updateData: Record<string, unknown> = {
+      product_id: productEditProductId,
+      qty_in_kg: qty,
+      updated_by: profile!.id,
+      updated_at: new Date().toISOString(),
+    }
+    if (rate > 0) { updateData.rate = rate; updateData.rate_status = 'confirmed' }
+    const { error } = await supabase.from('transactions').update(updateData).eq('id', txn.id)
+    setProductSaving(false)
+    if (error) { showToast('সংরক্ষণ ব্যর্থ।', false); return }
+    await supabase.from('audit_log').insert({
+      performed_by: profile!.id, action: 'edit_product_qty',
+      target_table: 'transactions', target_id: txn.id,
+      new_value: updateData, note: `${txn.txn_no} — পণ্য ও পরিমাণ সংশোধন`,
+    })
+    showToast('সংরক্ষিত হয়েছে ✓', true)
+    setProductEditId(null)
     fetchRows()
   }
 
@@ -403,6 +456,42 @@ export default function CashbookList() {
                         </>
                       )}
                     </div>
+
+                    {/* Product + qty edit — purchase entries, admin only */}
+                    {isAdmin && r.entry_type === 'purchase' && productEditId !== r.id && (
+                      <button onClick={() => openProductEdit(r)}
+                        className="w-full border border-blue-200 text-blue-700 text-xs font-semibold py-2 rounded-xl active:bg-blue-50 mt-2">
+                        ✏️ পণ্য ও পরিমাণ সম্পাদনা
+                      </button>
+                    )}
+                    {productEditId === r.id && (
+                      <div className="bg-blue-50 border border-blue-200 rounded-xl p-3 mt-2 space-y-2">
+                        <p className="text-xs font-bold text-blue-800">পণ্য ও পরিমাণ সম্পাদনা</p>
+                        <select value={productEditProductId} onChange={e => setProductEditProductId(e.target.value)}
+                          className="w-full border border-blue-300 rounded-xl px-3 py-2 text-sm bg-white focus:outline-none">
+                          <option value="">— পণ্য বেছে নিন —</option>
+                          {productOptions.map(p => (
+                            <option key={p.id} value={p.id}>{p.name} ({p.code})</option>
+                          ))}
+                        </select>
+                        <div className="grid grid-cols-2 gap-2">
+                          <input type="number" inputMode="decimal" placeholder="পরিমাণ (KG)"
+                            value={productEditQty} onChange={e => setProductEditQty(e.target.value)}
+                            className="border border-blue-300 rounded-xl px-3 py-2 text-sm focus:outline-none" />
+                          <input type="number" inputMode="decimal" placeholder="রেট ৳/KG"
+                            value={productEditRate} onChange={e => setProductEditRate(e.target.value)}
+                            className="border border-blue-300 rounded-xl px-3 py-2 text-sm focus:outline-none" />
+                        </div>
+                        <div className="flex gap-2">
+                          <button onClick={() => handleSaveProductEdit(r)} disabled={productSaving}
+                            className="flex-1 bg-blue-700 text-white text-xs font-bold py-2 rounded-xl disabled:opacity-50">
+                            {productSaving ? '...' : 'সংরক্ষণ করুন'}
+                          </button>
+                          <button onClick={() => setProductEditId(null)}
+                            className="border border-gray-300 text-gray-500 text-xs px-4 py-2 rounded-xl">বাদ</button>
+                        </div>
+                      </div>
+                    )}
 
                     {/* Inline rate input */}
                     {isRateEdit && (

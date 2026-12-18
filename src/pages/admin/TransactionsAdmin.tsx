@@ -27,6 +27,7 @@ interface TxnRow {
   reference: string | null
   created_at: string
   party_name: string | null
+  product_id: string | null
   product_name: string | null
   material_name: string | null
   account_name: string | null
@@ -126,7 +127,7 @@ export default function TransactionsAdmin() {
         id, txn_no, entry_date, entry_type, rate_status, is_deleted,
         gross, net, cash_in, cash_out, qty_in_kg, qty_out_kg,
         rate, amount_input, discount,
-        description, reference, created_at,
+        description, reference, created_at, product_id,
         parties(name),
         products(name),
         materials(name),
@@ -174,6 +175,7 @@ export default function TransactionsAdmin() {
         reference: r.reference as string | null,
         created_at: r.created_at as string,
         party_name: parties?.name ?? null,
+        product_id: r.product_id as string | null,
         product_name: products?.name ?? null,
         material_name: materials?.name ?? null,
         account_name: accounts?.name ?? null,
@@ -286,7 +288,7 @@ export default function TransactionsAdmin() {
     setProductEdit({
       id: txn.id,
       txn_no: txn.txn_no,
-      product_id: '',
+      product_id: txn.product_id ?? '',
       qty_in_kg: txn.qty_in_kg > 0 ? String(txn.qty_in_kg) : '',
       rate: txn.rate != null ? String(txn.rate) : '',
     })
