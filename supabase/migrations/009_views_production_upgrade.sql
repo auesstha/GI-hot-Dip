@@ -498,3 +498,13 @@ FROM cash_pos cp,
      wire_stock ws,
      pending p,
      monthly_pl mpl;
+
+-- =============================================================================
+-- Grants (re-apply after DROP/CREATE)
+-- =============================================================================
+GRANT SELECT ON v_production_derived    TO authenticated;
+GRANT SELECT ON v_product_stock         TO authenticated;
+GRANT SELECT ON v_material_stock        TO authenticated;
+GRANT SELECT ON v_production_daily      TO authenticated;
+GRANT SELECT ON v_production_monthly    TO authenticated;
+GRANT SELECT ON v_dashboard             TO authenticated;
