@@ -105,7 +105,8 @@ export default function SupplierPrint() {
         .select('id, txn_no, entry_date, entry_type, description, rate_status, debit, credit')
         .eq('party_id', id)
         .order('entry_date', { ascending: true })
-        .order('txn_no',     { ascending: true }),
+        .order('txn_no',     { ascending: true })
+        .limit(10000),   // fetch entire ledger history — no truncation
     ])
 
     if (pe || le) { setError((pe ?? le)!.message); setLoading(false); return }
@@ -129,6 +130,7 @@ export default function SupplierPrint() {
         .from('transactions')
         .select('id, qty_in_kg, rate, discount, bundle_count, reference, payment_accounts(name), products(name,code,size)')
         .in('id', txnIds)
+        .limit(10000)
       if (txnData) {
         const map: Record<string, TxnDetail> = {}
         for (const d of txnData as unknown as {
