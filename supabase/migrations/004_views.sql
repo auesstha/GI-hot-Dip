@@ -329,6 +329,7 @@ WITH ledger_rows AS (
         NULL::date      AS entry_date,
         'opening_due'   AS entry_type,
         NULL::text      AS description,
+        NULL::text      AS rate_status,
         p.opening_due   AS debit,
         0::numeric      AS credit,
         0               AS sort_order
@@ -348,6 +349,7 @@ WITH ledger_rows AS (
         t.entry_date,
         t.entry_type,
         t.description,
+        t.rate_status,
         COALESCE(t.amount_input, t.qty_in_kg * COALESCE(t.rate, 0)) AS debit,
         0::numeric,
         1
@@ -370,6 +372,7 @@ WITH ledger_rows AS (
         t.entry_date,
         t.entry_type,
         t.description,
+        t.rate_status,
         0::numeric,
         COALESCE(t.amount_input, 0),
         1
@@ -392,6 +395,7 @@ WITH ledger_rows AS (
         t.entry_date,
         t.entry_type,
         t.description,
+        t.rate_status,
         0::numeric,
         COALESCE(t.amount_input, 0),
         1
@@ -411,6 +415,7 @@ SELECT
     entry_date,
     entry_type,
     description,
+    rate_status,
     debit,
     credit,
     SUM(debit - credit) OVER (
