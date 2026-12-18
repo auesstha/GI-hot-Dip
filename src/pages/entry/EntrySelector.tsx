@@ -118,6 +118,22 @@ export default function EntrySelector() {
           )
         })}
 
+        {/* Multi-item sale — customers permission */}
+        {(isSuperOrAdmin || hasPermission('customers', 'can_create')) && (
+          <div>
+            <div className="flex items-center gap-2.5 mb-2.5">
+              <div className="w-7 h-7 rounded-xl bg-green-700 flex items-center justify-center text-white text-sm font-bold flex-shrink-0">🧾</div>
+              <p className="text-sm font-bold text-green-700">একাধিক পণ্য বিক্রয়</p>
+            </div>
+            <button
+              onClick={() => navigate('/entry/sale-multi')}
+              className="w-full bg-green-50 border border-green-100 rounded-2xl px-4 py-3.5 text-left shadow-sm press"
+            >
+              <span className="text-sm font-semibold text-green-700">একজন ক্রেতার কাছে একসাথে একাধিক পণ্য বিক্রি করুন</span>
+            </button>
+          </div>
+        )}
+
         {/* Multi-item purchase — suppliers permission */}
         {(isSuperOrAdmin || hasPermission('suppliers', 'can_create')) && (
           <div>
