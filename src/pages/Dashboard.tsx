@@ -87,22 +87,27 @@ export default function Dashboard() {
         0
       )
 
+      // Compute kg_at_bhatti from stock rows already fetched
+      const kgAtBhatti = (stockRows ?? []).reduce(
+        (s: number, r: { at_bhatti: number }) => s + Number(r.at_bhatti ?? 0), 0
+      )
+
       if (data) {
         setDashData({
           cash_in_hand:          Number(data.cash_in_hand ?? 0),
-          bank_total:            Number(data.bank_total ?? 0),
-          today_date:            data.today_date ?? '',
-          today_sales:           Number(data.today_sales ?? 0),
+          bank_total:            Number((data as Record<string,unknown>).bank_balance ?? (data as Record<string,unknown>).bank_total ?? 0),
+          today_date:            '',
+          today_sales:           Number((data as Record<string,unknown>).today_sales_amount ?? (data as Record<string,unknown>).today_sales ?? 0),
           today_production_kg:   Number(data.today_production_kg ?? 0),
           pending_rate_count:    Number(data.pending_rate_count ?? 0),
-          kg_at_bhatti:          Number(data.kg_at_bhatti ?? 0),
+          kg_at_bhatti:          kgAtBhatti,
           wire_stock_value:      Number(data.wire_stock_value ?? 0),
-          raw_stock_value:       Number(data.raw_stock_value ?? 0),
+          raw_stock_value:       Number((data as Record<string,unknown>).raw_stock_value ?? 0),
           receivables_total:     receivables,
           payables_total:        payables,
-          net_position:          Number(data.net_position ?? 0),
-          pl_net_profit_mtd:     Number(data.pl_net_profit_mtd ?? 0),
-          integrity_issue_count: Number(data.integrity_issue_count ?? 0),
+          net_position:          Number((data as Record<string,unknown>).net_position ?? 0),
+          pl_net_profit_mtd:     Number((data as Record<string,unknown>).monthly_profit ?? (data as Record<string,unknown>).pl_net_profit_mtd ?? 0),
+          integrity_issue_count: Number((data as Record<string,unknown>).integrity_issue_count ?? 0),
           total_wire_kg:         totalWireKg,
         })
       }

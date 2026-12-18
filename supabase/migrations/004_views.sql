@@ -1529,16 +1529,23 @@ monthly_pl AS (
 SELECT
     cp.cash_in_hand,
     cp.bank_balance,
-    cp.cash_in_hand + cp.bank_balance   AS total_cash,
-    ts.amount                           AS today_sales_amount,
-    ts.kg                               AS today_sales_kg,
-    tp.kg                               AS today_production_kg,
-    rec.total                           AS receivables_total,
-    pay.total                           AS payables_total,
+    cp.bank_balance                      AS bank_total,          -- alias for frontend
+    cp.cash_in_hand + cp.bank_balance    AS total_cash,
+    ts.amount                            AS today_sales_amount,
+    ts.amount                            AS today_sales,         -- alias for frontend
+    ts.kg                                AS today_sales_kg,
+    tp.kg                                AS today_production_kg,
+    rec.total                            AS receivables_total,
+    pay.total                            AS payables_total,
     ws.wire_stock_kg,
     ws.wire_stock_value,
-    p.cnt                               AS pending_rate_count,
-    mpl.monthly_profit
+    p.cnt                                AS pending_rate_count,
+    mpl.monthly_profit,
+    mpl.monthly_profit                   AS pl_net_profit_mtd,   -- alias for frontend
+    fn_today_dhaka()::text               AS today_date,
+    0::numeric                           AS raw_stock_value,     -- placeholder (use v_material_stock)
+    0::numeric                           AS net_position,        -- placeholder (use fn_net_position)
+    0::bigint                            AS integrity_issue_count -- placeholder (use v_integrity_checks)
 FROM cash_pos cp,
      today_sales ts,
      today_prod tp,
