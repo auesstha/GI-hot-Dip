@@ -81,7 +81,7 @@ ALTER TABLE tasks ADD CONSTRAINT tasks_status_check CHECK (status IN (
 -- Auto-update updated_at
 CREATE OR REPLACE TRIGGER trg_tasks_updated_at
   BEFORE UPDATE ON tasks
-  FOR EACH ROW EXECUTE FUNCTION fn_set_updated_at();
+  FOR EACH ROW EXECUTE FUNCTION trg_set_updated_at();
 
 -- ── 2. task_results ───────────────────────────────────────────────────────────
 CREATE TABLE IF NOT EXISTS task_results (
@@ -175,7 +175,7 @@ CREATE TABLE IF NOT EXISTS customer_leads (
 
 CREATE OR REPLACE TRIGGER trg_customer_leads_updated_at
   BEFORE UPDATE ON customer_leads
-  FOR EACH ROW EXECUTE FUNCTION fn_set_updated_at();
+  FOR EACH ROW EXECUTE FUNCTION trg_set_updated_at();
 
 -- ── 5. notifications ──────────────────────────────────────────────────────────
 CREATE TABLE IF NOT EXISTS notifications (
