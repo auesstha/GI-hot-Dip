@@ -107,7 +107,7 @@ export default function CustomerDetail() {
     const fetchedRows = (ledgerData ?? []) as LedgerRow[]
     setRows(fetchedRows)
 
-    const txnIds = fetchedRows.filter(r => r.entry_type !== 'opening_balance').map(r => r.id)
+    const txnIds = fetchedRows.map(r => r.id).filter((id): id is string => !!id)
     if (txnIds.length > 0) {
       const { data: txnData } = await supabase
         .from('transactions')
