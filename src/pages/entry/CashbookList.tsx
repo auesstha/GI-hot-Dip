@@ -4,6 +4,7 @@ import { supabase } from '../../supabase'
 import { useAuth } from '../../contexts/AuthContext'
 import { ENTRY_TYPE_MAP, type EntryType } from './entryTypes'
 import { formatBDT } from '../../utils/formatBDT'
+import MobileLayout from '../../components/layout/MobileLayout'
 
 interface TxnRow {
   id: string
@@ -208,6 +209,7 @@ export default function CashbookList() {
   const totalOut = filtered.reduce((s, r) => s + r.cash_out, 0)
 
   return (
+    <MobileLayout>
     <div className="min-h-screen bg-gray-50 pb-4">
       {/* Toast */}
       {toast && (
@@ -408,6 +410,7 @@ export default function CashbookList() {
         <div className="fixed inset-0 bg-black/20 z-30" onClick={() => setDeleteTarget(null)} />
       )}
     </div>
+    </MobileLayout>
   )
 }
 
