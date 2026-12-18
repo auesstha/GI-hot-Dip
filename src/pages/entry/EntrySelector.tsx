@@ -92,8 +92,32 @@ export default function EntrySelector() {
       </div>
 
       <div className="px-4 py-4 space-y-5 pb-8">
+
+        {/* ── Smart Sales — unified single + multi product sales ── */}
+        {(isSuperOrAdmin || hasPermission('customers', 'can_create')) && (
+          <div>
+            <div className="flex items-center gap-2.5 mb-2.5">
+              <div className="w-7 h-7 rounded-xl bg-green-700 flex items-center justify-center text-white font-bold flex-shrink-0 text-base">🛍️</div>
+              <p className="text-sm font-bold text-green-700">পণ্য বিক্রয়</p>
+            </div>
+            <button
+              onClick={() => navigate('/entry/sales')}
+              className="w-full bg-green-700 rounded-2xl px-4 py-4 text-left shadow-md active:bg-green-800"
+            >
+              <p className="text-base font-black text-white">পণ্য বিক্রয় — Smart Sales</p>
+              <p className="text-xs text-green-200 mt-1">একক বা একাধিক পণ্য · বান্ডেল/KG · লাইভ স্টক · সরাসরি বা অর্ডার থেকে</p>
+            </button>
+          </div>
+        )}
+
+        {/* ── Other entry types (excluding 'sale' — handled above) ── */}
         {ENTRY_CATEGORIES.map(cat => {
-          const types = ENTRY_TYPES.filter(t => t.category === cat.key as EntryCategory && canUseEntry(t.key))
+          // 'sale' is now unified in SmartSalesForm — exclude from this grid
+          const types = ENTRY_TYPES.filter(t =>
+            t.category === cat.key as EntryCategory &&
+            t.key !== 'sale' &&
+            canUseEntry(t.key)
+          )
           if (types.length === 0) return null
           return (
             <div key={cat.key}>
@@ -108,7 +132,7 @@ export default function EntrySelector() {
                   <button
                     key={t.key}
                     onClick={() => handleSelect(t.key)}
-                    className={`bg-white border border-gray-100 rounded-2xl px-3 py-3.5 text-left shadow-sm press`}
+                    className="bg-white border border-gray-100 rounded-2xl px-3 py-3.5 text-left shadow-sm press"
                   >
                     <span className={`text-sm font-semibold ${cat.textColor}`}>{t.label}</span>
                   </button>
@@ -117,22 +141,6 @@ export default function EntrySelector() {
             </div>
           )
         })}
-
-        {/* Multi-item sale — customers permission */}
-        {(isSuperOrAdmin || hasPermission('customers', 'can_create')) && (
-          <div>
-            <div className="flex items-center gap-2.5 mb-2.5">
-              <div className="w-7 h-7 rounded-xl bg-green-700 flex items-center justify-center text-white text-sm font-bold flex-shrink-0">🧾</div>
-              <p className="text-sm font-bold text-green-700">একাধিক পণ্য বিক্রয়</p>
-            </div>
-            <button
-              onClick={() => navigate('/entry/sale-multi')}
-              className="w-full bg-green-50 border border-green-100 rounded-2xl px-4 py-3.5 text-left shadow-sm press"
-            >
-              <span className="text-sm font-semibold text-green-700">একজন ক্রেতার কাছে একসাথে একাধিক পণ্য বিক্রি করুন</span>
-            </button>
-          </div>
-        )}
 
         {/* Multi-item purchase — suppliers permission */}
         {(isSuperOrAdmin || hasPermission('suppliers', 'can_create')) && (

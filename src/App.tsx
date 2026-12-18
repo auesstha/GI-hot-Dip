@@ -13,7 +13,7 @@ import CashbookList from './pages/entry/CashbookList'
 import ProductionForm from './pages/entry/ProductionForm'
 import ProductionEntryBatch from './pages/entry/ProductionEntryBatch'
 import PurchaseMultiForm from './pages/entry/PurchaseMultiForm'
-import SaleMultiForm from './pages/entry/SaleMultiForm'
+import SmartSalesForm from './pages/entry/SmartSalesForm'
 import BhattiForm from './pages/entry/BhattiForm'
 import PhysicalCountForm from './pages/entry/PhysicalCountForm'
 import ProductStock from './pages/stock/ProductStock'
@@ -114,7 +114,8 @@ export default function App() {
           <Route path="/entry/production"       element={<ProtectedRoute><ProductionEntryBatch /></ProtectedRoute>} />
           <Route path="/entry/production-legacy" element={<ProtectedRoute><ProductionForm /></ProtectedRoute>} />
           <Route path="/entry/purchase-multi" element={<ProtectedRoute><PurchaseMultiForm /></ProtectedRoute>} />
-          <Route path="/entry/sale-multi" element={<ProtectedRoute><SaleMultiForm /></ProtectedRoute>} />
+          <Route path="/entry/sale-multi" element={<Navigate to="/entry/sales" replace />} />
+          <Route path="/entry/sales" element={<ProtectedRoute><SmartSalesForm /></ProtectedRoute>} />
           <Route path="/entry/bhatti"         element={<ProtectedRoute><BhattiForm /></ProtectedRoute>} />
           <Route path="/entry/physical-count" element={<ProtectedRoute><PhysicalCountForm /></ProtectedRoute>} />
           <Route path="/ledger/cashbook"   element={<ProtectedRoute><CashbookList /></ProtectedRoute>} />
