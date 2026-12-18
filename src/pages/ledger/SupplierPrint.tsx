@@ -104,8 +104,8 @@ export default function SupplierPrint() {
         .from('v_supplier_ledger')
         .select('id, txn_no, entry_date, entry_type, description, rate_status, debit, credit')
         .eq('party_id', id)
-        .order('entry_date', { ascending: true })
-        .order('txn_no',     { ascending: true })
+        .order('entry_date', { ascending: true, nullsFirst: true })  // NULL (opening_due) comes first
+        .order('txn_no',     { ascending: true, nullsFirst: true })
         .limit(10000),   // fetch entire ledger history — no truncation
     ])
 
@@ -234,6 +234,8 @@ export default function SupplierPrint() {
         @media print {
           @page { size: A4 landscape; margin: 10mm 12mm; }
           body { background: white; }
+          /* Override global index.css rule that hides body>#root * */
+          body > #root, body > #root * { visibility: visible !important; }
           .screen-only { display: none !important; }
           .page { margin: 0; box-shadow: none; padding: 10mm 12mm; width: 100%; }
         }
@@ -326,7 +328,7 @@ export default function SupplierPrint() {
         {/* Summary grid */}
         <div className="summary-grid">
           <div className="summary-cell">
-            <div className="sc-label">প্রারম্ভিক বেকায়</div>
+            <div className="sc-label">প্রারম্ভিক বকেয়া</div>
             <div className="sc-value">৳ {fmt(party?.opening_due ?? 0)}</div>
           </div>
           <div className="summary-cell">
@@ -348,7 +350,7 @@ export default function SupplierPrint() {
             </div>
           )}
           <div className="summary-cell highlight" style={{ gridColumn: pendingKg > 0 ? '3 / 5' : '3 / 5' }}>
-            <div className="sc-label">বর্তমান বেকায়</div>
+            <div className="sc-label">বর্তমান বকেয়া</div>
             <div className="sc-value">৳ {fmt(Math.abs(confirmedBalance))}</div>
           </div>
         </div>
@@ -431,10 +433,8 @@ export default function SupplierPrint() {
                     </td>
                     <td style={{ fontSize: '6.5pt' }}>
                       {isPurchase && isPending
-                        ? <span className="pending-badge">রেট বাকি</span>
-                        : isPurchase
-                          ? <span className="locked-badge">🔒 নির্ধারিত</span>
-                          : det?.payment_account ?? null}
+                        ? <><span className="pending-badge">রেট বাকি</span>{r.description ? ' ' + r.description : ''}</>
+                        : r.description || null}
                     </td>
                   </tr>
                 ].filter(Boolean)
@@ -465,7 +465,7 @@ export default function SupplierPrint() {
         {/* Closing balance */}
         <div className="closing">
           <div>
-            <div className="closing-label">বর্তমান বেকায়</div>
+            <div className="closing-label">বর্তমান বকেয়া</div>
             {pendingKg > 0 && <div style={{ fontSize: '7.5pt', color: '#92400e', marginTop: 2 }}>রেট নির্ধারণ বাকি: {fmt(pendingKg, 1)} কেজি</div>}
             {confirmedBalance === 0 && pendingKg === 0 && <div style={{ fontSize: '7.5pt', color: '#059669' }}>✅ সম্পূর্ণ পরিশোধিত</div>}
             {confirmedBalance !== 0 && (
