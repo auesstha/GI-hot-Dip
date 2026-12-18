@@ -20,6 +20,7 @@ import MaterialStock from './pages/stock/MaterialStock'
 import ProductionLog from './pages/stock/ProductionLog'
 import SupplierList from './pages/ledger/SupplierList'
 import SupplierDetail from './pages/ledger/SupplierDetail'
+import SupplierPrint from './pages/ledger/SupplierPrint'
 import CustomerList from './pages/ledger/CustomerList'
 import CustomerDetail from './pages/ledger/CustomerDetail'
 import PendingRatesList from './pages/ledger/PendingRatesList'
@@ -119,7 +120,8 @@ export default function App() {
           <Route path="/stock/materials"   element={<ProtectedRoute><MaterialStock /></ProtectedRoute>} />
           <Route path="/stock/production"  element={<ProtectedRoute><ProductionLog /></ProtectedRoute>} />
           <Route path="/ledger/suppliers"      element={<ProtectedRoute><SupplierList /></ProtectedRoute>} />
-          <Route path="/ledger/supplier/:id"   element={<ProtectedRoute><SupplierDetail /></ProtectedRoute>} />
+          <Route path="/ledger/supplier/:id"       element={<ProtectedRoute><SupplierDetail /></ProtectedRoute>} />
+          <Route path="/ledger/supplier/:id/print" element={<ProtectedRoute><SupplierPrint /></ProtectedRoute>} />
           <Route path="/ledger/customers"      element={<ProtectedRoute><CustomerList /></ProtectedRoute>} />
           <Route path="/ledger/customer/:id"   element={<ProtectedRoute><CustomerDetail /></ProtectedRoute>} />
           <Route path="/stock/pending-rates"   element={<ProtectedRoute><PendingRatesList /></ProtectedRoute>} />

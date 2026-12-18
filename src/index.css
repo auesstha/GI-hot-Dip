@@ -85,9 +85,10 @@ body {
     visibility: hidden;
   }
 
+  /* !! visibility: visible must beat body>#root * (specificity 0,1,1) so use !important !! */
   #print-area,
   #print-area * {
-    visibility: visible;
+    visibility: visible !important;
   }
 
   #print-area {
@@ -101,6 +102,8 @@ body {
     font-family: 'Hind Siliguri', 'Noto Sans Bengali', Arial, sans-serif;
     font-size: 9pt;
     line-height: 1.4;
+    overflow: visible !important;
+    z-index: 9999;
   }
 
   /* ── Company header ── */

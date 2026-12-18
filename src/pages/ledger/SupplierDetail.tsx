@@ -3,8 +3,7 @@ import { useNavigate, useParams } from 'react-router'
 import { supabase } from '../../supabase'
 import MobileLayout from '../../components/layout/MobileLayout'
 import { formatBDT } from '../../utils/formatBDT'
-import PrintStatement from '../../components/print/PrintStatement'
-import type { PrintColumn, PrintRow, SummaryItem } from '../../components/print/PrintStatement'
+import { useAuth } from '../../contexts/AuthContext'
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -28,6 +27,7 @@ interface TxnDetail {
   payment_account: string | null
   product_name: string | null
   product_code: string | null
+  product_size: string | null
   reference: string | null
 }
 
@@ -36,6 +36,20 @@ interface PartyInfo {
   phone: string | null
   address: string | null
   opening_due: number
+}
+
+interface RateModal {
+  txnId: string
+  txnNo: string
+  entryDate: string
+  productName: string | null
+  productCode: string | null
+  productSize: string | null
+  qtyKg: number
+  description: string | null
+  reference: string | null
+  prevRate: number | null
+  isCorrection: boolean
 }
 
 type FilterType = 'all' | 'purchase' | 'payment' | 'pending' | 'opening_balance'
@@ -48,14 +62,16 @@ const ENTRY_TYPE_BN: Record<string, string> = {
   supplier_advance:  'অগ্রিম',
   purchase_discount: 'ক্রয় ছাড়',
   opening_balance:   'প্রারম্ভিক',
+  opening_due:       'প্রারম্ভিক',
 }
 
-const TYPE_STYLE: Record<string, { bg: string; text: string; border: string; accent: string; icon: string }> = {
-  purchase:          { bg: 'bg-red-50',    text: 'text-red-700',    border: 'border-red-200',    accent: 'bg-red-500',    icon: '📦' },
-  purchase_payment:  { bg: 'bg-green-50',  text: 'text-green-700',  border: 'border-green-200',  accent: 'bg-green-500',  icon: '💳' },
-  supplier_advance:  { bg: 'bg-blue-50',   text: 'text-blue-700',   border: 'border-blue-200',   accent: 'bg-blue-500',   icon: '💰' },
-  purchase_discount: { bg: 'bg-purple-50', text: 'text-purple-700', border: 'border-purple-200', accent: 'bg-purple-500', icon: '🏷️' },
-  opening_balance:   { bg: 'bg-gray-50',   text: 'text-gray-600',   border: 'border-gray-200',   accent: 'bg-gray-400',   icon: '📂' },
+const TYPE_STYLE: Record<string, { bg: string; text: string; border: string; icon: string }> = {
+  purchase:          { bg: 'bg-red-50',    text: 'text-red-700',    border: 'border-red-200',    icon: '📦' },
+  purchase_payment:  { bg: 'bg-green-50',  text: 'text-green-700',  border: 'border-green-200',  icon: '💳' },
+  supplier_advance:  { bg: 'bg-blue-50',   text: 'text-blue-700',   border: 'border-blue-200',   icon: '💰' },
+  purchase_discount: { bg: 'bg-purple-50', text: 'text-purple-700', border: 'border-purple-200', icon: '🏷️' },
+  opening_balance:   { bg: 'bg-gray-50',   text: 'text-gray-600',   border: 'border-gray-200',   icon: '📂' },
+  opening_due:       { bg: 'bg-gray-50',   text: 'text-gray-600',   border: 'border-gray-200',   icon: '📂' },
 }
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
@@ -75,13 +91,21 @@ function fmtNum(n: number) {
 export default function SupplierDetail() {
   const navigate = useNavigate()
   const { id } = useParams<{ id: string }>()
+  const { profile } = useAuth()
+  const isSuperAdmin = profile?.role === 'super_admin'
 
-  const [party,   setParty]   = useState<PartyInfo | null>(null)
-  const [rows,    setRows]    = useState<LedgerRow[]>([])
-  const [details, setDetails] = useState<Record<string, TxnDetail>>({})
-  const [loading, setLoading] = useState(true)
-  const [error,   setError]   = useState<string | null>(null)
-  const [filter,  setFilter]  = useState<FilterType>('all')
+  const [party,       setParty]       = useState<PartyInfo | null>(null)
+  const [rows,        setRows]        = useState<LedgerRow[]>([])
+  const [details,     setDetails]     = useState<Record<string, TxnDetail>>({})
+  const [loading,     setLoading]     = useState(true)
+  const [error,       setError]       = useState<string | null>(null)
+  const [filter,      setFilter]      = useState<FilterType>('all')
+  const [rateModal,   setRateModal]   = useState<RateModal | null>(null)
+  const [modalRate,   setModalRate]   = useState('')
+  const [modalDisc,   setModalDisc]   = useState('')
+  const [modalReason, setModalReason] = useState('')
+  const [savingRate,  setSavingRate]  = useState(false)
+  const [saveError,   setSaveError]   = useState<string | null>(null)
 
   const fetchData = useCallback(async () => {
     if (!id) return
@@ -104,15 +128,21 @@ export default function SupplierDetail() {
     const fetchedRows = (ledgerData ?? []) as LedgerRow[]
     setRows(fetchedRows)
 
-    const txnIds = fetchedRows.map(r => r.id).filter((id): id is string => !!id)
+    const txnIds = fetchedRows.map(r => r.id).filter((x): x is string => !!x)
     if (txnIds.length > 0) {
       const { data: txnData } = await supabase
         .from('transactions')
-        .select('id, qty_in_kg, qty_out_kg, rate, discount, bundle_count, reference, payment_accounts(name), products(name,code)')
+        .select('id, qty_in_kg, qty_out_kg, rate, discount, bundle_count, reference, payment_accounts(name), products(name,code,size)')
         .in('id', txnIds)
       if (txnData) {
         const map: Record<string, TxnDetail> = {}
-        for (const d of txnData) {
+        for (const d of txnData as unknown as {
+          id: string; qty_in_kg: number | null; qty_out_kg: number | null;
+          rate: number | null; discount: number | null; bundle_count: number | null;
+          reference: string | null;
+          payment_accounts: { name: string } | null;
+          products: { name: string; code: string; size: string | null } | null;
+        }[]) {
           map[d.id] = {
             qty_in_kg:       d.qty_in_kg,
             qty_out_kg:      d.qty_out_kg,
@@ -120,9 +150,10 @@ export default function SupplierDetail() {
             discount:        d.discount,
             bundle_count:    d.bundle_count,
             reference:       d.reference,
-            payment_account: (d.payment_accounts as unknown as { name: string } | null)?.name ?? null,
-            product_name:    (d.products as unknown as { name: string; code: string } | null)?.name ?? null,
-            product_code:    (d.products as unknown as { name: string; code: string } | null)?.code ?? null,
+            payment_account: d.payment_accounts?.name ?? null,
+            product_name:    d.products?.name ?? null,
+            product_code:    d.products?.code ?? null,
+            product_size:    d.products?.size ?? null,
           }
         }
         setDetails(map)
@@ -135,40 +166,151 @@ export default function SupplierDetail() {
 
   // ── Derived totals ──────────────────────────────────────────────────────────
 
-  const totalPurchases = rows.filter(r => r.entry_type === 'purchase').reduce((s, r) => s + Number(r.debit ?? 0), 0)
+  const purchaseRows   = rows.filter(r => r.entry_type === 'purchase')
+  const pendingRows    = purchaseRows.filter(r => r.rate_status === 'pending')
+  const confirmedRows  = purchaseRows.filter(r => r.rate_status !== 'pending')
+
   const totalPayments  = rows.filter(r => r.entry_type === 'purchase_payment').reduce((s, r) => s + Number(r.credit ?? 0), 0)
   const totalDiscounts = rows.filter(r => r.entry_type === 'purchase_discount').reduce((s, r) => s + Number(r.credit ?? 0), 0)
   const totalAdvance   = rows.filter(r => r.entry_type === 'supplier_advance').reduce((s, r) => s + Number(r.credit ?? 0), 0)
-  const totalDebit     = rows.reduce((s, r) => s + Number(r.debit  ?? 0), 0)
   const totalCredit    = rows.reduce((s, r) => s + Number(r.credit ?? 0), 0)
-  const balance        = totalDebit - totalCredit
-  const totalKg        = Object.values(details).reduce((s, d) => s + Number(d.qty_in_kg ?? 0), 0)
-  const datedRows      = rows.filter(r => r.entry_type !== 'opening_balance')
-  const firstDate      = datedRows[0]?.entry_date ?? null
-  const lastDate       = datedRows[datedRows.length - 1]?.entry_date ?? null
+
+  // Confirmed debit: exclude pending purchases (their debit is 0 in the view, so this is correct)
+  const confirmedDebit = rows
+    .filter(r => r.rate_status !== 'pending')
+    .reduce((s, r) => s + Number(r.debit ?? 0), 0)
+  const confirmedPurchaseAmt = confirmedRows.reduce((s, r) => s + Number(r.debit ?? 0), 0)
+
+  // The true payable balance based only on finalized amounts
+  const confirmedBalance = confirmedDebit - totalCredit
+
+  const totalKg = Object.values(details).reduce((s, d) => s + Number(d.qty_in_kg ?? 0), 0)
+  const pendingKg = pendingRows.reduce((s, r) => {
+    const det = details[r.id]
+    return s + Number(det?.qty_in_kg ?? 0)
+  }, 0)
+
+  const datedRows = rows.filter(r => r.entry_type !== 'opening_balance' && r.entry_type !== 'opening_due')
+  const firstDate = datedRows[0]?.entry_date ?? null
+  const lastDate  = datedRows[datedRows.length - 1]?.entry_date ?? null
+
+  // ── Balance status label (never "পরিশোধিত" if rates are pending) ────────────
+
+  const hasPending = pendingRows.length > 0
+
+  let balanceLabel = ''
+  let balanceColor = ''
+  let balanceSub   = ''
+
+  if (rows.length === 0) {
+    balanceLabel = 'কোনো লেনদেন নেই'; balanceColor = 'text-gray-300'
+  } else if (hasPending && confirmedBalance === 0) {
+    balanceLabel = 'রেট নির্ধারণ বাকি'; balanceColor = 'text-amber-200'
+    balanceSub   = `${pendingKg > 0 ? fmtNum(pendingKg) + ' কেজির রেট অনির্ধারিত' : ''}`
+  } else if (hasPending && confirmedBalance > 0) {
+    balanceLabel = 'বকেয়া আছে + রেট বাকি'; balanceColor = 'text-red-200'
+    balanceSub   = `আরও ${fmtNum(pendingKg)} কেজির রেট বাকি`
+  } else if (confirmedBalance > 0) {
+    balanceLabel = 'আমরা দেব'; balanceColor = 'text-red-300'
+  } else if (confirmedBalance < 0) {
+    balanceLabel = 'অগ্রিম আছে'; balanceColor = 'text-green-300'
+  } else {
+    // confirmedBalance === 0 AND !hasPending → truly settled
+    balanceLabel = 'পরিশোধিত'; balanceColor = 'text-orange-200'
+  }
 
   // ── Running balance + filter ────────────────────────────────────────────────
 
   let running = 0
   const rowsWithBalance = rows.map(r => {
+    // For pending rows, running balance stays unchanged (they add 0 to debit in view)
     running += Number(r.debit ?? 0) - Number(r.credit ?? 0)
     return { ...r, running_balance: running }
   })
-
-  const pendingRows  = rowsWithBalance.filter(r => r.rate_status === 'pending')
-  const pendingKg    = pendingRows.reduce((s, r) => {
-    const det = details[r.id]
-    return s + Number(det?.qty_in_kg ?? 0)
-  }, 0)
 
   const filtered = rowsWithBalance.filter(r => {
     if (filter === 'all')             return true
     if (filter === 'purchase')        return r.entry_type === 'purchase'
     if (filter === 'payment')         return ['purchase_payment', 'supplier_advance', 'purchase_discount'].includes(r.entry_type)
     if (filter === 'pending')         return r.rate_status === 'pending'
-    if (filter === 'opening_balance') return r.entry_type === 'opening_balance'
+    if (filter === 'opening_balance') return r.entry_type === 'opening_balance' || r.entry_type === 'opening_due'
     return true
   })
+
+  // ── Rate finalization ────────────────────────────────────────────────────────
+
+  function openRateModal(r: LedgerRow, isCorrection = false) {
+    const det = details[r.id]
+    setRateModal({
+      txnId:       r.id,
+      txnNo:       r.txn_no,
+      entryDate:   r.entry_date,
+      productName: det?.product_name ?? null,
+      productCode: det?.product_code ?? null,
+      productSize: det?.product_size ?? null,
+      qtyKg:       det?.qty_in_kg ?? 0,
+      description: r.description,
+      reference:   det?.reference ?? null,
+      prevRate:    det?.rate ?? null,
+      isCorrection,
+    })
+    setModalRate(isCorrection && det?.rate != null ? String(det.rate) : '')
+    setModalDisc(det?.discount != null ? String(det.discount) : '')
+    setModalReason('')
+    setSaveError(null)
+  }
+
+  async function handleFinalizeRate() {
+    if (!rateModal || !profile) return
+    const rate     = Number(modalRate)
+    const disc     = Number(modalDisc) || 0
+    if (!rate || rate <= 0) { setSaveError('রেট লিখুন'); return }
+    if (rateModal.isCorrection && !modalReason.trim()) { setSaveError('সংশোধনের কারণ লিখুন'); return }
+
+    setSavingRate(true); setSaveError(null)
+    const amount = rateModal.qtyKg * rate - disc
+
+    // 1. Update transaction
+    const { error: upErr } = await supabase
+      .from('transactions')
+      .update({
+        rate,
+        amount_input: amount,
+        discount:     disc > 0 ? disc : undefined,
+        rate_status: 'confirmed',
+        updated_by:  profile.id,
+        updated_at:  new Date().toISOString(),
+      })
+      .eq('id', rateModal.txnId)
+
+    if (upErr) { setSaveError(upErr.message); setSavingRate(false); return }
+
+    // 2. Insert audit log
+    await supabase.from('rate_audit_log').insert({
+      txn_id:       rateModal.txnId,
+      party_id:     id,
+      action:       rateModal.isCorrection ? 'corrected' : 'finalized',
+      prev_rate:    rateModal.prevRate,
+      new_rate:     rate,
+      prev_amount:  rateModal.isCorrection && rateModal.prevRate != null ? rateModal.qtyKg * rateModal.prevRate : null,
+      new_amount:   amount,
+      qty_kg:       rateModal.qtyKg,
+      reason:       modalReason.trim() || null,
+      performed_by: profile.id,
+    })
+
+    setSavingRate(false)
+    setRateModal(null)
+    fetchData()
+  }
+
+  // ── Modal computed values ────────────────────────────────────────────────────
+  const modalRateNum = Number(modalRate) || 0
+  const modalDiscNum = Number(modalDisc) || 0
+  const modalGross   = rateModal ? rateModal.qtyKg * modalRateNum : 0
+  const modalNet     = modalGross - modalDiscNum
+  const modalPrevAmt = rateModal?.prevRate != null && rateModal.qtyKg ? rateModal.qtyKg * rateModal.prevRate : null
+  const modalDiff    = modalPrevAmt != null ? modalNet - modalPrevAmt : null
 
   // ── Render ──────────────────────────────────────────────────────────────────
 
@@ -195,13 +337,13 @@ export default function SupplierDetail() {
               <p className="text-[10px] text-orange-200 uppercase tracking-widest font-semibold mb-0.5">সাপ্লায়ার স্টেটমেন্ট</p>
               <h1 className="text-lg font-extrabold truncate leading-tight">{party?.name ?? '…'}</h1>
               <div className="flex items-center gap-2 mt-0.5 flex-wrap">
-                {party?.phone && <span className="text-xs text-orange-200">📞 {party.phone}</span>}
+                {party?.phone   && <span className="text-xs text-orange-200">📞 {party.phone}</span>}
                 {party?.address && <span className="text-xs text-orange-200 truncate">📍 {party.address}</span>}
               </div>
             </div>
             {!loading && (
               <button
-                onClick={() => window.print()}
+                onClick={() => window.open(`/ledger/supplier/${id}/print`, '_blank')}
                 className="w-9 h-9 bg-white/20 rounded-full flex items-center justify-center active:bg-white/30 flex-shrink-0"
                 title="প্রিন্ট করুন"
               >
@@ -215,32 +357,45 @@ export default function SupplierDetail() {
           {/* Balance hero */}
           {!loading && (
             <>
-              <div className={`rounded-2xl p-4 mb-3 ${balance > 0 ? 'bg-red-500/30 border border-red-400/30' : balance < 0 ? 'bg-green-500/30 border border-green-400/30' : 'bg-white/10'}`}>
+              {/* Balance card */}
+              <div className={`rounded-2xl p-4 mb-3 ${
+                hasPending && confirmedBalance === 0 ? 'bg-amber-500/30 border border-amber-400/30' :
+                confirmedBalance > 0 ? 'bg-red-500/30 border border-red-400/30' :
+                confirmedBalance < 0 ? 'bg-green-500/30 border border-green-400/30' :
+                'bg-white/10'
+              }`}>
                 <p className="text-xs text-orange-200 mb-1">বর্তমান বকেয়া</p>
-                <p className={`text-3xl font-black tracking-tight ${balance > 0 ? 'text-red-200' : balance < 0 ? 'text-green-200' : 'text-white'}`}>
-                  {balance === 0 ? 'পরিশোধিত' : formatBDT(Math.abs(balance))}
-                </p>
-                <p className={`text-xs font-semibold mt-0.5 ${balance > 0 ? 'text-red-300' : balance < 0 ? 'text-green-300' : 'text-orange-200'}`}>
-                  {balance > 0 ? 'আমরা দেব' : balance < 0 ? 'অগ্রিম আছে' : ''}
-                </p>
+                {hasPending && confirmedBalance === 0 ? (
+                  <p className="text-2xl font-black text-amber-200">রেট নির্ধারণ বাকি ⏳</p>
+                ) : (
+                  <p className={`text-3xl font-black tracking-tight ${
+                    confirmedBalance > 0 ? 'text-red-200' : confirmedBalance < 0 ? 'text-green-200' : 'text-white'
+                  }`}>
+                    {confirmedBalance === 0 && !hasPending ? 'পরিশোধিত' : formatBDT(Math.abs(confirmedBalance))}
+                  </p>
+                )}
+                <p className={`text-xs font-semibold mt-0.5 ${balanceColor}`}>{balanceLabel}</p>
+                {balanceSub && <p className="text-[10px] text-amber-300 mt-0.5">{balanceSub}</p>}
               </div>
+
+              {/* Pending banner */}
+              {hasPending && (
+                <div className="bg-amber-500/25 border border-amber-400/40 rounded-xl px-3 py-2 mb-3 flex items-center justify-between">
+                  <div>
+                    <p className="text-[10px] text-amber-200 font-semibold">রেট নির্ধারণ বাকি</p>
+                    <p className="text-sm font-black text-amber-100">{pendingRows.length}টি এন্ট্রি · {fmtNum(pendingKg)} কেজি</p>
+                  </div>
+                  <span className="text-xl">⏳</span>
+                </div>
+              )}
 
               {/* 2×2 stat grid */}
               <div className="grid grid-cols-2 gap-2 mb-3">
-                <StatTile label="মোট ক্রয়"      value={formatBDT(totalPurchases)} sub={totalKg > 0 ? `${fmtNum(totalKg)} কেজি` : undefined} color="text-red-200" />
-                <StatTile label="মোট পরিশোধ"    value={formatBDT(totalPayments)}  color="text-green-200" />
-                <StatTile label="ক্রয় ছাড়"      value={totalDiscounts > 0 ? formatBDT(totalDiscounts) : '—'} color="text-purple-200" />
-                <StatTile label="অগ্রিম"         value={totalAdvance > 0 ? formatBDT(totalAdvance) : '—'}    color="text-blue-200" />
+                <StatTile label="মোট ক্রয় (নির্ধারিত)"  value={formatBDT(confirmedPurchaseAmt)} sub={totalKg > 0 ? `${fmtNum(totalKg)} কেজি` : undefined} color="text-red-200" />
+                <StatTile label="মোট পরিশোধ"             value={formatBDT(totalPayments)}  color="text-green-200" />
+                <StatTile label="ক্রয় ছাড়"               value={totalDiscounts > 0 ? formatBDT(totalDiscounts) : '—'} color="text-purple-200" />
+                <StatTile label="অগ্রিম"                  value={totalAdvance > 0 ? formatBDT(totalAdvance) : '—'}    color="text-blue-200" />
               </div>
-              {pendingRows.length > 0 && (
-                <div className="bg-amber-500/30 border border-amber-400/40 rounded-xl px-3 py-2 mb-3 flex items-center justify-between">
-                  <div>
-                    <p className="text-[10px] text-amber-200 font-semibold">রেট বাকি</p>
-                    <p className="text-sm font-black text-amber-100">{pendingRows.length}টি এন্ট্রি · {fmtNum(pendingKg)} কেজি</p>
-                  </div>
-                  <span className="text-lg">⏳</span>
-                </div>
-              )}
 
               {/* Meta row */}
               <div className="flex items-center justify-between text-[10px] text-orange-300 px-1">
@@ -268,7 +423,9 @@ export default function SupplierDetail() {
               className={`flex-shrink-0 px-3 py-1.5 rounded-full text-xs font-semibold transition-colors ${
                 filter === k
                   ? k === 'pending' ? 'bg-amber-500 text-white shadow-sm' : 'bg-orange-600 text-white shadow-sm'
-                  : k === 'pending' && pendingRows.length > 0 ? 'bg-amber-50 text-amber-700 border border-amber-200' : 'bg-gray-100 text-gray-500 active:bg-gray-200'
+                  : k === 'pending' && pendingRows.length > 0
+                    ? 'bg-amber-50 text-amber-700 border border-amber-300'
+                    : 'bg-gray-100 text-gray-500 active:bg-gray-200'
               }`}
             >
               {l}
@@ -306,8 +463,11 @@ export default function SupplierDetail() {
               const det      = details[r.id]
               const qty      = det?.qty_in_kg ?? det?.qty_out_kg ?? null
               const rate     = det?.rate ?? null
+              const isPending = r.rate_status === 'pending'
+              const isPurchase = r.entry_type === 'purchase'
               const gross    = qty != null && rate != null ? qty * rate : null
               const discount = det?.discount ?? null
+              const net      = gross != null ? gross - (discount ?? 0) : null
               const isDebit  = Number(r.debit) > 0
               const weOwe    = r.running_balance > 0
               const style    = TYPE_STYLE[r.entry_type] ?? TYPE_STYLE.opening_balance
@@ -316,10 +476,10 @@ export default function SupplierDetail() {
               const showMonth = !prevRow || fmtMonth(prevRow.entry_date) !== fmtMonth(r.entry_date)
 
               return (
-                <div key={r.id}>
+                <div key={r.id ?? idx}>
 
                   {/* Month divider */}
-                  {showMonth && (
+                  {showMonth && r.entry_date && (
                     <div className="flex items-center gap-2 pt-2 pb-1">
                       <div className="flex-1 h-px bg-gray-200" />
                       <span className="text-[10px] text-gray-400 font-semibold uppercase tracking-wide px-1">
@@ -330,23 +490,30 @@ export default function SupplierDetail() {
                   )}
 
                   {/* ── Transaction card ── */}
-                  <div className={`rounded-2xl border overflow-hidden shadow-sm ${style.border} bg-white`}>
+                  <div className={`rounded-2xl border overflow-hidden shadow-sm ${
+                    isPending ? 'border-amber-300 ring-1 ring-amber-200' : style.border
+                  } bg-white`}>
 
                     {/* Card header strip */}
-                    <div className={`${style.bg} px-4 py-2.5 flex items-center justify-between gap-3`}>
+                    <div className={`${isPending ? 'bg-amber-50' : style.bg} px-4 py-2.5 flex items-center justify-between gap-3`}>
                       <div className="flex items-center gap-2">
                         <span className="text-base">{style.icon}</span>
                         <div>
-                          <span className={`text-xs font-bold ${style.text}`}>
-                            {ENTRY_TYPE_BN[r.entry_type] ?? r.entry_type}
-                          </span>
-                          {r.rate_status === 'pending' && (
-                            <span className="ml-2 text-[9px] bg-amber-100 text-amber-700 font-bold px-1.5 py-0.5 rounded-full">রেট বাকি</span>
-                          )}
-                          <p className="text-[10px] text-gray-400 mt-0.5">{fmtDate(r.entry_date)}</p>
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <span className={`text-xs font-bold ${isPending ? 'text-amber-700' : style.text}`}>
+                              {ENTRY_TYPE_BN[r.entry_type] ?? r.entry_type}
+                            </span>
+                            {isPending && (
+                              <span className="text-[9px] bg-amber-200 text-amber-800 font-bold px-1.5 py-0.5 rounded-full">⏳ রেট বাকি</span>
+                            )}
+                            {!isPending && isPurchase && (
+                              <span className="text-[9px] bg-green-100 text-green-700 font-bold px-1.5 py-0.5 rounded-full">🔒 নির্ধারিত</span>
+                            )}
+                          </div>
+                          <p className="text-[10px] text-gray-400 mt-0.5">{r.entry_date ? fmtDate(r.entry_date) : 'প্রারম্ভিক'}</p>
                         </div>
                       </div>
-                      <p className={`text-[10px] font-mono text-gray-400`}>{r.txn_no}</p>
+                      <p className="text-[10px] font-mono text-gray-400">{r.txn_no}</p>
                     </div>
 
                     {/* Card body */}
@@ -359,8 +526,12 @@ export default function SupplierDetail() {
                             {det?.product_name && (
                               <p className="text-sm font-bold text-gray-800">
                                 {det.product_name}
-                                {det.product_code && <span className="text-gray-400 font-normal text-xs"> · {det.product_code}</span>}
+                                {det.product_size && <span className="text-gray-500 font-medium text-xs"> · {det.product_size}</span>}
+                                {det.product_code && <span className="text-gray-400 font-normal text-xs"> ({det.product_code})</span>}
                               </p>
+                            )}
+                            {det?.reference && (
+                              <p className="text-xs text-blue-600 mt-0.5">চালান: {det.reference}</p>
                             )}
                             {det?.bundle_count != null && det.bundle_count > 0 && (
                               <p className="text-xs text-gray-400 mt-0.5">{fmtNum(det.bundle_count)}টি বান্ডেল</p>
@@ -375,50 +546,62 @@ export default function SupplierDetail() {
                       )}
 
                       {/* Calculation breakdown */}
-                      {(gross != null || discount != null || true) && (
-                        <div className="bg-gray-50 rounded-xl px-3 py-2.5 space-y-1.5">
-                          {gross != null && (
-                            <CalcRow
-                              label={`${fmtNum(qty!)} কেজি × ${formatBDT(rate!)}`}
-                              value={formatBDT(gross)}
-                              valueClass="text-gray-700"
-                            />
-                          )}
-                          {discount != null && discount > 0 && (
-                            <CalcRow label="ছাড়" value={`− ${formatBDT(discount)}`} valueClass="text-purple-600 font-semibold" />
-                          )}
-                          {(gross != null || discount != null) && (
-                            <div className="border-t border-gray-200 pt-1.5 mt-1">
+                      <div className={`rounded-xl px-3 py-2.5 space-y-1.5 ${isPending ? 'bg-amber-50 border border-amber-200' : 'bg-gray-50'}`}>
+                        {isPurchase && isPending ? (
+                          // Pending rate display
+                          <>
+                            <CalcRow label="প্রতি কেজি রেট" value="অনির্ধারিত" valueClass="text-amber-700 font-bold" />
+                            {qty != null && qty > 0 && (
                               <CalcRow
-                                label="নিট পরিমাণ"
+                                label={`${fmtNum(qty)} কেজি × ?`}
+                                value="নির্ধারণ হয়নি"
+                                valueClass="text-amber-700 font-bold"
+                              />
+                            )}
+                            <div className="border-t border-amber-200 pt-1.5 mt-1">
+                              <CalcRow label="মোট বিল" value="রেট নির্ধারণের পর" valueClass="text-amber-700 font-semibold text-sm" labelClass="font-semibold text-amber-800" />
+                            </div>
+                          </>
+                        ) : (
+                          // Confirmed/payment display
+                          <>
+                            {gross != null && (
+                              <CalcRow
+                                label={`${fmtNum(qty!)} কেজি × ${formatBDT(rate!)}`}
+                                value={formatBDT(gross)}
+                                valueClass="text-gray-700"
+                              />
+                            )}
+                            {discount != null && discount > 0 && (
+                              <CalcRow label="ছাড়" value={`− ${formatBDT(discount)}`} valueClass="text-purple-600 font-semibold" />
+                            )}
+                            {(gross != null || discount != null) ? (
+                              <div className="border-t border-gray-200 pt-1.5 mt-1">
+                                <CalcRow
+                                  label="নিট পরিমাণ"
+                                  value={formatBDT(net ?? (isDebit ? r.debit : r.credit))}
+                                  valueClass={`font-black text-sm ${isDebit ? 'text-red-700' : 'text-green-700'}`}
+                                  labelClass="font-semibold text-gray-700"
+                                />
+                              </div>
+                            ) : (
+                              <CalcRow
+                                label={isDebit ? 'ডেবিট' : 'ক্রেডিট'}
                                 value={formatBDT(isDebit ? r.debit : r.credit)}
                                 valueClass={`font-black text-sm ${isDebit ? 'text-red-700' : 'text-green-700'}`}
                                 labelClass="font-semibold text-gray-700"
                               />
-                            </div>
-                          )}
-                          {!(gross != null || (discount != null && discount > 0)) && (
-                            <CalcRow
-                              label={isDebit ? 'ডেবিট' : 'ক্রেডিট'}
-                              value={formatBDT(isDebit ? r.debit : r.credit)}
-                              valueClass={`font-black text-sm ${isDebit ? 'text-red-700' : 'text-green-700'}`}
-                              labelClass="font-semibold text-gray-700"
-                            />
-                          )}
-                        </div>
-                      )}
+                            )}
+                          </>
+                        )}
+                      </div>
 
                       {/* Payment + reference row */}
-                      {(det?.payment_account || det?.reference || r.description) && (
+                      {(det?.payment_account || r.description) && (
                         <div className="flex flex-wrap gap-1.5">
                           {det?.payment_account && (
                             <span className="text-[10px] bg-green-50 text-green-700 font-semibold px-2.5 py-1 rounded-full border border-green-100">
                               💳 {det.payment_account}
-                            </span>
-                          )}
-                          {det?.reference && (
-                            <span className="text-[10px] bg-gray-100 text-gray-600 font-semibold px-2.5 py-1 rounded-full">
-                              # {det.reference}
                             </span>
                           )}
                           {r.description && (
@@ -429,18 +612,42 @@ export default function SupplierDetail() {
                         </div>
                       )}
 
-                      {/* Running balance footer */}
-                      <div className={`flex items-center justify-between pt-2 border-t ${weOwe ? 'border-red-100' : 'border-green-100'}`}>
-                        <p className="text-[10px] text-gray-400">এই এন্ট্রির পর ব্যালেন্স</p>
-                        <div className="text-right">
-                          <span className={`text-sm font-black ${weOwe ? 'text-red-700' : 'text-green-700'}`}>
-                            {formatBDT(Math.abs(r.running_balance))}
-                          </span>
-                          <span className={`ml-1.5 text-[10px] font-bold px-2 py-0.5 rounded-full ${weOwe ? 'bg-red-100 text-red-700' : 'bg-green-100 text-green-700'}`}>
-                            {weOwe ? 'দেনা' : 'অগ্রিম'}
-                          </span>
+                      {/* Rate finalization button (super admin only, pending purchases) */}
+                      {isSuperAdmin && isPurchase && isPending && (
+                        <button
+                          onClick={() => openRateModal(r)}
+                          className="w-full bg-amber-500 text-white text-sm font-bold py-2.5 rounded-xl active:bg-amber-600 flex items-center justify-center gap-2"
+                        >
+                          <span>✏️</span>
+                          <span>রেট নির্ধারণ করুন</span>
+                        </button>
+                      )}
+
+                      {/* Rate correction button (super admin, confirmed purchases) */}
+                      {isSuperAdmin && isPurchase && !isPending && (
+                        <button
+                          onClick={() => openRateModal(r, true)}
+                          className="w-full bg-gray-100 text-gray-500 text-xs font-semibold py-2 rounded-xl active:bg-gray-200 flex items-center justify-center gap-1.5"
+                        >
+                          <span>🔧</span>
+                          <span>রেট সংশোধন করুন</span>
+                        </button>
+                      )}
+
+                      {/* Running balance footer (hide for pending purchases) */}
+                      {!isPending && (
+                        <div className={`flex items-center justify-between pt-2 border-t ${weOwe ? 'border-red-100' : 'border-green-100'}`}>
+                          <p className="text-[10px] text-gray-400">এই এন্ট্রির পর ব্যালেন্স</p>
+                          <div className="text-right">
+                            <span className={`text-sm font-black ${weOwe ? 'text-red-700' : 'text-green-700'}`}>
+                              {formatBDT(Math.abs(r.running_balance))}
+                            </span>
+                            <span className={`ml-1.5 text-[10px] font-bold px-2 py-0.5 rounded-full ${weOwe ? 'bg-red-100 text-red-700' : 'bg-green-100 text-green-700'}`}>
+                              {weOwe ? 'দেনা' : 'অগ্রিম'}
+                            </span>
+                          </div>
                         </div>
-                      </div>
+                      )}
 
                     </div>
                   </div>
@@ -449,27 +656,42 @@ export default function SupplierDetail() {
             })}
 
             {/* ── Closing balance card ── */}
-            <div className={`rounded-2xl p-4 mt-2 border ${balance > 0 ? 'bg-red-50 border-red-200' : balance < 0 ? 'bg-green-50 border-green-200' : 'bg-gray-50 border-gray-200'}`}>
+            <div className={`rounded-2xl p-4 mt-2 border ${
+              hasPending && confirmedBalance === 0 ? 'bg-amber-50 border-amber-200' :
+              confirmedBalance > 0 ? 'bg-red-50 border-red-200' :
+              confirmedBalance < 0 ? 'bg-green-50 border-green-200' :
+              'bg-gray-50 border-gray-200'
+            }`}>
               <p className="text-xs text-gray-500 font-semibold mb-3">সমাপনী হিসাব</p>
               <div className="space-y-1.5 mb-3">
-                <CalcRow label="মোট ক্রয়"    value={formatBDT(totalPurchases)}  valueClass="text-red-700 font-bold" />
-                <CalcRow label="মোট পরিশোধ"  value={`− ${formatBDT(totalPayments)}`}  valueClass="text-green-700 font-semibold" />
+                <CalcRow label="মোট ক্রয় (নির্ধারিত)" value={formatBDT(confirmedPurchaseAmt)} valueClass="text-red-700 font-bold" />
+                <CalcRow label="মোট পরিশোধ"             value={`− ${formatBDT(totalPayments)}`}  valueClass="text-green-700 font-semibold" />
                 {totalDiscounts > 0 && <CalcRow label="ক্রয় ছাড়" value={`− ${formatBDT(totalDiscounts)}`} valueClass="text-purple-700 font-semibold" />}
                 {totalAdvance   > 0 && <CalcRow label="অগ্রিম"    value={`− ${formatBDT(totalAdvance)}`}   valueClass="text-blue-700 font-semibold" />}
+                {hasPending && (
+                  <div className="bg-amber-100 rounded-lg px-3 py-2 mt-1">
+                    <CalcRow label={`রেট বাকি (${pendingRows.length}টি এন্ট্রি)`} value={`${fmtNum(pendingKg)} কেজি`} valueClass="text-amber-700 font-bold" labelClass="text-amber-800 font-semibold" />
+                  </div>
+                )}
               </div>
-              <div className={`border-t pt-3 flex items-center justify-between ${balance > 0 ? 'border-red-200' : 'border-green-200'}`}>
+              <div className={`border-t pt-3 flex items-center justify-between ${
+                hasPending && confirmedBalance === 0 ? 'border-amber-200' :
+                confirmedBalance > 0 ? 'border-red-200' : 'border-green-200'
+              }`}>
                 <div>
-                  <p className={`text-xl font-black ${balance > 0 ? 'text-red-700' : balance < 0 ? 'text-green-700' : 'text-gray-500'}`}>
-                    {balance === 0 ? 'পরিশোধিত' : formatBDT(Math.abs(balance))}
+                  <p className={`text-xl font-black ${
+                    hasPending && confirmedBalance === 0 ? 'text-amber-700' :
+                    confirmedBalance > 0 ? 'text-red-700' : confirmedBalance < 0 ? 'text-green-700' : 'text-gray-500'
+                  }`}>
+                    {hasPending && confirmedBalance === 0 ? 'রেট নির্ধারণ বাকি' :
+                     confirmedBalance === 0 ? 'পরিশোধিত' : formatBDT(Math.abs(confirmedBalance))}
                   </p>
-                  <p className={`text-xs font-semibold ${balance > 0 ? 'text-red-500' : balance < 0 ? 'text-green-500' : 'text-gray-400'}`}>
-                    {balance > 0 ? 'আমরা দেব' : balance < 0 ? 'অগ্রিম আছে' : ''}
-                  </p>
+                  <p className={`text-xs font-semibold ${balanceColor.replace('text-', 'text-')}`}>{balanceLabel}</p>
                 </div>
                 {totalKg > 0 && (
                   <div className="text-right">
                     <p className="text-sm font-bold text-gray-700">{fmtNum(totalKg)} কেজি</p>
-                    <p className="text-[10px] text-gray-400">মোট ক্রয়</p>
+                    <p className="text-[10px] text-gray-400">মোট গ্রহণ</p>
                   </div>
                 )}
               </div>
@@ -478,102 +700,132 @@ export default function SupplierDetail() {
         )}
       </div>
 
-      {/* ── Print area (hidden on screen, shown on print) ── */}
-      {!loading && party && (() => {
-        const printSummary: SummaryItem[] = [
-          { label: 'মোট ক্রয়',         value: formatBDT(totalPurchases) },
-          { label: 'মোট পরিশোধ',       value: formatBDT(totalPayments) },
-          { label: 'ক্রয় ছাড়',         value: totalDiscounts > 0 ? formatBDT(totalDiscounts) : '—' },
-          { label: 'সাপ্লায়ার অগ্রিম', value: totalAdvance > 0 ? formatBDT(totalAdvance) : '—' },
-          { label: 'মোট ক্রয় (কেজি)',  value: totalKg > 0 ? `${fmtNum(totalKg)} কেজি` : '—' },
-          { label: 'মোট লেনদেন',        value: `${rows.length}টি` },
-          { label: 'প্রথম লেনদেন',      value: firstDate ? fmtDate(firstDate) : '—' },
-          { label: 'শেষ লেনদেন',        value: lastDate  ? fmtDate(lastDate)  : '—' },
-          {
-            label: 'বর্তমান বকেয়া',
-            value: balance === 0 ? 'পরিশোধিত' : `${formatBDT(Math.abs(balance))} (${balance > 0 ? 'আমরা দেব' : 'অগ্রিম'})`,
-            highlight: true,
-          },
-        ]
+      {/* ── Print statement (embedded, hidden on screen) ── */}
+      <div id="print-area" style={{ display: 'none' }}>
+        {/* Minimal print fallback — main print goes via /print route */}
+        <div style={{ textAlign: 'center', padding: 40, fontFamily: 'Arial' }}>
+          <p style={{ fontSize: 20, fontWeight: 900 }}>AMA METAL — GI Wire Factory</p>
+          <p style={{ fontSize: 14 }}>সাপ্লায়ার স্টেটমেন্ট: {party?.name}</p>
+          <p style={{ marginTop: 20, color: '#888' }}>
+            বিস্তারিত প্রিন্টের জন্য প্রিন্ট বাটনে ক্লিক করুন (নতুন ট্যাব খুলবে)
+          </p>
+        </div>
+      </div>
 
-        const printCols: PrintColumn[] = [
-          { label: 'তারিখ',         align: 'left',  width: '8%'  },
-          { label: 'TXN নং',        align: 'left',  width: '9%'  },
-          { label: 'ধরন',           align: 'left',  width: '7%'  },
-          { label: 'পণ্য / আইটেম', align: 'left',  width: '10%' },
-          { label: 'পরিমাণ KG',    align: 'right', width: '7%'  },
-          { label: 'রেট',           align: 'right', width: '7%'  },
-          { label: 'মোট পরিমাণ',   align: 'right', width: '8%'  },
-          { label: 'ছাড়',           align: 'right', width: '6%'  },
-          { label: 'নিট পরিমাণ',   align: 'right', width: '8%'  },
-          { label: 'নগদ/ব্যাংক',   align: 'right', width: '8%'  },
-          { label: 'রেফারেন্স',    align: 'left',  width: '7%'  },
-          { label: 'বিবরণ',         align: 'left',  width: '9%'  },
-          { label: 'চলমান ব্যালেন্স', align: 'right', width: '8%' },
-          { label: 'অবস্থা',        align: 'center', width: '5%' },
-        ]
+      {/* ── Rate Finalization Modal ── */}
+      {rateModal && (
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center">
+          {/* Backdrop */}
+          <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" onClick={() => setRateModal(null)} />
 
-        const printRows: PrintRow[] = []
-        let prevMonth = ''
-        rowsWithBalance.forEach((r, idx) => {
-          const month = fmtMonth(r.entry_date)
-          if (month !== prevMonth) {
-            printRows.push({ cells: [month], divider: true })
-            prevMonth = month
-          }
-          const det   = details[r.id]
-          const qty   = det?.qty_in_kg ?? det?.qty_out_kg ?? null
-          const rate  = det?.rate ?? null
-          const gross = qty != null && rate != null ? qty * rate : null
-          const disc  = det?.discount ?? null
-          const isD   = Number(r.debit) > 0
-          const owe   = r.running_balance > 0
-          printRows.push({
-            shade: idx % 2 === 0,
-            cells: [
-              fmtDate(r.entry_date),
-              r.txn_no,
-              ENTRY_TYPE_BN[r.entry_type] ?? r.entry_type,
-              det?.product_name ? `${det.product_name}${det.product_code ? ` (${det.product_code})` : ''}` : null,
-              qty != null && qty > 0 ? fmtNum(qty) : null,
-              rate != null ? formatBDT(rate) : null,
-              gross != null ? formatBDT(gross) : null,
-              disc != null && disc > 0 ? formatBDT(disc) : null,
-              formatBDT(isD ? r.debit : r.credit),
-              det?.payment_account ?? null,
-              det?.reference ?? null,
-              r.description ?? null,
-              formatBDT(Math.abs(r.running_balance)),
-              owe ? 'দেনা' : 'অগ্রিম',
-            ],
-          })
-        })
+          {/* Sheet */}
+          <div className="relative w-full max-w-[430px] bg-white rounded-t-3xl sm:rounded-2xl shadow-2xl max-h-[90vh] overflow-y-auto">
+            <div className={`px-4 pt-5 pb-4 ${rateModal.isCorrection ? 'bg-red-700' : 'bg-amber-700'} text-white rounded-t-3xl sm:rounded-t-2xl`}>
+              <div className="flex items-center justify-between mb-1">
+                <p className="text-xs font-semibold opacity-70 uppercase tracking-widest">
+                  {rateModal.isCorrection ? 'রেট সংশোধন' : 'রেট নির্ধারণ'}
+                </p>
+                <button onClick={() => setRateModal(null)} className="w-7 h-7 bg-white/20 rounded-full flex items-center justify-center text-sm active:bg-white/30">✕</button>
+              </div>
+              <p className="text-lg font-extrabold">{party?.name}</p>
+            </div>
 
-        const printFooter = [
-          'সমাপনী', '', '', '',
-          totalKg > 0 ? fmtNum(totalKg) : '',
-          '', formatBDT(totalPurchases),
-          totalDiscounts > 0 ? formatBDT(totalDiscounts) : '',
-          formatBDT(totalDebit),
-          formatBDT(totalCredit),
-          '', '',
-          formatBDT(Math.abs(balance)),
-          balance > 0 ? 'দেনা' : 'অগ্রিম',
-        ]
+            <div className="px-4 py-4 space-y-3">
+              {/* Transaction info */}
+              <div className="bg-gray-50 rounded-2xl p-3 space-y-1.5 text-sm">
+                <InfoRow label="TXN নং"    value={rateModal.txnNo} />
+                <InfoRow label="তারিখ"     value={fmtDate(rateModal.entryDate)} />
+                {rateModal.productName && (
+                  <InfoRow label="পণ্য"
+                    value={`${rateModal.productName}${rateModal.productSize ? ' · ' + rateModal.productSize : ''}`} />
+                )}
+                {rateModal.reference && <InfoRow label="চালান" value={rateModal.reference} />}
+                <InfoRow label="পরিমাণ"   value={`${fmtNum(rateModal.qtyKg)} কেজি`} />
+                {rateModal.isCorrection && rateModal.prevRate != null && (
+                  <InfoRow label="আগের রেট" value={formatBDT(rateModal.prevRate) + '/কেজি'} valueClass="text-red-600" />
+                )}
+              </div>
 
-        return (
-          <PrintStatement
-            title="সাপ্লায়ার স্টেটমেন্ট"
-            partyName={party.name}
-            partyPhone={party.phone}
-            partyAddress={party.address}
-            summaryItems={printSummary}
-            columns={printCols}
-            rows={printRows}
-            footerCells={printFooter}
-          />
-        )
-      })()}
+              {/* Rate input */}
+              <div>
+                <label className="block text-xs font-bold text-gray-700 mb-1.5">প্রতি কেজি রেট (৳) *</label>
+                <input
+                  type="number" min="0" step="0.01"
+                  value={modalRate}
+                  onChange={e => setModalRate(e.target.value)}
+                  placeholder="যেমন: 76.50"
+                  className="w-full border-2 border-amber-300 rounded-xl px-3 py-3 text-lg font-bold focus:outline-none focus:border-amber-500 text-center"
+                  autoFocus
+                />
+              </div>
+
+              {/* Discount */}
+              <div>
+                <label className="block text-xs font-bold text-gray-700 mb-1.5">ছাড় / সমন্বয় (৳)</label>
+                <input
+                  type="number" min="0" step="0.01"
+                  value={modalDisc}
+                  onChange={e => setModalDisc(e.target.value)}
+                  placeholder="0"
+                  className="w-full border border-gray-200 rounded-xl px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-amber-400"
+                />
+              </div>
+
+              {/* Live calculation */}
+              {modalRateNum > 0 && (
+                <div className="bg-amber-50 border border-amber-200 rounded-2xl p-3 space-y-1.5">
+                  <CalcRow label={`${fmtNum(rateModal.qtyKg)} কেজি × ৳${modalRateNum}`} value={formatBDT(modalGross)} valueClass="text-gray-700" />
+                  {modalDiscNum > 0 && <CalcRow label="ছাড়" value={`− ${formatBDT(modalDiscNum)}`} valueClass="text-purple-600" />}
+                  <div className="border-t border-amber-300 pt-1.5">
+                    <CalcRow label="মোট বিল" value={formatBDT(modalNet)} valueClass="text-xl font-black text-amber-800" labelClass="font-bold text-amber-900" />
+                  </div>
+                  {rateModal.isCorrection && modalPrevAmt != null && modalDiff != null && (
+                    <div className="border-t border-amber-300 pt-1.5">
+                      <CalcRow
+                        label="পার্থক্য"
+                        value={`${modalDiff >= 0 ? '+' : ''}${formatBDT(modalDiff)}`}
+                        valueClass={`font-bold ${modalDiff >= 0 ? 'text-red-600' : 'text-green-600'}`}
+                      />
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* Reason (correction only) */}
+              {rateModal.isCorrection && (
+                <div>
+                  <label className="block text-xs font-bold text-gray-700 mb-1.5">সংশোধনের কারণ *</label>
+                  <textarea
+                    value={modalReason}
+                    onChange={e => setModalReason(e.target.value)}
+                    rows={2}
+                    placeholder="কেন রেট পরিবর্তন করা হচ্ছে?"
+                    className="w-full border border-gray-300 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-400 resize-none"
+                  />
+                </div>
+              )}
+
+              {saveError && (
+                <p className="text-xs text-red-600 bg-red-50 rounded-xl px-3 py-2">⚠️ {saveError}</p>
+              )}
+
+              {/* Confirm button */}
+              <button
+                onClick={handleFinalizeRate}
+                disabled={savingRate || !modalRate}
+                className={`w-full py-3.5 rounded-2xl text-sm font-bold text-white transition-all disabled:opacity-50 ${
+                  rateModal.isCorrection ? 'bg-red-700 active:bg-red-800' : 'bg-amber-600 active:bg-amber-700'
+                }`}
+              >
+                {savingRate ? 'সংরক্ষণ হচ্ছে…' : rateModal.isCorrection ? '✓ সংশোধন নিশ্চিত করুন ও লক করুন' : '✓ রেট নিশ্চিত করুন ও লক করুন'}
+              </button>
+              <p className="text-[10px] text-center text-gray-400">
+                🔒 নিশ্চিত করার পর রেট স্বয়ংক্রিয়ভাবে লক হয়ে যাবে
+              </p>
+            </div>
+          </div>
+        </div>
+      )}
     </MobileLayout>
   )
 }
@@ -597,6 +849,15 @@ function CalcRow({ label, value, valueClass = 'text-gray-700', labelClass = 'tex
     <div className="flex items-center justify-between gap-3">
       <span className={`text-xs ${labelClass}`}>{label}</span>
       <span className={`text-xs text-right ${valueClass}`}>{value}</span>
+    </div>
+  )
+}
+
+function InfoRow({ label, value, valueClass = 'text-gray-800' }: { label: string; value: string; valueClass?: string }) {
+  return (
+    <div className="flex items-start justify-between gap-3">
+      <span className="text-xs text-gray-400 flex-shrink-0">{label}</span>
+      <span className={`text-xs font-semibold text-right ${valueClass}`}>{value}</span>
     </div>
   )
 }
