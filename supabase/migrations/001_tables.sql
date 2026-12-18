@@ -1,6 +1,7 @@
 -- =============================================================================
 -- 001_tables.sql
 -- AMA Metal GI Wire Factory — Full Schema
+-- PostgreSQL 15 / Supabase
 -- =============================================================================
 
 -- Extensions
@@ -74,22 +75,22 @@ CREATE INDEX IF NOT EXISTS idx_audit_log_created_at   ON audit_log(created_at DE
 -- PARTIES
 -- =============================================================================
 CREATE TABLE IF NOT EXISTS parties (
-    id          uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-    name        text NOT NULL,
-    phone       text,
-    address     text,
-    type        text NOT NULL
-                    CHECK (type IN (
-                        'supplier','customer','worker','outside_labour',
-                        'bhatti_owner','driver','lender','investor',
-                        'borrower','internal'
-                    )),
+    id           uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    name         text NOT NULL,
+    phone        text,
+    address      text,
+    type         text NOT NULL
+                     CHECK (type IN (
+                         'supplier','customer','worker','outside_labour',
+                         'bhatti_owner','driver','lender','investor',
+                         'borrower','internal'
+                     )),
     opening_due  numeric NOT NULL DEFAULT 0,
     credit_limit numeric NOT NULL DEFAULT 0,
-    status      text NOT NULL DEFAULT 'active'
-                    CHECK (status IN ('active','inactive')),
-    created_by  uuid REFERENCES profiles(id),
-    created_at  timestamptz NOT NULL DEFAULT now()
+    status       text NOT NULL DEFAULT 'active'
+                     CHECK (status IN ('active','inactive')),
+    created_by   uuid REFERENCES profiles(id),
+    created_at   timestamptz NOT NULL DEFAULT now()
 );
 
 -- Case-insensitive unique index on parties.name
@@ -182,7 +183,7 @@ CREATE TABLE IF NOT EXISTS cost_centers (
 );
 
 -- =============================================================================
--- TRANSACTIONS  (Cashbook)
+-- TRANSACTIONS  (Cashbook — the central table)
 -- =============================================================================
 CREATE TABLE IF NOT EXISTS transactions (
     id                  uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -233,16 +234,16 @@ CREATE TABLE IF NOT EXISTS transactions (
     updated_at          timestamptz NOT NULL DEFAULT now()
 );
 
-CREATE INDEX IF NOT EXISTS idx_txn_entry_date     ON transactions(entry_date DESC);
-CREATE INDEX IF NOT EXISTS idx_txn_entry_type     ON transactions(entry_type);
-CREATE INDEX IF NOT EXISTS idx_txn_party_id       ON transactions(party_id);
-CREATE INDEX IF NOT EXISTS idx_txn_product_id     ON transactions(product_id);
-CREATE INDEX IF NOT EXISTS idx_txn_material_id    ON transactions(material_id);
-CREATE INDEX IF NOT EXISTS idx_txn_rate_status    ON transactions(rate_status);
-CREATE INDEX IF NOT EXISTS idx_txn_is_deleted     ON transactions(is_deleted);
-CREATE INDEX IF NOT EXISTS idx_txn_payment_acct   ON transactions(payment_account_id);
-CREATE INDEX IF NOT EXISTS idx_txn_created_by     ON transactions(created_by);
-CREATE INDEX IF NOT EXISTS idx_txn_no             ON transactions(txn_no);
+CREATE INDEX IF NOT EXISTS idx_txn_entry_date   ON transactions(entry_date DESC);
+CREATE INDEX IF NOT EXISTS idx_txn_entry_type   ON transactions(entry_type);
+CREATE INDEX IF NOT EXISTS idx_txn_party_id     ON transactions(party_id);
+CREATE INDEX IF NOT EXISTS idx_txn_product_id   ON transactions(product_id);
+CREATE INDEX IF NOT EXISTS idx_txn_material_id  ON transactions(material_id);
+CREATE INDEX IF NOT EXISTS idx_txn_rate_status  ON transactions(rate_status);
+CREATE INDEX IF NOT EXISTS idx_txn_is_deleted   ON transactions(is_deleted);
+CREATE INDEX IF NOT EXISTS idx_txn_payment_acct ON transactions(payment_account_id);
+CREATE INDEX IF NOT EXISTS idx_txn_created_by   ON transactions(created_by);
+CREATE INDEX IF NOT EXISTS idx_txn_no           ON transactions(txn_no);
 
 -- =============================================================================
 -- PRODUCTION LOG
@@ -262,8 +263,8 @@ CREATE TABLE IF NOT EXISTS production_log (
     UNIQUE (entry_date, product_id)
 );
 
-CREATE INDEX IF NOT EXISTS idx_prod_log_entry_date  ON production_log(entry_date DESC);
-CREATE INDEX IF NOT EXISTS idx_prod_log_product_id  ON production_log(product_id);
+CREATE INDEX IF NOT EXISTS idx_prod_log_entry_date ON production_log(entry_date DESC);
+CREATE INDEX IF NOT EXISTS idx_prod_log_product_id ON production_log(product_id);
 
 -- =============================================================================
 -- BHATTI LOG (outside bhatti)
@@ -329,8 +330,8 @@ CREATE INDEX IF NOT EXISTS idx_salary_history_effective_from ON salary_history(e
 -- =============================================================================
 CREATE TABLE IF NOT EXISTS attendance_weekly (
     id                 uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-    week_start         date NOT NULL,
-    week_end           date NOT NULL,
+    week_start         date NOT NULL,  -- Saturday
+    week_end           date NOT NULL,  -- Friday
     worker_id          uuid NOT NULL REFERENCES workers(id) ON DELETE CASCADE,
     days_worked        numeric NOT NULL DEFAULT 0,
     friday_extra_days  numeric NOT NULL DEFAULT 0,
@@ -344,11 +345,11 @@ CREATE INDEX IF NOT EXISTS idx_att_weekly_worker_id  ON attendance_weekly(worker
 CREATE INDEX IF NOT EXISTS idx_att_weekly_week_start ON attendance_weekly(week_start DESC);
 
 -- =============================================================================
--- ATTENDANCE MONTHLY
+-- ATTENDANCE MONTHLY (staff)
 -- =============================================================================
 CREATE TABLE IF NOT EXISTS attendance_monthly (
     id           uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-    month        date NOT NULL,
+    month        date NOT NULL,  -- first of month
     worker_id    uuid NOT NULL REFERENCES workers(id) ON DELETE CASCADE,
     absent_days  numeric NOT NULL DEFAULT 0,
     bonus        numeric NOT NULL DEFAULT 0,
@@ -479,7 +480,7 @@ CREATE INDEX IF NOT EXISTS idx_psc_product_id  ON physical_stock_counts(product_
 CREATE INDEX IF NOT EXISTS idx_psc_material_id ON physical_stock_counts(material_id);
 
 -- =============================================================================
--- TRIGGERS: updated_at auto-update
+-- TRIGGER: updated_at auto-update
 -- =============================================================================
 CREATE OR REPLACE FUNCTION trg_set_updated_at()
 RETURNS trigger LANGUAGE plpgsql AS $$
@@ -489,25 +490,21 @@ BEGIN
 END;
 $$;
 
--- profiles
 DROP TRIGGER IF EXISTS trg_profiles_updated_at ON profiles;
 CREATE TRIGGER trg_profiles_updated_at
     BEFORE UPDATE ON profiles
     FOR EACH ROW EXECUTE FUNCTION trg_set_updated_at();
 
--- permissions
 DROP TRIGGER IF EXISTS trg_permissions_updated_at ON permissions;
 CREATE TRIGGER trg_permissions_updated_at
     BEFORE UPDATE ON permissions
     FOR EACH ROW EXECUTE FUNCTION trg_set_updated_at();
 
--- transactions
 DROP TRIGGER IF EXISTS trg_transactions_updated_at ON transactions;
 CREATE TRIGGER trg_transactions_updated_at
     BEFORE UPDATE ON transactions
     FOR EACH ROW EXECUTE FUNCTION trg_set_updated_at();
 
--- production_log
 DROP TRIGGER IF EXISTS trg_production_log_updated_at ON production_log;
 CREATE TRIGGER trg_production_log_updated_at
     BEFORE UPDATE ON production_log
@@ -523,10 +520,8 @@ DECLARE
     v_seq       int;
     v_txn_no    text;
 BEGIN
-    -- Use Asia/Dhaka timezone for the date portion
     v_date_str := to_char(now() AT TIME ZONE 'Asia/Dhaka', 'YYYYMMDD');
 
-    -- Count existing transactions for today (Dhaka date) to build sequence
     SELECT COUNT(*) + 1
       INTO v_seq
       FROM transactions
@@ -534,7 +529,6 @@ BEGIN
 
     v_txn_no := 'TXN-' || v_date_str || '-' || lpad(v_seq::text, 4, '0');
 
-    -- Ensure uniqueness in case of race condition
     WHILE EXISTS (SELECT 1 FROM transactions WHERE txn_no = v_txn_no) LOOP
         v_seq    := v_seq + 1;
         v_txn_no := 'TXN-' || v_date_str || '-' || lpad(v_seq::text, 4, '0');
@@ -564,11 +558,9 @@ DECLARE
 BEGIN
     IF TG_OP = 'INSERT' THEN
         IF NEW.role = 'super_admin' THEN
-            -- Must be the designated email
             IF NEW.email <> 'au.esstha@gmail.com' THEN
                 RAISE EXCEPTION 'super_admin role is reserved for au.esstha@gmail.com';
             END IF;
-            -- Only one super_admin
             SELECT id INTO v_existing_sa_id
               FROM profiles
              WHERE role = 'super_admin'
@@ -580,7 +572,6 @@ BEGIN
         RETURN NEW;
 
     ELSIF TG_OP = 'UPDATE' THEN
-        -- Protect the super_admin row: role and status cannot be changed
         IF OLD.role = 'super_admin' THEN
             IF NEW.role <> OLD.role THEN
                 RAISE EXCEPTION 'Cannot change the role of super_admin.';
@@ -589,7 +580,6 @@ BEGIN
                 RAISE EXCEPTION 'Cannot change the status of super_admin.';
             END IF;
         END IF;
-        -- Prevent promoting another user to super_admin
         IF NEW.role = 'super_admin' AND OLD.role <> 'super_admin' THEN
             RAISE EXCEPTION 'Cannot promote a user to super_admin.';
         END IF;

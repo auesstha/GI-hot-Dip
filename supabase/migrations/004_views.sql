@@ -2,11 +2,35 @@
 -- 004_views.sql
 -- AMA Metal GI Wire Factory — All Views
 -- Run AFTER 001_tables.sql, 002_functions.sql, 003_rls.sql
+--
+-- Dependency order (most dependent LAST):
+--   v_production_derived
+--   v_product_avg_cost
+--   v_product_stock         (depends on v_production_derived)
+--   v_material_stock
+--   v_supplier_ledger
+--   v_customer_ledger
+--   v_supplier_summary
+--   v_customer_summary
+--   v_worker_ledger
+--   v_outside_labour_ledger
+--   v_driver_ledger
+--   v_bhatti_owner_ledger
+--   v_loan_outstanding
+--   v_investor_ledger
+--   v_weekly_payroll
+--   v_monthly_payroll
+--   v_weekly_wage_bill      (depends on v_weekly_payroll)
+--   v_production_daily      (depends on v_production_derived, v_product_avg_cost)
+--   v_production_monthly    (depends on v_production_derived)
+--   v_cashbook
+--   v_cash_position         (depends on v_cashbook)
+--   v_pending_rates
+--   v_dashboard             (LAST — subqueries only, no view references in CTEs
+--                            except those already defined above)
 -- =============================================================================
 
--- =============================================================================
--- DROP all views first (in dependency order, most derived first)
--- =============================================================================
+-- Drop all in reverse dependency order first
 DROP VIEW IF EXISTS v_dashboard               CASCADE;
 DROP VIEW IF EXISTS v_pending_rates           CASCADE;
 DROP VIEW IF EXISTS v_cash_position           CASCADE;
@@ -17,18 +41,18 @@ DROP VIEW IF EXISTS v_weekly_payroll          CASCADE;
 DROP VIEW IF EXISTS v_production_monthly      CASCADE;
 DROP VIEW IF EXISTS v_production_daily        CASCADE;
 DROP VIEW IF EXISTS v_loan_outstanding        CASCADE;
-DROP VIEW IF EXISTS v_customer_summary        CASCADE;
-DROP VIEW IF EXISTS v_supplier_summary        CASCADE;
 DROP VIEW IF EXISTS v_investor_ledger         CASCADE;
 DROP VIEW IF EXISTS v_bhatti_owner_ledger     CASCADE;
 DROP VIEW IF EXISTS v_driver_ledger           CASCADE;
 DROP VIEW IF EXISTS v_outside_labour_ledger   CASCADE;
 DROP VIEW IF EXISTS v_worker_ledger           CASCADE;
+DROP VIEW IF EXISTS v_customer_summary        CASCADE;
+DROP VIEW IF EXISTS v_supplier_summary        CASCADE;
 DROP VIEW IF EXISTS v_customer_ledger         CASCADE;
 DROP VIEW IF EXISTS v_supplier_ledger         CASCADE;
-DROP VIEW IF EXISTS v_product_avg_cost        CASCADE;
 DROP VIEW IF EXISTS v_material_stock          CASCADE;
 DROP VIEW IF EXISTS v_product_stock           CASCADE;
+DROP VIEW IF EXISTS v_product_avg_cost        CASCADE;
 DROP VIEW IF EXISTS v_production_derived      CASCADE;
 
 -- =============================================================================
@@ -45,8 +69,8 @@ SELECT
     pl.lead_kg,
     pl.note,
     pl.created_by,
-    p.type   AS product_type,
-    p.name   AS product_name,
+    p.type                AS product_type,
+    p.name                AS product_name,
     p.coating_kg_per_1000,
     CASE
         WHEN p.type = 'gi_wire'
@@ -54,21 +78,21 @@ SELECT
         WHEN p.type = 'jhar_wire'
             THEN pl.output_kg - COALESCE(pl.lead_kg, 0)
         ELSE 0
-    END AS bw_used_kg,
+    END                   AS bw_used_kg,
     CASE
         WHEN p.type = 'gi_wire'
             THEN pl.output_kg * COALESCE(p.coating_kg_per_1000, 0) / 1000.0
         ELSE 0
-    END AS coating_used_kg,
-    sp.name AS source_product_name,
-    sp.type AS source_product_type
+    END                   AS coating_used_kg,
+    sp.name               AS source_product_name,
+    sp.type               AS source_product_type
 FROM production_log pl
-JOIN products p  ON p.id  = pl.product_id
+JOIN products p   ON p.id  = pl.product_id
 LEFT JOIN products sp ON sp.id = pl.source_product_id;
 
 -- =============================================================================
 -- v_product_avg_cost
--- Weighted average purchase price per product (from confirmed purchase transactions)
+-- Weighted average purchase price per product (opening + purchases)
 -- =============================================================================
 CREATE OR REPLACE VIEW v_product_avg_cost AS
 SELECT
@@ -78,8 +102,8 @@ SELECT
     p.type,
     p.opening_qty,
     p.opening_rate,
-    COALESCE(SUM(t.qty_in_kg), 0)                              AS total_purchased_kg,
-    COALESCE(SUM(t.qty_in_kg * COALESCE(t.rate, 0)), 0)        AS total_purchase_value,
+    COALESCE(SUM(t.qty_in_kg), 0)                             AS total_purchased_kg,
+    COALESCE(SUM(t.qty_in_kg * COALESCE(t.rate, 0)), 0)       AS total_purchase_value,
     CASE
         WHEN (p.opening_qty + COALESCE(SUM(t.qty_in_kg), 0)) > 0
         THEN (
@@ -87,13 +111,15 @@ SELECT
             + COALESCE(SUM(t.qty_in_kg * COALESCE(t.rate, 0)), 0)
         ) / (p.opening_qty + COALESCE(SUM(t.qty_in_kg), 0))
         ELSE p.opening_rate
-    END AS avg_purchase_rate
+    END                 AS avg_purchase_rate
 FROM products p
 LEFT JOIN transactions t ON t.product_id = p.id
     AND t.entry_type = 'purchase'
     AND t.is_deleted = false
     AND t.qty_in_kg  > 0
-GROUP BY p.id, p.code, p.name, p.type, p.opening_qty, p.opening_rate;
+GROUP BY
+    p.id, p.code, p.name, p.type,
+    p.opening_qty, p.opening_rate;
 
 -- =============================================================================
 -- v_product_stock
@@ -120,6 +146,7 @@ sales_returns AS (
     GROUP BY product_id
 ),
 bw_used AS (
+    -- Black wire consumed in production (reduces BW stock)
     SELECT
         source_product_id AS product_id,
         SUM(bw_used_kg)   AS kg
@@ -129,9 +156,7 @@ bw_used AS (
 ),
 prod_out AS (
     -- GI/Jhar wire produced = increases that product's stock
-    SELECT
-        product_id,
-        SUM(output_kg) AS kg
+    SELECT product_id, SUM(output_kg) AS kg
     FROM production_log
     GROUP BY product_id
 ),
@@ -150,6 +175,13 @@ bhatti_at AS (
         SUM(sent_kg - COALESCE(returned_kg, 0)) AS at_bhatti_kg
     FROM bhatti_log
     GROUP BY product_id
+),
+purchase_value AS (
+    SELECT product_id,
+        SUM(qty_in_kg * COALESCE(rate, 0)) AS total_value
+    FROM transactions
+    WHERE entry_type = 'purchase' AND is_deleted = false AND qty_in_kg > 0
+    GROUP BY product_id
 )
 SELECT
     p.id                                        AS product_id,
@@ -159,7 +191,8 @@ SELECT
     p.size,
     p.unit,
     p.status,
-    -- Factory stock
+    -- Factory stock = opening + purchased + produced_out + bhatti_returned + sales_returned
+    --                - sold - bw_used_in_production - sent_to_bhatti
     p.opening_qty
         + COALESCE(pur.qty_in,  0)
         + COALESCE(po.kg,       0)
@@ -181,10 +214,10 @@ SELECT
         - COALESCE(bs.kg,       0)
         + COALESCE(ba.at_bhatti_kg, 0)
                                                 AS total_stock_kg,
-    -- Avg purchase rate
+    -- Weighted avg purchase rate
     CASE
         WHEN (p.opening_qty + COALESCE(pur.qty_in, 0)) > 0
-        THEN (p.opening_qty * p.opening_rate + COALESCE(apc.total_purchase_value, 0))
+        THEN (p.opening_qty * p.opening_rate + COALESCE(pv.total_value, 0))
              / (p.opening_qty + COALESCE(pur.qty_in, 0))
         ELSE p.opening_rate
     END                                         AS avg_purchase_rate,
@@ -201,47 +234,44 @@ SELECT
     )
     * CASE
         WHEN (p.opening_qty + COALESCE(pur.qty_in, 0)) > 0
-        THEN (p.opening_qty * p.opening_rate + COALESCE(apc.total_purchase_value, 0))
+        THEN (p.opening_qty * p.opening_rate + COALESCE(pv.total_value, 0))
              / (p.opening_qty + COALESCE(pur.qty_in, 0))
         ELSE p.opening_rate
       END                                       AS stock_value
 FROM products p
-LEFT JOIN purchases      pur ON pur.product_id  = p.id
-LEFT JOIN sales          sal ON sal.product_id  = p.id
-LEFT JOIN sales_returns  sr  ON sr.product_id   = p.id
-LEFT JOIN bw_used        bu  ON bu.product_id   = p.id
-LEFT JOIN prod_out       po  ON po.product_id   = p.id
-LEFT JOIN bhatti_sent    bs  ON bs.product_id   = p.id
-LEFT JOIN bhatti_returned br ON br.product_id   = p.id
-LEFT JOIN bhatti_at      ba  ON ba.product_id   = p.id
-LEFT JOIN (
-    SELECT product_id, SUM(qty_in_kg * COALESCE(rate,0)) AS total_purchase_value
-    FROM transactions
-    WHERE entry_type = 'purchase' AND is_deleted = false AND qty_in_kg > 0
-    GROUP BY product_id
-) apc ON apc.product_id = p.id;
+LEFT JOIN purchases       pur ON pur.product_id = p.id
+LEFT JOIN sales           sal ON sal.product_id = p.id
+LEFT JOIN sales_returns   sr  ON sr.product_id  = p.id
+LEFT JOIN bw_used         bu  ON bu.product_id  = p.id
+LEFT JOIN prod_out        po  ON po.product_id  = p.id
+LEFT JOIN bhatti_sent     bs  ON bs.product_id  = p.id
+LEFT JOIN bhatti_returned br  ON br.product_id  = p.id
+LEFT JOIN bhatti_at       ba  ON ba.product_id  = p.id
+LEFT JOIN purchase_value  pv  ON pv.product_id  = p.id;
 
 -- =============================================================================
 -- v_material_stock
--- Per material: stock_qty, weighted_avg_cost, stock_value, is_negative flag
+-- Per material: stock_qty, weighted_avg_cost, stock_value, is_negative
 -- =============================================================================
 CREATE OR REPLACE VIEW v_material_stock AS
 WITH
 mat_purchases AS (
-    SELECT material_id,
+    SELECT
+        material_id,
         SUM(qty_in_kg)                       AS qty_in,
         SUM(qty_in_kg * COALESCE(rate, 0))   AS value_in
     FROM transactions
-    WHERE entry_type = 'purchase'
+    WHERE entry_type  = 'purchase'
       AND material_id IS NOT NULL
       AND is_deleted  = false
     GROUP BY material_id
 ),
 mat_issues AS (
-    SELECT material_id,
+    SELECT
+        material_id,
         SUM(qty_out_kg) AS qty_out
     FROM transactions
-    WHERE entry_type = 'material_issue'
+    WHERE entry_type  = 'material_issue'
       AND material_id IS NOT NULL
       AND is_deleted  = false
     GROUP BY material_id
@@ -282,25 +312,25 @@ LEFT JOIN mat_issues    mi ON mi.material_id = m.id;
 
 -- =============================================================================
 -- v_supplier_ledger
--- Per supplier party: running balance of purchases, payments, discounts
--- Balance = positive means we owe them; negative means we have an advance
+-- Per supplier: running balance of purchases, payments, discounts
+-- Balance positive = we owe them; negative = we have an advance/overpayment
 -- =============================================================================
 CREATE OR REPLACE VIEW v_supplier_ledger AS
 WITH ledger_rows AS (
     -- Opening due row
     SELECT
-        p.id                AS party_id,
-        p.name              AS party_name,
+        p.id            AS party_id,
+        p.name          AS party_name,
         p.phone,
-        p.type              AS party_type,
-        NULL::uuid          AS txn_id,
-        NULL::text          AS txn_no,
-        NULL::date          AS entry_date,
-        'opening_due'       AS entry_type,
-        NULL::text          AS description,
-        p.opening_due       AS debit,     -- we owe them (increases balance)
-        0::numeric          AS credit,    -- payments
-        0                   AS sort_order
+        p.type          AS party_type,
+        NULL::uuid      AS txn_id,
+        NULL::text      AS txn_no,
+        NULL::date      AS entry_date,
+        'opening_due'   AS entry_type,
+        NULL::text      AS description,
+        p.opening_due   AS debit,
+        0::numeric      AS credit,
+        0               AS sort_order
     FROM parties p
     WHERE p.type = 'supplier'
 
@@ -318,17 +348,17 @@ WITH ledger_rows AS (
         t.entry_type,
         t.description,
         COALESCE(t.amount_input, t.qty_in_kg * COALESCE(t.rate, 0)) AS debit,
-        0,
+        0::numeric,
         1
     FROM transactions t
     JOIN parties p ON p.id = t.party_id
     WHERE t.entry_type = 'purchase'
       AND t.is_deleted = false
-      AND p.type = 'supplier'
+      AND p.type       = 'supplier'
 
     UNION ALL
 
-    -- Purchase payment / advance: decreases what we owe
+    -- Payment / advance: decreases what we owe
     SELECT
         t.party_id,
         p.name,
@@ -339,14 +369,14 @@ WITH ledger_rows AS (
         t.entry_date,
         t.entry_type,
         t.description,
-        0,
+        0::numeric,
         COALESCE(t.amount_input, 0),
         1
     FROM transactions t
     JOIN parties p ON p.id = t.party_id
     WHERE t.entry_type IN ('purchase_payment','supplier_advance')
       AND t.is_deleted = false
-      AND p.type = 'supplier'
+      AND p.type       = 'supplier'
 
     UNION ALL
 
@@ -361,14 +391,14 @@ WITH ledger_rows AS (
         t.entry_date,
         t.entry_type,
         t.description,
-        0,
+        0::numeric,
         COALESCE(t.amount_input, 0),
         1
     FROM transactions t
     JOIN parties p ON p.id = t.party_id
     WHERE t.entry_type = 'purchase_discount'
       AND t.is_deleted = false
-      AND p.type = 'supplier'
+      AND p.type       = 'supplier'
 )
 SELECT
     party_id,
@@ -390,8 +420,8 @@ FROM ledger_rows;
 
 -- =============================================================================
 -- v_customer_ledger
--- Per customer party: opening + sales − receipts − discounts − returns
--- Balance = positive means they owe us
+-- Per customer: opening + sales − receipts − discounts − returns
+-- Balance positive = they owe us
 -- =============================================================================
 CREATE OR REPLACE VIEW v_customer_ledger AS
 WITH ledger_rows AS (
@@ -406,7 +436,7 @@ WITH ledger_rows AS (
         NULL::date      AS entry_date,
         'opening_due'   AS entry_type,
         NULL::text      AS description,
-        p.opening_due   AS debit,   -- they owe us
+        p.opening_due   AS debit,
         0::numeric      AS credit,
         0               AS sort_order
     FROM parties p
@@ -425,14 +455,15 @@ WITH ledger_rows AS (
         t.entry_date,
         t.entry_type,
         t.description,
-        COALESCE(t.amount_input, t.qty_out_kg * COALESCE(t.rate, 0)) - COALESCE(t.discount, 0),
-        0,
+        COALESCE(t.amount_input, t.qty_out_kg * COALESCE(t.rate, 0))
+            - COALESCE(t.discount, 0),
+        0::numeric,
         1
     FROM transactions t
     JOIN parties p ON p.id = t.party_id
     WHERE t.entry_type = 'sale'
       AND t.is_deleted = false
-      AND p.type = 'customer'
+      AND p.type       = 'customer'
 
     UNION ALL
 
@@ -447,14 +478,14 @@ WITH ledger_rows AS (
         t.entry_date,
         t.entry_type,
         t.description,
-        0,
+        0::numeric,
         COALESCE(t.amount_input, 0),
         1
     FROM transactions t
     JOIN parties p ON p.id = t.party_id
     WHERE t.entry_type IN ('customer_collection','customer_advance')
       AND t.is_deleted = false
-      AND p.type = 'customer'
+      AND p.type       = 'customer'
 
     UNION ALL
 
@@ -469,14 +500,14 @@ WITH ledger_rows AS (
         t.entry_date,
         t.entry_type,
         t.description,
-        0,
+        0::numeric,
         COALESCE(t.amount_input, 0),
         1
     FROM transactions t
     JOIN parties p ON p.id = t.party_id
     WHERE t.entry_type = 'sales_discount'
       AND t.is_deleted = false
-      AND p.type = 'customer'
+      AND p.type       = 'customer'
 
     UNION ALL
 
@@ -491,14 +522,14 @@ WITH ledger_rows AS (
         t.entry_date,
         t.entry_type,
         t.description,
-        0,
+        0::numeric,
         COALESCE(t.amount_input, t.qty_in_kg * COALESCE(t.rate, 0)),
         1
     FROM transactions t
     JOIN parties p ON p.id = t.party_id
     WHERE t.entry_type = 'sales_return'
       AND t.is_deleted = false
-      AND p.type = 'customer'
+      AND p.type       = 'customer'
 )
 SELECT
     party_id,
@@ -525,19 +556,19 @@ FROM ledger_rows;
 -- =============================================================================
 CREATE OR REPLACE VIEW v_supplier_summary AS
 SELECT
-    p.id            AS party_id,
+    p.id        AS party_id,
     p.name,
     p.phone,
     p.address,
     p.status,
     p.opening_due
-        + COALESCE(pur.total, 0)
-        - COALESCE(pay.total, 0)
+        + COALESCE(pur.total,  0)
+        - COALESCE(pay.total,  0)
         - COALESCE(disc.total, 0)   AS balance
 FROM parties p
 LEFT JOIN (
     SELECT party_id,
-        SUM(COALESCE(amount_input, qty_in_kg * COALESCE(rate,0))) AS total
+        SUM(COALESCE(amount_input, qty_in_kg * COALESCE(rate, 0))) AS total
     FROM transactions
     WHERE entry_type = 'purchase' AND is_deleted = false
     GROUP BY party_id
@@ -564,21 +595,24 @@ WHERE p.type = 'supplier';
 -- =============================================================================
 CREATE OR REPLACE VIEW v_customer_summary AS
 SELECT
-    p.id            AS party_id,
+    p.id        AS party_id,
     p.name,
     p.phone,
     p.address,
     p.credit_limit,
     p.status,
     p.opening_due
-        + COALESCE(sal.total, 0)
-        - COALESCE(rec.total, 0)
+        + COALESCE(sal.total,  0)
+        - COALESCE(rec.total,  0)
         - COALESCE(disc.total, 0)
-        - COALESCE(ret.total, 0)    AS balance
+        - COALESCE(ret.total,  0)   AS balance
 FROM parties p
 LEFT JOIN (
     SELECT party_id,
-        SUM(COALESCE(amount_input, qty_out_kg * COALESCE(rate,0)) - COALESCE(discount,0)) AS total
+        SUM(
+            COALESCE(amount_input, qty_out_kg * COALESCE(rate, 0))
+            - COALESCE(discount, 0)
+        ) AS total
     FROM transactions
     WHERE entry_type = 'sale' AND is_deleted = false
     GROUP BY party_id
@@ -599,7 +633,7 @@ LEFT JOIN (
 ) disc ON disc.party_id = p.id
 LEFT JOIN (
     SELECT party_id,
-        SUM(COALESCE(amount_input, qty_in_kg * COALESCE(rate,0))) AS total
+        SUM(COALESCE(amount_input, qty_in_kg * COALESCE(rate, 0))) AS total
     FROM transactions
     WHERE entry_type = 'sales_return' AND is_deleted = false
     GROUP BY party_id
@@ -611,7 +645,8 @@ WHERE p.type = 'customer';
 -- Per worker: total_bill, cash_paid, advance, balance
 -- =============================================================================
 CREATE OR REPLACE VIEW v_worker_ledger AS
-WITH weekly_bills AS (
+WITH
+weekly_bills AS (
     SELECT
         aw.worker_id,
         SUM(
@@ -657,38 +692,47 @@ all_bills AS (
     SELECT worker_id, total_bill FROM monthly_bills
 ),
 payments AS (
-    SELECT t.party_id,
-        SUM(CASE WHEN t.entry_type = 'wage_payment'    THEN COALESCE(t.amount_input, 0) ELSE 0 END) AS cash_paid,
-        SUM(CASE WHEN t.entry_type = 'worker_advance'  THEN COALESCE(t.amount_input, 0) ELSE 0 END) AS advance_given,
-        SUM(CASE WHEN t.entry_type = 'worker_bonus'    THEN COALESCE(t.amount_input, 0) ELSE 0 END) AS bonus_paid,
-        SUM(CASE WHEN t.entry_type = 'worker_advance_adjustment' THEN COALESCE(t.amount_input, 0) ELSE 0 END) AS advance_adjusted
+    SELECT
+        t.party_id,
+        SUM(CASE WHEN t.entry_type = 'wage_payment'
+            THEN COALESCE(t.amount_input, 0) ELSE 0 END)                   AS cash_paid,
+        SUM(CASE WHEN t.entry_type = 'worker_advance'
+            THEN COALESCE(t.amount_input, 0) ELSE 0 END)                   AS advance_given,
+        SUM(CASE WHEN t.entry_type = 'worker_bonus'
+            THEN COALESCE(t.amount_input, 0) ELSE 0 END)                   AS bonus_paid,
+        SUM(CASE WHEN t.entry_type = 'worker_advance_adjustment'
+            THEN COALESCE(t.amount_input, 0) ELSE 0 END)                   AS advance_adjusted
     FROM transactions t
-    WHERE t.entry_type IN ('wage_payment','worker_advance','worker_bonus','worker_advance_adjustment')
+    WHERE t.entry_type IN (
+        'wage_payment','worker_advance','worker_bonus','worker_advance_adjustment'
+    )
       AND t.is_deleted = false
     GROUP BY t.party_id
 )
 SELECT
-    w.id                            AS worker_id,
-    pa.id                           AS party_id,
-    pa.name                         AS worker_name,
+    w.id                                AS worker_id,
+    pa.id                               AS party_id,
+    pa.name                             AS worker_name,
     pa.phone,
     w.designation,
     w.pay_type,
     w.team,
     w.status,
-    COALESCE(ab.total_bill, 0)      AS total_bill,
-    COALESCE(py.cash_paid, 0)       AS cash_paid,
-    COALESCE(py.advance_given, 0)   AS advance_given,
-    COALESCE(py.bonus_paid, 0)      AS bonus_paid,
-    COALESCE(py.advance_adjusted, 0) AS advance_adjusted,
-    COALESCE(ab.total_bill, 0)
-        - COALESCE(py.cash_paid, 0)
+    COALESCE(ab.total_bill,       0)    AS total_bill,
+    COALESCE(py.cash_paid,        0)    AS cash_paid,
+    COALESCE(py.advance_given,    0)    AS advance_given,
+    COALESCE(py.bonus_paid,       0)    AS bonus_paid,
+    COALESCE(py.advance_adjusted, 0)    AS advance_adjusted,
+    COALESCE(ab.total_bill,       0)
+        - COALESCE(py.cash_paid,     0)
         - COALESCE(py.advance_given, 0)
         + COALESCE(py.advance_adjusted, 0) AS balance
 FROM workers w
 JOIN parties pa ON pa.id = w.party_id
 LEFT JOIN (
-    SELECT worker_id, SUM(total_bill) AS total_bill FROM all_bills GROUP BY worker_id
+    SELECT worker_id, SUM(total_bill) AS total_bill
+    FROM all_bills
+    GROUP BY worker_id
 ) ab ON ab.worker_id = w.id
 LEFT JOIN payments py ON py.party_id = pa.id;
 
@@ -702,12 +746,12 @@ SELECT
     p.name          AS party_name,
     p.phone,
     p.status,
-    COALESCE(bills.total_bill, 0)       AS total_bill,
-    COALESCE(payments.total_paid, 0)    AS total_paid,
+    COALESCE(bills.total_bill,       0) AS total_bill,
+    COALESCE(payments.total_paid,    0) AS total_paid,
     COALESCE(advances.total_advance, 0) AS total_advance,
-    COALESCE(bills.total_bill, 0)
-        - COALESCE(payments.total_paid, 0)
-        - COALESCE(advances.total_advance, 0)   AS balance
+    COALESCE(bills.total_bill,       0)
+        - COALESCE(payments.total_paid,    0)
+        - COALESCE(advances.total_advance, 0) AS balance
 FROM parties p
 LEFT JOIN (
     SELECT party_id,
@@ -743,10 +787,10 @@ SELECT
     p.name          AS party_name,
     p.phone,
     p.status,
-    COALESCE(fares.total_fare, 0)       AS total_fare,
-    COALESCE(payments.total_paid, 0)    AS total_paid,
-    COALESCE(fares.total_fare, 0)
-        - COALESCE(payments.total_paid, 0)  AS balance
+    COALESCE(fares.total_fare,    0) AS total_fare,
+    COALESCE(payments.total_paid, 0) AS total_paid,
+    COALESCE(fares.total_fare,    0)
+        - COALESCE(payments.total_paid, 0) AS balance
 FROM parties p
 LEFT JOIN (
     SELECT driver_id,
@@ -773,19 +817,20 @@ SELECT
     p.name          AS party_name,
     p.phone,
     p.status,
-    COALESCE(bills.total_sent_kg, 0)    AS total_sent_kg,
-    COALESCE(bills.total_returned_kg,0) AS total_returned_kg,
-    COALESCE(bills.total_at_bhatti, 0)  AS total_at_bhatti_kg,
-    COALESCE(bills.total_bill, 0)       AS total_bill,
-    COALESCE(payments.total_paid, 0)    AS total_paid,
-    COALESCE(bills.total_bill, 0)
-        - COALESCE(payments.total_paid, 0)  AS balance
+    COALESCE(bills.total_sent_kg,     0) AS total_sent_kg,
+    COALESCE(bills.total_returned_kg, 0) AS total_returned_kg,
+    COALESCE(bills.total_at_bhatti,   0) AS total_at_bhatti_kg,
+    COALESCE(bills.total_bill,        0) AS total_bill,
+    COALESCE(payments.total_paid,     0) AS total_paid,
+    COALESCE(bills.total_bill,        0)
+        - COALESCE(payments.total_paid, 0) AS balance
 FROM parties p
 LEFT JOIN (
-    SELECT bhatti_owner_id,
-        SUM(sent_kg)                                        AS total_sent_kg,
-        SUM(COALESCE(returned_kg, 0))                       AS total_returned_kg,
-        SUM(sent_kg - COALESCE(returned_kg, 0))             AS total_at_bhatti,
+    SELECT
+        bhatti_owner_id,
+        SUM(sent_kg)                                            AS total_sent_kg,
+        SUM(COALESCE(returned_kg, 0))                           AS total_returned_kg,
+        SUM(sent_kg - COALESCE(returned_kg, 0))                 AS total_at_bhatti,
         SUM(COALESCE(rate_per_kg, 0) * COALESCE(returned_kg, 0)) AS total_bill
     FROM bhatti_log
     GROUP BY bhatti_owner_id
@@ -815,8 +860,8 @@ SELECT
     l.start_date,
     l.status,
     l.notes,
-    COALESCE(repaid.total_repaid, 0)                        AS total_repaid,
-    l.principal - COALESCE(repaid.total_repaid, 0)          AS outstanding
+    COALESCE(repaid.total_repaid, 0)               AS total_repaid,
+    l.principal - COALESCE(repaid.total_repaid, 0) AS outstanding
 FROM loans l
 LEFT JOIN parties p ON p.id = l.party_id
 LEFT JOIN (
@@ -829,7 +874,7 @@ LEFT JOIN (
 
 -- =============================================================================
 -- v_investor_ledger
--- Per investor party: capital invested, monthly returns due, paid, balance
+-- Per investor: capital, monthly returns due, paid, capital outstanding
 -- =============================================================================
 CREATE OR REPLACE VIEW v_investor_ledger AS
 SELECT
@@ -842,8 +887,8 @@ SELECT
     l.interest_rate,
     l.start_date,
     l.status,
-    COALESCE(repaid.total_paid, 0)              AS total_returns_paid,
-    COALESCE(capital_returned.total, 0)         AS capital_returned,
+    COALESCE(repaid.total_paid,          0) AS total_returns_paid,
+    COALESCE(capital_returned.total,     0) AS capital_returned,
     l.principal - COALESCE(capital_returned.total, 0) AS capital_outstanding
 FROM loans l
 JOIN parties p ON p.id = l.party_id
@@ -874,33 +919,33 @@ SELECT
     aw.week_end,
     aw.worker_id,
     w.party_id,
-    pa.name                                     AS worker_name,
+    pa.name                                             AS worker_name,
     w.designation,
     w.team,
     w.pay_type,
     sh.salary,
     sh.work_days_per_week,
     sh.paid_days_per_week,
-    sh.salary / NULLIF(sh.work_days_per_week, 0) AS daily_rate,
+    sh.salary / NULLIF(sh.work_days_per_week, 0)        AS daily_rate,
     aw.days_worked,
     aw.friday_extra_days,
     aw.bonus,
     -- Weekly bill
     (sh.salary / NULLIF(sh.work_days_per_week, 0))
         * (aw.days_worked + aw.friday_extra_days)
-        + aw.bonus                              AS weekly_bill,
-    -- Cash paid this week (wage_payment transactions for this party in this week range)
-    COALESCE(paid.cash_paid, 0)                 AS cash_paid,
-    -- Advance given this week
-    COALESCE(adv.advance_given, 0)              AS advance_given,
+        + aw.bonus                                      AS weekly_bill,
+    -- Cash paid during this week window
+    COALESCE(paid.cash_paid,     0)                     AS cash_paid,
+    -- Advance given during this week window
+    COALESCE(adv.advance_given,  0)                     AS advance_given,
     -- Balance = bill - paid - advance
     (sh.salary / NULLIF(sh.work_days_per_week, 0))
         * (aw.days_worked + aw.friday_extra_days)
         + aw.bonus
-        - COALESCE(paid.cash_paid, 0)
-        - COALESCE(adv.advance_given, 0)        AS balance
+        - COALESCE(paid.cash_paid,    0)
+        - COALESCE(adv.advance_given, 0)                AS balance
 FROM attendance_weekly aw
-JOIN workers w ON w.id = aw.worker_id
+JOIN workers w  ON w.id  = aw.worker_id
 JOIN parties pa ON pa.id = w.party_id
 JOIN salary_history sh ON sh.id = (
     SELECT s2.id FROM salary_history s2
@@ -910,23 +955,25 @@ JOIN salary_history sh ON sh.id = (
      LIMIT 1
 )
 LEFT JOIN (
-    SELECT t.party_id,
-        date_trunc('week', t.entry_date)::date AS week_start_approx,
+    SELECT
+        t.party_id,
+        t.entry_date,
         SUM(COALESCE(t.amount_input, 0)) AS cash_paid
     FROM transactions t
     WHERE t.entry_type = 'wage_payment' AND t.is_deleted = false
-    GROUP BY t.party_id, date_trunc('week', t.entry_date)::date
+    GROUP BY t.party_id, t.entry_date
 ) paid ON paid.party_id = w.party_id
-       AND paid.week_start_approx BETWEEN aw.week_start AND aw.week_end
+       AND paid.entry_date BETWEEN aw.week_start AND aw.week_end
 LEFT JOIN (
-    SELECT t.party_id,
-        date_trunc('week', t.entry_date)::date AS week_start_approx,
+    SELECT
+        t.party_id,
+        t.entry_date,
         SUM(COALESCE(t.amount_input, 0)) AS advance_given
     FROM transactions t
     WHERE t.entry_type = 'worker_advance' AND t.is_deleted = false
-    GROUP BY t.party_id, date_trunc('week', t.entry_date)::date
+    GROUP BY t.party_id, t.entry_date
 ) adv ON adv.party_id = w.party_id
-      AND adv.week_start_approx BETWEEN aw.week_start AND aw.week_end
+      AND adv.entry_date BETWEEN aw.week_start AND aw.week_end
 WHERE w.pay_type = 'weekly';
 
 -- =============================================================================
@@ -958,7 +1005,7 @@ SELECT
         + am.bonus
         - COALESCE(paid.cash_paid, 0)           AS balance
 FROM attendance_monthly am
-JOIN workers w ON w.id = am.worker_id
+JOIN workers w  ON w.id  = am.worker_id
 JOIN parties pa ON pa.id = w.party_id
 JOIN salary_history sh ON sh.id = (
     SELECT s2.id FROM salary_history s2
@@ -968,9 +1015,10 @@ JOIN salary_history sh ON sh.id = (
      LIMIT 1
 )
 LEFT JOIN (
-    SELECT t.party_id,
+    SELECT
+        t.party_id,
         date_trunc('month', t.entry_date)::date AS month,
-        SUM(COALESCE(t.amount_input, 0)) AS cash_paid
+        SUM(COALESCE(t.amount_input, 0))        AS cash_paid
     FROM transactions t
     WHERE t.entry_type = 'wage_payment' AND t.is_deleted = false
     GROUP BY t.party_id, date_trunc('month', t.entry_date)::date
@@ -1013,44 +1061,46 @@ SELECT
     pd.coating_used_kg,
     -- BW cost = bw_used × avg purchase rate of source BW
     pd.bw_used_kg * COALESCE(bw_avg.avg_purchase_rate, 0)      AS bw_cost,
-    -- Lead/coating cost = lead_kg × avg purchase rate for Lead material
+    -- Lead cost = lead_kg × avg purchase rate for Lead material
     pd.lead_kg    * COALESCE(lead_avg.avg_rate, 0)              AS lead_cost,
-    -- Coating zinc cost (for GI wire)
+    -- Zinc coating cost (for GI wire)
     pd.coating_used_kg * COALESCE(zinc_avg.avg_rate, 0)         AS zinc_cost,
-    -- Total production cost
-    pd.bw_used_kg * COALESCE(bw_avg.avg_purchase_rate, 0)
-        + pd.lead_kg * COALESCE(lead_avg.avg_rate, 0)
-        + pd.coating_used_kg * COALESCE(zinc_avg.avg_rate, 0)  AS total_production_cost
+    -- Total production cost per row
+    pd.bw_used_kg     * COALESCE(bw_avg.avg_purchase_rate, 0)
+    + pd.lead_kg      * COALESCE(lead_avg.avg_rate, 0)
+    + pd.coating_used_kg * COALESCE(zinc_avg.avg_rate, 0)       AS total_production_cost
 FROM v_production_derived pd
 LEFT JOIN v_product_avg_cost bw_avg ON bw_avg.product_id = pd.source_product_id
 LEFT JOIN (
-    -- Avg purchase rate for Lead-Shisha material
+    -- Avg purchase rate for Lead-Shisha material (all time)
     SELECT
         CASE WHEN SUM(qty_in_kg) > 0
-             THEN SUM(qty_in_kg * COALESCE(rate,0)) / SUM(qty_in_kg)
-             ELSE 0 END AS avg_rate
+             THEN SUM(qty_in_kg * COALESCE(rate, 0)) / SUM(qty_in_kg)
+             ELSE 0
+        END AS avg_rate
     FROM transactions t
     JOIN materials m ON m.id = t.material_id
     WHERE t.entry_type = 'purchase'
       AND lower(m.name) LIKE '%lead%'
-      AND t.is_deleted  = false
+      AND t.is_deleted = false
 ) lead_avg ON true
 LEFT JOIN (
-    -- Avg purchase rate for Zinc material
+    -- Avg purchase rate for Zinc material (all time)
     SELECT
         CASE WHEN SUM(qty_in_kg) > 0
-             THEN SUM(qty_in_kg * COALESCE(rate,0)) / SUM(qty_in_kg)
-             ELSE 0 END AS avg_rate
+             THEN SUM(qty_in_kg * COALESCE(rate, 0)) / SUM(qty_in_kg)
+             ELSE 0
+        END AS avg_rate
     FROM transactions t
     JOIN materials m ON m.id = t.material_id
     WHERE t.entry_type = 'purchase'
       AND lower(m.name) LIKE '%zinc%'
-      AND t.is_deleted  = false
+      AND t.is_deleted = false
 ) zinc_avg ON true;
 
 -- =============================================================================
 -- v_production_monthly
--- Month × product: total_output, total_bw, total_lead
+-- Month × product: total_output, total_bw, total_lead, total_coating
 -- =============================================================================
 CREATE OR REPLACE VIEW v_production_monthly AS
 SELECT
@@ -1125,14 +1175,15 @@ SELECT
             'sale','customer_collection','customer_advance','other_receipt',
             'other_income','opening_balance','loan_received'
         ) AND t.payment_account_id IS NOT NULL
-        THEN COALESCE(
-            t.amount_input,
-            CASE
-                WHEN t.qty_in_kg  > 0 THEN t.qty_in_kg  * COALESCE(t.rate, 0)
-                WHEN t.qty_out_kg > 0 THEN t.qty_out_kg * COALESCE(t.rate, 0)
-                ELSE 0
-            END
-        ) - COALESCE(t.discount, 0)
+        THEN
+            COALESCE(
+                t.amount_input,
+                CASE
+                    WHEN t.qty_in_kg  > 0 THEN t.qty_in_kg  * COALESCE(t.rate, 0)
+                    WHEN t.qty_out_kg > 0 THEN t.qty_out_kg * COALESCE(t.rate, 0)
+                    ELSE 0
+                END
+            ) - COALESCE(t.discount, 0)
         ELSE 0
     END                 AS cash_in,
     -- Cash out (payments with a payment account)
@@ -1144,14 +1195,15 @@ SELECT
             'maintenance_expense','other_expense','loan_installment',
             'other_payment','job_work_payment','sales_return'
         ) AND t.payment_account_id IS NOT NULL
-        THEN COALESCE(
-            t.amount_input,
-            CASE
-                WHEN t.qty_in_kg  > 0 THEN t.qty_in_kg  * COALESCE(t.rate, 0)
-                WHEN t.qty_out_kg > 0 THEN t.qty_out_kg * COALESCE(t.rate, 0)
-                ELSE 0
-            END
-        ) - COALESCE(t.discount, 0)
+        THEN
+            COALESCE(
+                t.amount_input,
+                CASE
+                    WHEN t.qty_in_kg  > 0 THEN t.qty_in_kg  * COALESCE(t.rate, 0)
+                    WHEN t.qty_out_kg > 0 THEN t.qty_out_kg * COALESCE(t.rate, 0)
+                    ELSE 0
+                END
+            ) - COALESCE(t.discount, 0)
         ELSE 0
     END                 AS cash_out,
     t.payment_account_id,
@@ -1170,20 +1222,19 @@ SELECT
     t.created_at,
     t.updated_by,
     t.updated_at,
-    -- Created by name
     cb.full_name        AS created_by_name
 FROM transactions t
-LEFT JOIN parties         pa  ON pa.id  = t.party_id
-LEFT JOIN products        pr  ON pr.id  = t.product_id
-LEFT JOIN materials       ma  ON ma.id  = t.material_id
-LEFT JOIN expense_items   ei  ON ei.id  = t.expense_item_id
+LEFT JOIN parties          pa  ON pa.id  = t.party_id
+LEFT JOIN products         pr  ON pr.id  = t.product_id
+LEFT JOIN materials        ma  ON ma.id  = t.material_id
+LEFT JOIN expense_items    ei  ON ei.id  = t.expense_item_id
 LEFT JOIN payment_accounts acc ON acc.id = t.payment_account_id
-LEFT JOIN cost_centers    cc  ON cc.id  = t.cost_center_id
-LEFT JOIN profiles        cb  ON cb.id  = t.created_by;
+LEFT JOIN cost_centers     cc  ON cc.id  = t.cost_center_id
+LEFT JOIN profiles         cb  ON cb.id  = t.created_by;
 
 -- =============================================================================
 -- v_cash_position
--- Balance per payment account
+-- Balance per payment account (uses v_cashbook)
 -- =============================================================================
 CREATE OR REPLACE VIEW v_cash_position AS
 SELECT
@@ -1231,50 +1282,242 @@ ORDER BY t.entry_date ASC;
 
 -- =============================================================================
 -- v_dashboard
--- Single-row snapshot of key business metrics
+-- Single-row snapshot of key business metrics.
+-- Uses ONLY subqueries against base tables to avoid circular view dependencies.
+-- Exception: fn_pl_summary is a function (safe), and simple subqueries to
+-- already-defined views are OK since they are created above.
 -- =============================================================================
 CREATE OR REPLACE VIEW v_dashboard AS
 WITH
+-- Cash position per account type (inline, no view reference)
 cash_pos AS (
     SELECT
-        SUM(CASE WHEN acc.type = 'cash' THEN cp.balance ELSE 0 END) AS cash_in_hand,
-        SUM(CASE WHEN acc.type = 'bank' THEN cp.balance ELSE 0 END) AS bank_balance
-    FROM v_cash_position cp
-    JOIN payment_accounts acc ON acc.id = cp.id
+        COALESCE(SUM(
+            CASE WHEN acc.type = 'cash'
+            THEN
+                COALESCE(net_in.amount, 0) - COALESCE(net_out.amount, 0)
+            ELSE 0 END
+        ), 0) AS cash_in_hand,
+        COALESCE(SUM(
+            CASE WHEN acc.type = 'bank'
+            THEN
+                COALESCE(net_in.amount, 0) - COALESCE(net_out.amount, 0)
+            ELSE 0 END
+        ), 0) AS bank_balance
+    FROM payment_accounts acc
+    LEFT JOIN (
+        SELECT
+            payment_account_id,
+            SUM(
+                COALESCE(amount_input,
+                    CASE
+                        WHEN qty_in_kg  > 0 THEN qty_in_kg  * COALESCE(rate, 0)
+                        WHEN qty_out_kg > 0 THEN qty_out_kg * COALESCE(rate, 0)
+                        ELSE 0
+                    END
+                ) - COALESCE(discount, 0)
+            ) AS amount
+        FROM transactions
+        WHERE entry_type IN (
+            'sale','customer_collection','customer_advance','other_receipt',
+            'other_income','opening_balance','loan_received'
+        )
+          AND payment_account_id IS NOT NULL
+          AND is_deleted = false
+        GROUP BY payment_account_id
+    ) net_in ON net_in.payment_account_id = acc.id
+    LEFT JOIN (
+        SELECT
+            payment_account_id,
+            SUM(
+                COALESCE(amount_input,
+                    CASE
+                        WHEN qty_in_kg  > 0 THEN qty_in_kg  * COALESCE(rate, 0)
+                        WHEN qty_out_kg > 0 THEN qty_out_kg * COALESCE(rate, 0)
+                        ELSE 0
+                    END
+                ) - COALESCE(discount, 0)
+            ) AS amount
+        FROM transactions
+        WHERE entry_type IN (
+            'purchase','purchase_payment','supplier_advance','wage_payment',
+            'worker_advance','worker_bonus','worker_donation',
+            'outside_labour_advance','outside_labour_payment','expense',
+            'maintenance_expense','other_expense','loan_installment',
+            'other_payment','job_work_payment','sales_return'
+        )
+          AND payment_account_id IS NOT NULL
+          AND is_deleted = false
+        GROUP BY payment_account_id
+    ) net_out ON net_out.payment_account_id = acc.id
     WHERE acc.status = 'active'
 ),
+-- Today's sales
 today_sales AS (
     SELECT
-        COALESCE(SUM(COALESCE(amount_input, qty_out_kg * COALESCE(rate,0)) - COALESCE(discount,0)), 0) AS amount,
+        COALESCE(SUM(
+            COALESCE(amount_input, qty_out_kg * COALESCE(rate, 0))
+            - COALESCE(discount, 0)
+        ), 0) AS amount,
         COALESCE(SUM(qty_out_kg), 0) AS kg
     FROM transactions
     WHERE entry_type = 'sale'
       AND entry_date  = fn_today_dhaka()
       AND is_deleted  = false
 ),
+-- Today's production
 today_prod AS (
     SELECT COALESCE(SUM(output_kg), 0) AS kg
     FROM production_log
     WHERE entry_date = fn_today_dhaka()
 ),
+-- Total receivables (customers owe us, positive balances only)
 receivables AS (
-    SELECT COALESCE(SUM(GREATEST(balance, 0)), 0) AS total
-    FROM v_customer_summary
+    SELECT COALESCE(SUM(GREATEST(
+        p.opening_due
+        + COALESCE(sal.total,  0)
+        - COALESCE(rec.total,  0)
+        - COALESCE(disc.total, 0)
+        - COALESCE(ret.total,  0),
+        0
+    )), 0) AS total
+    FROM parties p
+    LEFT JOIN (
+        SELECT party_id,
+            SUM(COALESCE(amount_input, qty_out_kg * COALESCE(rate, 0)) - COALESCE(discount, 0)) AS total
+        FROM transactions WHERE entry_type = 'sale' AND is_deleted = false GROUP BY party_id
+    ) sal ON sal.party_id = p.id
+    LEFT JOIN (
+        SELECT party_id, SUM(COALESCE(amount_input, 0)) AS total
+        FROM transactions
+        WHERE entry_type IN ('customer_collection','customer_advance') AND is_deleted = false
+        GROUP BY party_id
+    ) rec ON rec.party_id = p.id
+    LEFT JOIN (
+        SELECT party_id, SUM(COALESCE(amount_input, 0)) AS total
+        FROM transactions WHERE entry_type = 'sales_discount' AND is_deleted = false GROUP BY party_id
+    ) disc ON disc.party_id = p.id
+    LEFT JOIN (
+        SELECT party_id,
+            SUM(COALESCE(amount_input, qty_in_kg * COALESCE(rate, 0))) AS total
+        FROM transactions WHERE entry_type = 'sales_return' AND is_deleted = false GROUP BY party_id
+    ) ret ON ret.party_id = p.id
+    WHERE p.type = 'customer' AND p.status = 'active'
 ),
+-- Total payables (we owe suppliers, positive balances only)
 payables AS (
-    SELECT COALESCE(SUM(GREATEST(balance, 0)), 0) AS total
-    FROM v_supplier_summary
+    SELECT COALESCE(SUM(GREATEST(
+        p.opening_due
+        + COALESCE(pur.total,  0)
+        - COALESCE(pay.total,  0)
+        - COALESCE(disc.total, 0),
+        0
+    )), 0) AS total
+    FROM parties p
+    LEFT JOIN (
+        SELECT party_id,
+            SUM(COALESCE(amount_input, qty_in_kg * COALESCE(rate, 0))) AS total
+        FROM transactions WHERE entry_type = 'purchase' AND is_deleted = false GROUP BY party_id
+    ) pur ON pur.party_id = p.id
+    LEFT JOIN (
+        SELECT party_id, SUM(COALESCE(amount_input, 0)) AS total
+        FROM transactions
+        WHERE entry_type IN ('purchase_payment','supplier_advance') AND is_deleted = false
+        GROUP BY party_id
+    ) pay ON pay.party_id = p.id
+    LEFT JOIN (
+        SELECT party_id, SUM(COALESCE(amount_input, 0)) AS total
+        FROM transactions WHERE entry_type = 'purchase_discount' AND is_deleted = false GROUP BY party_id
+    ) disc ON disc.party_id = p.id
+    WHERE p.type = 'supplier' AND p.status = 'active'
 ),
+-- Wire stock kg and value (GI + Jhar only)
 wire_stock AS (
     SELECT
-        COALESCE(SUM(CASE WHEN type IN ('gi_wire','jhar_wire') THEN factory_stock_kg ELSE 0 END), 0) AS wire_stock_kg,
-        COALESCE(SUM(CASE WHEN type IN ('gi_wire','jhar_wire') THEN stock_value      ELSE 0 END), 0) AS wire_stock_value
-    FROM v_product_stock
-    WHERE status = 'active'
+        COALESCE(SUM(
+            p.opening_qty
+            + COALESCE(pur.qty_in,  0)
+            + COALESCE(po.kg,       0)
+            + COALESCE(br.kg,       0)
+            + COALESCE(sr.qty_in,   0)
+            - COALESCE(sal.qty_out, 0)
+            - COALESCE(bu.kg,       0)
+            - COALESCE(bs.kg,       0)
+        ), 0) AS wire_stock_kg,
+        COALESCE(SUM(
+            (
+                p.opening_qty
+                + COALESCE(pur.qty_in,  0)
+                + COALESCE(po.kg,       0)
+                + COALESCE(br.kg,       0)
+                + COALESCE(sr.qty_in,   0)
+                - COALESCE(sal.qty_out, 0)
+                - COALESCE(bu.kg,       0)
+                - COALESCE(bs.kg,       0)
+            )
+            * CASE
+                WHEN (p.opening_qty + COALESCE(pur.qty_in, 0)) > 0
+                THEN (p.opening_qty * p.opening_rate + COALESCE(pv.total_value, 0))
+                     / (p.opening_qty + COALESCE(pur.qty_in, 0))
+                ELSE p.opening_rate
+              END
+        ), 0) AS wire_stock_value
+    FROM products p
+    LEFT JOIN (
+        SELECT product_id, SUM(qty_in_kg) AS qty_in
+        FROM transactions WHERE entry_type = 'purchase' AND is_deleted = false GROUP BY product_id
+    ) pur ON pur.product_id = p.id
+    LEFT JOIN (
+        SELECT product_id, SUM(qty_out_kg) AS qty_out
+        FROM transactions WHERE entry_type = 'sale' AND is_deleted = false GROUP BY product_id
+    ) sal ON sal.product_id = p.id
+    LEFT JOIN (
+        SELECT pl.source_product_id AS product_id,
+            SUM(
+                CASE
+                    WHEN pr2.type = 'gi_wire'
+                    THEN pl.output_kg * (1.0 - COALESCE(pr2.coating_kg_per_1000, 0) / 1000.0)
+                    WHEN pr2.type = 'jhar_wire'
+                    THEN pl.output_kg - COALESCE(pl.lead_kg, 0)
+                    ELSE 0
+                END
+            ) AS kg
+        FROM production_log pl
+        JOIN products pr2 ON pr2.id = pl.product_id
+        WHERE pl.source_product_id IS NOT NULL
+        GROUP BY pl.source_product_id
+    ) bu ON bu.product_id = p.id
+    LEFT JOIN (
+        SELECT product_id, SUM(output_kg) AS kg
+        FROM production_log GROUP BY product_id
+    ) po ON po.product_id = p.id
+    LEFT JOIN (
+        SELECT product_id, SUM(sent_kg) AS kg
+        FROM bhatti_log GROUP BY product_id
+    ) bs ON bs.product_id = p.id
+    LEFT JOIN (
+        SELECT product_id, SUM(returned_kg) AS kg
+        FROM bhatti_log GROUP BY product_id
+    ) br ON br.product_id = p.id
+    LEFT JOIN (
+        SELECT product_id, SUM(qty_in_kg) AS qty_in
+        FROM transactions WHERE entry_type = 'sales_return' AND is_deleted = false GROUP BY product_id
+    ) sr ON sr.product_id = p.id
+    LEFT JOIN (
+        SELECT product_id, SUM(qty_in_kg * COALESCE(rate, 0)) AS total_value
+        FROM transactions WHERE entry_type = 'purchase' AND is_deleted = false AND qty_in_kg > 0
+        GROUP BY product_id
+    ) pv ON pv.product_id = p.id
+    WHERE p.type IN ('gi_wire','jhar_wire')
+      AND p.status = 'active'
 ),
+-- Pending rate count
 pending AS (
-    SELECT COUNT(*) AS cnt FROM v_pending_rates
+    SELECT COUNT(*) AS cnt
+    FROM transactions
+    WHERE rate_status = 'pending' AND is_deleted = false
 ),
+-- Month-to-date P&L
 monthly_pl AS (
     SELECT COALESCE(net_profit, 0) AS monthly_profit
     FROM fn_pl_summary(
@@ -1295,6 +1538,11 @@ SELECT
     ws.wire_stock_value,
     p.cnt                               AS pending_rate_count,
     mpl.monthly_profit
-FROM cash_pos cp, today_sales ts, today_prod tp,
-     receivables rec, payables pay, wire_stock ws,
-     pending p, monthly_pl mpl;
+FROM cash_pos cp,
+     today_sales ts,
+     today_prod tp,
+     receivables rec,
+     payables pay,
+     wire_stock ws,
+     pending p,
+     monthly_pl mpl;

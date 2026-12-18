@@ -2,6 +2,7 @@
 -- 003_rls.sql
 -- AMA Metal GI Wire Factory — Row Level Security Policies
 -- Run AFTER 001_tables.sql and 002_functions.sql
+-- Only references functions defined in 002_functions.sql — never references views.
 -- =============================================================================
 
 -- =============================================================================
@@ -33,12 +34,10 @@ ALTER TABLE physical_stock_counts  ENABLE ROW LEVEL SECURITY;
 -- =============================================================================
 -- PROFILES
 -- =============================================================================
-
--- Drop existing policies
-DROP POLICY IF EXISTS "profiles_select_own_or_admin"  ON profiles;
-DROP POLICY IF EXISTS "profiles_update_own"           ON profiles;
-DROP POLICY IF EXISTS "profiles_update_admin"         ON profiles;
-DROP POLICY IF EXISTS "profiles_delete_admin"         ON profiles;
+DROP POLICY IF EXISTS "profiles_select_own_or_admin" ON profiles;
+DROP POLICY IF EXISTS "profiles_update_own"          ON profiles;
+DROP POLICY IF EXISTS "profiles_insert_sa_only"      ON profiles;
+DROP POLICY IF EXISTS "profiles_delete_admin"        ON profiles;
 
 -- SELECT: own row OR admin
 CREATE POLICY "profiles_select_own_or_admin"
@@ -49,52 +48,40 @@ CREATE POLICY "profiles_select_own_or_admin"
         OR fn_is_admin(auth.uid())
     );
 
--- UPDATE: users can update their own non-sensitive fields (name only)
--- Admins can update others; super_admin row is protected by trigger
+-- UPDATE: own row (self can update name only; role/status protected by trigger)
+--         admins can update others
 CREATE POLICY "profiles_update_own"
     ON profiles FOR UPDATE
     TO authenticated
-    USING (auth.uid() = id)
+    USING (
+        auth.uid() = id
+        OR fn_is_admin(auth.uid())
+    )
     WITH CHECK (
-        -- Regular users cannot change their own role or status
-        (
-            auth.uid() = id
-            AND (
-                fn_is_admin(auth.uid())
-                OR (
-                    -- must not change role or status
-                    role = (SELECT role FROM profiles WHERE id = auth.uid())
-                    AND status = (SELECT status FROM profiles WHERE id = auth.uid())
-                )
-            )
-        )
+        auth.uid() = id
         OR fn_is_admin(auth.uid())
     );
 
--- DELETE: only super_admin can delete profiles (trigger blocks SA deletion)
-CREATE POLICY "profiles_delete_admin"
-    ON profiles FOR DELETE
-    TO authenticated
-    USING (fn_is_super_admin(auth.uid()));
-
--- INSERT is handled by trigger (trg_handle_new_user) with SECURITY DEFINER;
--- direct INSERT blocked for non-super-admin
-DROP POLICY IF EXISTS "profiles_insert_sa_only" ON profiles;
+-- INSERT: handled by trigger with SECURITY DEFINER; direct insert restricted to super_admin
 CREATE POLICY "profiles_insert_sa_only"
     ON profiles FOR INSERT
     TO authenticated
     WITH CHECK (fn_is_super_admin(auth.uid()));
 
+-- DELETE: super_admin only (trigger blocks deletion of super_admin row itself)
+CREATE POLICY "profiles_delete_admin"
+    ON profiles FOR DELETE
+    TO authenticated
+    USING (fn_is_super_admin(auth.uid()));
+
 -- =============================================================================
 -- PERMISSIONS
 -- =============================================================================
-DROP POLICY IF EXISTS "permissions_select_admin"  ON permissions;
-DROP POLICY IF EXISTS "permissions_select_own"    ON permissions;
-DROP POLICY IF EXISTS "permissions_insert_admin"  ON permissions;
-DROP POLICY IF EXISTS "permissions_update_admin"  ON permissions;
-DROP POLICY IF EXISTS "permissions_delete_admin"  ON permissions;
+DROP POLICY IF EXISTS "permissions_select_own_or_admin" ON permissions;
+DROP POLICY IF EXISTS "permissions_insert_admin"        ON permissions;
+DROP POLICY IF EXISTS "permissions_update_admin"        ON permissions;
+DROP POLICY IF EXISTS "permissions_delete_admin"        ON permissions;
 
--- SELECT: own permissions OR admin
 CREATE POLICY "permissions_select_own_or_admin"
     ON permissions FOR SELECT
     TO authenticated
@@ -103,7 +90,6 @@ CREATE POLICY "permissions_select_own_or_admin"
         OR fn_is_admin(auth.uid())
     );
 
--- Write: admin only
 CREATE POLICY "permissions_insert_admin"
     ON permissions FOR INSERT
     TO authenticated
@@ -123,7 +109,7 @@ CREATE POLICY "permissions_delete_admin"
 -- =============================================================================
 -- AUDIT LOG
 -- =============================================================================
-DROP POLICY IF EXISTS "audit_log_select_admin"       ON audit_log;
+DROP POLICY IF EXISTS "audit_log_select_admin"         ON audit_log;
 DROP POLICY IF EXISTS "audit_log_insert_authenticated" ON audit_log;
 
 -- SELECT: admin only
@@ -141,19 +127,15 @@ CREATE POLICY "audit_log_insert_authenticated"
         AND performed_by = auth.uid()
     );
 
--- No UPDATE or DELETE on audit_log
+-- No UPDATE or DELETE on audit_log (immutable)
 
 -- =============================================================================
--- MASTER DATA TABLES
--- (parties, products, materials, expense_items, payment_accounts, cost_centers)
--- SELECT: active users; write: admin only
+-- PARTIES
 -- =============================================================================
-
--- ---- PARTIES ----
-DROP POLICY IF EXISTS "parties_select_active"  ON parties;
-DROP POLICY IF EXISTS "parties_insert_admin"   ON parties;
-DROP POLICY IF EXISTS "parties_update_admin"   ON parties;
-DROP POLICY IF EXISTS "parties_delete_admin"   ON parties;
+DROP POLICY IF EXISTS "parties_select_active" ON parties;
+DROP POLICY IF EXISTS "parties_insert_admin"  ON parties;
+DROP POLICY IF EXISTS "parties_update_admin"  ON parties;
+DROP POLICY IF EXISTS "parties_delete_admin"  ON parties;
 
 CREATE POLICY "parties_select_active"
     ON parties FOR SELECT
@@ -176,11 +158,13 @@ CREATE POLICY "parties_delete_admin"
     TO authenticated
     USING (fn_is_admin(auth.uid()));
 
--- ---- PRODUCTS ----
-DROP POLICY IF EXISTS "products_select_active"  ON products;
-DROP POLICY IF EXISTS "products_insert_admin"   ON products;
-DROP POLICY IF EXISTS "products_update_admin"   ON products;
-DROP POLICY IF EXISTS "products_delete_admin"   ON products;
+-- =============================================================================
+-- PRODUCTS
+-- =============================================================================
+DROP POLICY IF EXISTS "products_select_active" ON products;
+DROP POLICY IF EXISTS "products_insert_admin"  ON products;
+DROP POLICY IF EXISTS "products_update_admin"  ON products;
+DROP POLICY IF EXISTS "products_delete_admin"  ON products;
 
 CREATE POLICY "products_select_active"
     ON products FOR SELECT
@@ -203,11 +187,13 @@ CREATE POLICY "products_delete_admin"
     TO authenticated
     USING (fn_is_admin(auth.uid()));
 
--- ---- MATERIALS ----
-DROP POLICY IF EXISTS "materials_select_active"  ON materials;
-DROP POLICY IF EXISTS "materials_insert_admin"   ON materials;
-DROP POLICY IF EXISTS "materials_update_admin"   ON materials;
-DROP POLICY IF EXISTS "materials_delete_admin"   ON materials;
+-- =============================================================================
+-- MATERIALS
+-- =============================================================================
+DROP POLICY IF EXISTS "materials_select_active" ON materials;
+DROP POLICY IF EXISTS "materials_insert_admin"  ON materials;
+DROP POLICY IF EXISTS "materials_update_admin"  ON materials;
+DROP POLICY IF EXISTS "materials_delete_admin"  ON materials;
 
 CREATE POLICY "materials_select_active"
     ON materials FOR SELECT
@@ -230,11 +216,13 @@ CREATE POLICY "materials_delete_admin"
     TO authenticated
     USING (fn_is_admin(auth.uid()));
 
--- ---- EXPENSE ITEMS ----
-DROP POLICY IF EXISTS "expense_items_select_active"  ON expense_items;
-DROP POLICY IF EXISTS "expense_items_insert_admin"   ON expense_items;
-DROP POLICY IF EXISTS "expense_items_update_admin"   ON expense_items;
-DROP POLICY IF EXISTS "expense_items_delete_admin"   ON expense_items;
+-- =============================================================================
+-- EXPENSE ITEMS
+-- =============================================================================
+DROP POLICY IF EXISTS "expense_items_select_active" ON expense_items;
+DROP POLICY IF EXISTS "expense_items_insert_admin"  ON expense_items;
+DROP POLICY IF EXISTS "expense_items_update_admin"  ON expense_items;
+DROP POLICY IF EXISTS "expense_items_delete_admin"  ON expense_items;
 
 CREATE POLICY "expense_items_select_active"
     ON expense_items FOR SELECT
@@ -257,11 +245,13 @@ CREATE POLICY "expense_items_delete_admin"
     TO authenticated
     USING (fn_is_admin(auth.uid()));
 
--- ---- PAYMENT ACCOUNTS ----
-DROP POLICY IF EXISTS "payment_accounts_select_active"  ON payment_accounts;
-DROP POLICY IF EXISTS "payment_accounts_insert_admin"   ON payment_accounts;
-DROP POLICY IF EXISTS "payment_accounts_update_admin"   ON payment_accounts;
-DROP POLICY IF EXISTS "payment_accounts_delete_admin"   ON payment_accounts;
+-- =============================================================================
+-- PAYMENT ACCOUNTS
+-- =============================================================================
+DROP POLICY IF EXISTS "payment_accounts_select_active" ON payment_accounts;
+DROP POLICY IF EXISTS "payment_accounts_insert_admin"  ON payment_accounts;
+DROP POLICY IF EXISTS "payment_accounts_update_admin"  ON payment_accounts;
+DROP POLICY IF EXISTS "payment_accounts_delete_admin"  ON payment_accounts;
 
 CREATE POLICY "payment_accounts_select_active"
     ON payment_accounts FOR SELECT
@@ -284,11 +274,13 @@ CREATE POLICY "payment_accounts_delete_admin"
     TO authenticated
     USING (fn_is_admin(auth.uid()));
 
--- ---- COST CENTERS ----
-DROP POLICY IF EXISTS "cost_centers_select_active"  ON cost_centers;
-DROP POLICY IF EXISTS "cost_centers_insert_admin"   ON cost_centers;
-DROP POLICY IF EXISTS "cost_centers_update_admin"   ON cost_centers;
-DROP POLICY IF EXISTS "cost_centers_delete_admin"   ON cost_centers;
+-- =============================================================================
+-- COST CENTERS
+-- =============================================================================
+DROP POLICY IF EXISTS "cost_centers_select_active" ON cost_centers;
+DROP POLICY IF EXISTS "cost_centers_insert_admin"  ON cost_centers;
+DROP POLICY IF EXISTS "cost_centers_update_admin"  ON cost_centers;
+DROP POLICY IF EXISTS "cost_centers_delete_admin"  ON cost_centers;
 
 CREATE POLICY "cost_centers_select_active"
     ON cost_centers FOR SELECT
@@ -311,11 +303,13 @@ CREATE POLICY "cost_centers_delete_admin"
     TO authenticated
     USING (fn_is_admin(auth.uid()));
 
--- ---- WORKERS ----
-DROP POLICY IF EXISTS "workers_select_active"  ON workers;
-DROP POLICY IF EXISTS "workers_insert_admin"   ON workers;
-DROP POLICY IF EXISTS "workers_update_admin"   ON workers;
-DROP POLICY IF EXISTS "workers_delete_admin"   ON workers;
+-- =============================================================================
+-- WORKERS
+-- =============================================================================
+DROP POLICY IF EXISTS "workers_select_active" ON workers;
+DROP POLICY IF EXISTS "workers_insert_admin"  ON workers;
+DROP POLICY IF EXISTS "workers_update_admin"  ON workers;
+DROP POLICY IF EXISTS "workers_delete_admin"  ON workers;
 
 CREATE POLICY "workers_select_active"
     ON workers FOR SELECT
@@ -338,11 +332,13 @@ CREATE POLICY "workers_delete_admin"
     TO authenticated
     USING (fn_is_admin(auth.uid()));
 
--- ---- SALARY HISTORY ----
-DROP POLICY IF EXISTS "salary_history_select_active"  ON salary_history;
-DROP POLICY IF EXISTS "salary_history_insert_admin"   ON salary_history;
-DROP POLICY IF EXISTS "salary_history_update_admin"   ON salary_history;
-DROP POLICY IF EXISTS "salary_history_delete_admin"   ON salary_history;
+-- =============================================================================
+-- SALARY HISTORY
+-- =============================================================================
+DROP POLICY IF EXISTS "salary_history_select_active" ON salary_history;
+DROP POLICY IF EXISTS "salary_history_insert_admin"  ON salary_history;
+DROP POLICY IF EXISTS "salary_history_update_admin"  ON salary_history;
+DROP POLICY IF EXISTS "salary_history_delete_admin"  ON salary_history;
 
 CREATE POLICY "salary_history_select_active"
     ON salary_history FOR SELECT
@@ -366,18 +362,14 @@ CREATE POLICY "salary_history_delete_admin"
     USING (fn_is_admin(auth.uid()));
 
 -- =============================================================================
--- DATA ENTRY TABLES
--- SELECT: active users (non-deleted); INSERT: active users with backdate check;
--- UPDATE/DELETE: admin only
+-- TRANSACTIONS
 -- =============================================================================
+DROP POLICY IF EXISTS "transactions_select_active" ON transactions;
+DROP POLICY IF EXISTS "transactions_insert_active" ON transactions;
+DROP POLICY IF EXISTS "transactions_update_admin"  ON transactions;
+DROP POLICY IF EXISTS "transactions_delete_admin"  ON transactions;
 
--- ---- TRANSACTIONS ----
-DROP POLICY IF EXISTS "transactions_select_active"  ON transactions;
-DROP POLICY IF EXISTS "transactions_insert_active"  ON transactions;
-DROP POLICY IF EXISTS "transactions_update_admin"   ON transactions;
-DROP POLICY IF EXISTS "transactions_delete_admin"   ON transactions;
-
--- SELECT: active users see non-deleted rows
+-- SELECT: active users see non-deleted rows; admins see all including deleted
 CREATE POLICY "transactions_select_active"
     ON transactions FOR SELECT
     TO authenticated
@@ -386,7 +378,7 @@ CREATE POLICY "transactions_select_active"
         AND (is_deleted = false OR fn_is_admin(auth.uid()))
     );
 
--- INSERT: active users; non-admin must use today's date (backdate check)
+-- INSERT: active users with cashbook create permission; backdate requires explicit grant
 CREATE POLICY "transactions_insert_active"
     ON transactions FOR INSERT
     TO authenticated
@@ -399,24 +391,26 @@ CREATE POLICY "transactions_insert_active"
         )
     );
 
--- UPDATE: admin only
+-- UPDATE: admin only (soft-delete is an UPDATE to is_deleted)
 CREATE POLICY "transactions_update_admin"
     ON transactions FOR UPDATE
     TO authenticated
     USING (fn_is_admin(auth.uid()))
     WITH CHECK (fn_is_admin(auth.uid()));
 
--- DELETE: admin only (should be soft-delete via UPDATE is_deleted=true; hard DELETE blocked for staff)
+-- DELETE: admin only (prefer soft-delete via UPDATE)
 CREATE POLICY "transactions_delete_admin"
     ON transactions FOR DELETE
     TO authenticated
     USING (fn_is_admin(auth.uid()));
 
--- ---- PRODUCTION LOG ----
-DROP POLICY IF EXISTS "production_log_select_active"  ON production_log;
-DROP POLICY IF EXISTS "production_log_insert_active"  ON production_log;
-DROP POLICY IF EXISTS "production_log_update_admin"   ON production_log;
-DROP POLICY IF EXISTS "production_log_delete_admin"   ON production_log;
+-- =============================================================================
+-- PRODUCTION LOG
+-- =============================================================================
+DROP POLICY IF EXISTS "production_log_select_active" ON production_log;
+DROP POLICY IF EXISTS "production_log_insert_active" ON production_log;
+DROP POLICY IF EXISTS "production_log_update_admin"  ON production_log;
+DROP POLICY IF EXISTS "production_log_delete_admin"  ON production_log;
 
 CREATE POLICY "production_log_select_active"
     ON production_log FOR SELECT
@@ -446,11 +440,13 @@ CREATE POLICY "production_log_delete_admin"
     TO authenticated
     USING (fn_is_admin(auth.uid()));
 
--- ---- BHATTI LOG ----
-DROP POLICY IF EXISTS "bhatti_log_select_active"  ON bhatti_log;
-DROP POLICY IF EXISTS "bhatti_log_insert_active"  ON bhatti_log;
-DROP POLICY IF EXISTS "bhatti_log_update_admin"   ON bhatti_log;
-DROP POLICY IF EXISTS "bhatti_log_delete_admin"   ON bhatti_log;
+-- =============================================================================
+-- BHATTI LOG
+-- =============================================================================
+DROP POLICY IF EXISTS "bhatti_log_select_active" ON bhatti_log;
+DROP POLICY IF EXISTS "bhatti_log_insert_active" ON bhatti_log;
+DROP POLICY IF EXISTS "bhatti_log_update_admin"  ON bhatti_log;
+DROP POLICY IF EXISTS "bhatti_log_delete_admin"  ON bhatti_log;
 
 CREATE POLICY "bhatti_log_select_active"
     ON bhatti_log FOR SELECT
@@ -480,11 +476,13 @@ CREATE POLICY "bhatti_log_delete_admin"
     TO authenticated
     USING (fn_is_admin(auth.uid()));
 
--- ---- ATTENDANCE WEEKLY ----
-DROP POLICY IF EXISTS "att_weekly_select_active"  ON attendance_weekly;
-DROP POLICY IF EXISTS "att_weekly_insert_active"  ON attendance_weekly;
-DROP POLICY IF EXISTS "att_weekly_update_admin"   ON attendance_weekly;
-DROP POLICY IF EXISTS "att_weekly_delete_admin"   ON attendance_weekly;
+-- =============================================================================
+-- ATTENDANCE WEEKLY
+-- =============================================================================
+DROP POLICY IF EXISTS "att_weekly_select_active" ON attendance_weekly;
+DROP POLICY IF EXISTS "att_weekly_insert_active" ON attendance_weekly;
+DROP POLICY IF EXISTS "att_weekly_update_admin"  ON attendance_weekly;
+DROP POLICY IF EXISTS "att_weekly_delete_admin"  ON attendance_weekly;
 
 CREATE POLICY "att_weekly_select_active"
     ON attendance_weekly FOR SELECT
@@ -510,11 +508,13 @@ CREATE POLICY "att_weekly_delete_admin"
     TO authenticated
     USING (fn_is_admin(auth.uid()));
 
--- ---- ATTENDANCE MONTHLY ----
-DROP POLICY IF EXISTS "att_monthly_select_active"  ON attendance_monthly;
-DROP POLICY IF EXISTS "att_monthly_insert_active"  ON attendance_monthly;
-DROP POLICY IF EXISTS "att_monthly_update_admin"   ON attendance_monthly;
-DROP POLICY IF EXISTS "att_monthly_delete_admin"   ON attendance_monthly;
+-- =============================================================================
+-- ATTENDANCE MONTHLY
+-- =============================================================================
+DROP POLICY IF EXISTS "att_monthly_select_active" ON attendance_monthly;
+DROP POLICY IF EXISTS "att_monthly_insert_active" ON attendance_monthly;
+DROP POLICY IF EXISTS "att_monthly_update_admin"  ON attendance_monthly;
+DROP POLICY IF EXISTS "att_monthly_delete_admin"  ON attendance_monthly;
 
 CREATE POLICY "att_monthly_select_active"
     ON attendance_monthly FOR SELECT
@@ -540,11 +540,13 @@ CREATE POLICY "att_monthly_delete_admin"
     TO authenticated
     USING (fn_is_admin(auth.uid()));
 
--- ---- OUTSIDE LABOUR BILLS ----
-DROP POLICY IF EXISTS "olb_select_active"  ON outside_labour_bills;
-DROP POLICY IF EXISTS "olb_insert_active"  ON outside_labour_bills;
-DROP POLICY IF EXISTS "olb_update_admin"   ON outside_labour_bills;
-DROP POLICY IF EXISTS "olb_delete_admin"   ON outside_labour_bills;
+-- =============================================================================
+-- OUTSIDE LABOUR BILLS
+-- =============================================================================
+DROP POLICY IF EXISTS "olb_select_active" ON outside_labour_bills;
+DROP POLICY IF EXISTS "olb_insert_active" ON outside_labour_bills;
+DROP POLICY IF EXISTS "olb_update_admin"  ON outside_labour_bills;
+DROP POLICY IF EXISTS "olb_delete_admin"  ON outside_labour_bills;
 
 CREATE POLICY "olb_select_active"
     ON outside_labour_bills FOR SELECT
@@ -574,11 +576,13 @@ CREATE POLICY "olb_delete_admin"
     TO authenticated
     USING (fn_is_admin(auth.uid()));
 
--- ---- TRIPS ----
-DROP POLICY IF EXISTS "trips_select_active"  ON trips;
-DROP POLICY IF EXISTS "trips_insert_active"  ON trips;
-DROP POLICY IF EXISTS "trips_update_admin"   ON trips;
-DROP POLICY IF EXISTS "trips_delete_admin"   ON trips;
+-- =============================================================================
+-- TRIPS
+-- =============================================================================
+DROP POLICY IF EXISTS "trips_select_active" ON trips;
+DROP POLICY IF EXISTS "trips_insert_active" ON trips;
+DROP POLICY IF EXISTS "trips_update_admin"  ON trips;
+DROP POLICY IF EXISTS "trips_delete_admin"  ON trips;
 
 CREATE POLICY "trips_select_active"
     ON trips FOR SELECT
@@ -608,11 +612,13 @@ CREATE POLICY "trips_delete_admin"
     TO authenticated
     USING (fn_is_admin(auth.uid()));
 
--- ---- LOANS ----
-DROP POLICY IF EXISTS "loans_select_active"  ON loans;
-DROP POLICY IF EXISTS "loans_insert_admin"   ON loans;
-DROP POLICY IF EXISTS "loans_update_admin"   ON loans;
-DROP POLICY IF EXISTS "loans_delete_admin"   ON loans;
+-- =============================================================================
+-- LOANS
+-- =============================================================================
+DROP POLICY IF EXISTS "loans_select_active" ON loans;
+DROP POLICY IF EXISTS "loans_insert_admin"  ON loans;
+DROP POLICY IF EXISTS "loans_update_admin"  ON loans;
+DROP POLICY IF EXISTS "loans_delete_admin"  ON loans;
 
 CREATE POLICY "loans_select_active"
     ON loans FOR SELECT
@@ -635,11 +641,13 @@ CREATE POLICY "loans_delete_admin"
     TO authenticated
     USING (fn_is_admin(auth.uid()));
 
--- ---- ASSETS ----
-DROP POLICY IF EXISTS "assets_select_active"  ON assets;
-DROP POLICY IF EXISTS "assets_insert_admin"   ON assets;
-DROP POLICY IF EXISTS "assets_update_admin"   ON assets;
-DROP POLICY IF EXISTS "assets_delete_admin"   ON assets;
+-- =============================================================================
+-- ASSETS
+-- =============================================================================
+DROP POLICY IF EXISTS "assets_select_active" ON assets;
+DROP POLICY IF EXISTS "assets_insert_admin"  ON assets;
+DROP POLICY IF EXISTS "assets_update_admin"  ON assets;
+DROP POLICY IF EXISTS "assets_delete_admin"  ON assets;
 
 CREATE POLICY "assets_select_active"
     ON assets FOR SELECT
@@ -662,11 +670,13 @@ CREATE POLICY "assets_delete_admin"
     TO authenticated
     USING (fn_is_admin(auth.uid()));
 
--- ---- BOOKS CLOSED ----
-DROP POLICY IF EXISTS "books_closed_select_active"  ON books_closed;
-DROP POLICY IF EXISTS "books_closed_insert_admin"   ON books_closed;
-DROP POLICY IF EXISTS "books_closed_update_admin"   ON books_closed;
-DROP POLICY IF EXISTS "books_closed_delete_admin"   ON books_closed;
+-- =============================================================================
+-- BOOKS CLOSED
+-- =============================================================================
+DROP POLICY IF EXISTS "books_closed_select_active" ON books_closed;
+DROP POLICY IF EXISTS "books_closed_insert_admin"  ON books_closed;
+DROP POLICY IF EXISTS "books_closed_update_admin"  ON books_closed;
+DROP POLICY IF EXISTS "books_closed_delete_admin"  ON books_closed;
 
 CREATE POLICY "books_closed_select_active"
     ON books_closed FOR SELECT
@@ -689,11 +699,13 @@ CREATE POLICY "books_closed_delete_admin"
     TO authenticated
     USING (fn_is_admin(auth.uid()));
 
--- ---- PHYSICAL STOCK COUNTS ----
-DROP POLICY IF EXISTS "psc_select_active"  ON physical_stock_counts;
-DROP POLICY IF EXISTS "psc_insert_active"  ON physical_stock_counts;
-DROP POLICY IF EXISTS "psc_update_admin"   ON physical_stock_counts;
-DROP POLICY IF EXISTS "psc_delete_admin"   ON physical_stock_counts;
+-- =============================================================================
+-- PHYSICAL STOCK COUNTS
+-- =============================================================================
+DROP POLICY IF EXISTS "psc_select_active" ON physical_stock_counts;
+DROP POLICY IF EXISTS "psc_insert_active" ON physical_stock_counts;
+DROP POLICY IF EXISTS "psc_update_admin"  ON physical_stock_counts;
+DROP POLICY IF EXISTS "psc_delete_admin"  ON physical_stock_counts;
 
 CREATE POLICY "psc_select_active"
     ON physical_stock_counts FOR SELECT
