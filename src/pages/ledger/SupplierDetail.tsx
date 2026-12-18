@@ -38,7 +38,7 @@ interface PartyInfo {
   opening_due: number
 }
 
-type FilterType = 'all' | 'purchase' | 'payment' | 'opening_balance'
+type FilterType = 'all' | 'purchase' | 'payment' | 'pending' | 'opening_balance'
 
 // ── Constants ─────────────────────────────────────────────────────────────────
 
@@ -155,10 +155,17 @@ export default function SupplierDetail() {
     return { ...r, running_balance: running }
   })
 
+  const pendingRows  = rowsWithBalance.filter(r => r.rate_status === 'pending')
+  const pendingKg    = pendingRows.reduce((s, r) => {
+    const det = details[r.id]
+    return s + Number(det?.qty_in_kg ?? 0)
+  }, 0)
+
   const filtered = rowsWithBalance.filter(r => {
     if (filter === 'all')             return true
     if (filter === 'purchase')        return r.entry_type === 'purchase'
     if (filter === 'payment')         return ['purchase_payment', 'supplier_advance', 'purchase_discount'].includes(r.entry_type)
+    if (filter === 'pending')         return r.rate_status === 'pending'
     if (filter === 'opening_balance') return r.entry_type === 'opening_balance'
     return true
   })
@@ -225,6 +232,15 @@ export default function SupplierDetail() {
                 <StatTile label="ক্রয় ছাড়"      value={totalDiscounts > 0 ? formatBDT(totalDiscounts) : '—'} color="text-purple-200" />
                 <StatTile label="অগ্রিম"         value={totalAdvance > 0 ? formatBDT(totalAdvance) : '—'}    color="text-blue-200" />
               </div>
+              {pendingRows.length > 0 && (
+                <div className="bg-amber-500/30 border border-amber-400/40 rounded-xl px-3 py-2 mb-3 flex items-center justify-between">
+                  <div>
+                    <p className="text-[10px] text-amber-200 font-semibold">রেট বাকি</p>
+                    <p className="text-sm font-black text-amber-100">{pendingRows.length}টি এন্ট্রি · {fmtNum(pendingKg)} কেজি</p>
+                  </div>
+                  <span className="text-lg">⏳</span>
+                </div>
+              )}
 
               {/* Meta row */}
               <div className="flex items-center justify-between text-[10px] text-orange-300 px-1">
@@ -243,13 +259,16 @@ export default function SupplierDetail() {
             ['all',             'সব'],
             ['purchase',        'ক্রয়'],
             ['payment',         'পরিশোধ'],
+            ['pending',         `রেট বাকি${pendingRows.length > 0 ? ` (${pendingRows.length})` : ''}`],
             ['opening_balance', 'প্রারম্ভিক'],
           ] as [FilterType, string][]).map(([k, l]) => (
             <button
               key={k}
               onClick={() => setFilter(k)}
               className={`flex-shrink-0 px-3 py-1.5 rounded-full text-xs font-semibold transition-colors ${
-                filter === k ? 'bg-orange-600 text-white shadow-sm' : 'bg-gray-100 text-gray-500 active:bg-gray-200'
+                filter === k
+                  ? k === 'pending' ? 'bg-amber-500 text-white shadow-sm' : 'bg-orange-600 text-white shadow-sm'
+                  : k === 'pending' && pendingRows.length > 0 ? 'bg-amber-50 text-amber-700 border border-amber-200' : 'bg-gray-100 text-gray-500 active:bg-gray-200'
               }`}
             >
               {l}

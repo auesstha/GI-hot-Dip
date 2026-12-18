@@ -32,6 +32,7 @@ import PLReport from './pages/reports/PLReport'
 import ProductionReport from './pages/reports/ProductionReport'
 import PayrollReport from './pages/reports/PayrollReport'
 import BooksClosedAdmin from './pages/admin/BooksClosedAdmin'
+import PendingRatesAdmin from './pages/admin/PendingRatesAdmin'
 import TransactionsAdmin from './pages/admin/TransactionsAdmin'
 import LoanAdmin from './pages/admin/LoanAdmin'
 import AssetAdmin from './pages/admin/AssetAdmin'
@@ -152,7 +153,8 @@ export default function App() {
           <Route path="/admin/audit-log"    element={<AdminRoute><AuditLog /></AdminRoute>} />
           <Route path="/admin/integrity"    element={<AdminRoute><IntegrityCheck /></AdminRoute>} />
           <Route path="/admin/version"      element={<AdminRoute><VersionHistory /></AdminRoute>} />
-          <Route path="/admin/books-closed" element={<AdminRoute><BooksClosedAdmin /></AdminRoute>} />
+          <Route path="/admin/books-closed"    element={<AdminRoute><BooksClosedAdmin /></AdminRoute>} />
+          <Route path="/admin/pending-rates"  element={<AdminRoute><PendingRatesAdmin /></AdminRoute>} />
           <Route path="/admin/backup"       element={<AdminRoute><BackupExport /></AdminRoute>} />
           <Route path="/admin/import"       element={<AdminRoute><ImportWizard /></AdminRoute>} />
           <Route path="/admin/master"             element={<AdminRoute><MasterIndex /></AdminRoute>} />
