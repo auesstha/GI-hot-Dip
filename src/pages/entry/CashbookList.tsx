@@ -46,16 +46,6 @@ function formatDate(iso: string) {
   return new Date(iso).toLocaleDateString('bn-BD', { day: 'numeric', month: 'short' })
 }
 
-function DetailLink({ label, value, onClick }: { label: string; value: string; onClick: () => void }) {
-  return (
-    <div className="flex justify-between items-start gap-3">
-      <span className="text-xs text-gray-400 w-28 flex-shrink-0">{label}</span>
-      <button onClick={onClick} className="text-xs text-right flex-1 text-blue-600 font-semibold underline underline-offset-2 active:opacity-70">
-        {value} →
-      </button>
-    </div>
-  )
-}
 
 function Detail({ label, value, bold, highlight }: { label: string; value: string; bold?: boolean; highlight?: boolean }) {
   return (
