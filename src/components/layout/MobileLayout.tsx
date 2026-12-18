@@ -170,9 +170,24 @@ interface Props { children: ReactNode }
 export default function MobileLayout({ children }: Props) {
   const navigate = useNavigate()
   const { pathname } = useLocation()
-  const { profile, signOut, hasAnyPermission } = useAuth()
+  const { profile, user, signOut, hasAnyPermission } = useAuth()
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [isWide, setIsWide] = useState(() => window.innerWidth >= 1024)
+  const [unreadCount, setUnreadCount] = useState(0)
+
+  // Poll unread notification count
+  useEffect(() => {
+    if (!user) return
+    async function fetchUnread() {
+      const { count } = await (await import('../../supabase')).supabase
+        .from('notifications').select('id', { count: 'exact', head: true })
+        .eq('user_id', user!.id).eq('is_read', false)
+      setUnreadCount(count ?? 0)
+    }
+    fetchUnread()
+    const interval = setInterval(fetchUnread, 30000)
+    return () => clearInterval(interval)
+  }, [user])
 
   useEffect(() => {
     function onResize() { setIsWide(window.innerWidth >= 1024) }
@@ -246,9 +261,14 @@ export default function MobileLayout({ children }: Props) {
 
               return (
                 <button key={tab.path} onClick={() => navigate(tab.path)}
-                  className="flex-1 flex flex-col items-center justify-center gap-0.5 active:opacity-70 transition-opacity duration-100">
-                  <span className={active ? 'text-blue-700' : 'text-gray-400'}>
+                  className="flex-1 flex flex-col items-center justify-center gap-0.5 active:opacity-70 transition-opacity duration-100 relative">
+                  <span className={`relative ${active ? 'text-blue-700' : 'text-gray-400'}`}>
                     <tab.Icon active={active} />
+                    {tab.path === '/tasks' && unreadCount > 0 && (
+                      <span className="absolute -top-1 -right-1.5 w-4 h-4 bg-red-500 text-white text-[9px] font-bold rounded-full flex items-center justify-center leading-none">
+                        {unreadCount > 9 ? '9+' : unreadCount}
+                      </span>
+                    )}
                   </span>
                   <span className={`text-[10px] font-semibold leading-none ${active ? 'text-blue-700' : 'text-gray-400'}`}>
                     {tab.label}
