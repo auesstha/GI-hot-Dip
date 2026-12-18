@@ -55,71 +55,98 @@ export default function Dashboard() {
   const navigate = useNavigate()
   const [dashData, setDashData] = useState<DashboardData | null>(null)
   const [pendingRateCount, setPendingRateCount] = useState<number | null>(null)
-  const [pendingOrders, setPendingOrders] = useState<{ count: number; remaining_kg: number } | null>(null)
+  const [pendingOrders] = useState<{ count: number; remaining_kg: number } | null>(null)
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState<string | null>(null)
+  const [lastRefreshed, setLastRefreshed] = useState<Date | null>(null)
 
-  useEffect(() => {
-    const todayDhaka = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Dhaka' })
-    Promise.all([
-      supabase.from('v_pending_rates').select('id', { count: 'exact', head: true }),
-      supabase.from('v_dashboard').select('*').maybeSingle(),
-      supabase.from('v_market_orders')
-        .select('id,total_remaining_kg')
-        .eq('order_date', todayDhaka)
-        .not('status', 'in', '(cancelled,fully_delivered)'),
-      // Direct supplier payables: sum of positive balances (we owe them)
-      supabase.from('v_supplier_summary').select('balance').gt('balance', 0),
-      // Direct customer receivables: sum of positive balances (they owe us)
-      supabase.from('v_customer_summary').select('balance').gt('balance', 0),
-      // Wire stock in KG (factory + bhatti)
-      supabase.from('v_product_stock').select('factory_stock,at_bhatti,type').eq('status', 'active'),
-    ]).then(([{ count }, { data }, { data: orders }, { data: suppData }, { data: custData }, { data: stockRows }]) => {
-      setPendingRateCount(count ?? 0)
+  async function loadDashboard() {
+    setLoading(true)
+    setLoadError(null)
+    try {
+      const [
+        pendingRatesResult,
+        dashResult,
+        suppResult,
+        custResult,
+        stockResult,
+      ] = await Promise.all([
+        supabase.from('v_pending_rates').select('id', { count: 'exact', head: true }),
+        supabase.from('v_dashboard').select('*').maybeSingle(),
+        supabase.from('v_supplier_summary').select('balance').gt('balance', 0),
+        supabase.from('v_customer_summary').select('balance').gt('balance', 0),
+        supabase.from('v_product_stock').select('factory_stock,at_bhatti,type').eq('status', 'active'),
+      ])
 
-      // Compute payables/receivables directly from summary views
-      const payables    = (suppData ?? []).reduce((s: number, r: { balance: number }) => s + Number(r.balance ?? 0), 0)
-      const receivables = (custData  ?? []).reduce((s: number, r: { balance: number }) => s + Number(r.balance ?? 0), 0)
+      // Log any individual query errors for debugging
+      if (pendingRatesResult.error) console.error('[Dashboard] v_pending_rates:', pendingRatesResult.error)
+      if (dashResult.error)         console.error('[Dashboard] v_dashboard:', dashResult.error)
+      if (suppResult.error)         console.error('[Dashboard] v_supplier_summary:', suppResult.error)
+      if (custResult.error)         console.error('[Dashboard] v_customer_summary:', custResult.error)
+      if (stockResult.error)        console.error('[Dashboard] v_product_stock:', stockResult.error)
 
-      // Total wire stock in KG (all product types combined)
-      const totalWireKg = (stockRows ?? []).reduce(
+      // If the main dashboard view failed, surface the error
+      if (dashResult.error) {
+        const msg = dashResult.error.message ?? dashResult.error.code ?? 'অজানা ত্রুটি'
+        setLoadError(msg)
+        setLoading(false)
+        return
+      }
+
+      setPendingRateCount(pendingRatesResult.count ?? 0)
+
+      const suppData  = suppResult.data  ?? []
+      const custData  = custResult.data  ?? []
+      const stockRows = stockResult.data ?? []
+
+      const payables    = suppData.reduce((s: number, r: { balance: number }) => s + Number(r.balance ?? 0), 0)
+      const receivables = custData.reduce((s: number, r: { balance: number }) => s + Number(r.balance ?? 0), 0)
+
+      const totalWireKg = stockRows.reduce(
         (s: number, r: { factory_stock: number; at_bhatti: number }) =>
           s + Number(r.factory_stock ?? 0) + Number(r.at_bhatti ?? 0),
         0
       )
 
-      // Compute kg_at_bhatti from stock rows already fetched
-      const kgAtBhatti = (stockRows ?? []).reduce(
+      const kgAtBhatti = stockRows.reduce(
         (s: number, r: { at_bhatti: number }) => s + Number(r.at_bhatti ?? 0), 0
       )
 
+      const data = dashResult.data
       if (data) {
+        const d = data as Record<string, unknown>
         setDashData({
-          cash_in_hand:          Number(data.cash_in_hand ?? 0),
-          bank_total:            Number((data as Record<string,unknown>).bank_balance ?? (data as Record<string,unknown>).bank_total ?? 0),
-          today_date:            '',
-          today_sales:           Number((data as Record<string,unknown>).today_sales_amount ?? (data as Record<string,unknown>).today_sales ?? 0),
-          today_production_kg:   Number(data.today_production_kg ?? 0),
-          pending_rate_count:    Number(data.pending_rate_count ?? 0),
+          cash_in_hand:          Number(d.cash_in_hand          ?? 0),
+          bank_total:            Number(d.bank_balance          ?? d.bank_total          ?? 0),
+          today_date:            String(d.today_date            ?? ''),
+          today_sales:           Number(d.today_sales_amount    ?? d.today_sales         ?? 0),
+          today_production_kg:   Number(d.today_production_kg   ?? 0),
+          pending_rate_count:    Number(d.pending_rate_count    ?? 0),
           kg_at_bhatti:          kgAtBhatti,
-          wire_stock_value:      Number(data.wire_stock_value ?? 0),
-          raw_stock_value:       Number((data as Record<string,unknown>).raw_stock_value ?? 0),
+          wire_stock_value:      Number(d.wire_stock_value      ?? 0),
+          raw_stock_value:       Number(d.raw_stock_value       ?? 0),
           receivables_total:     receivables,
           payables_total:        payables,
-          net_position:          Number((data as Record<string,unknown>).net_position ?? 0),
-          pl_net_profit_mtd:     Number((data as Record<string,unknown>).monthly_profit ?? (data as Record<string,unknown>).pl_net_profit_mtd ?? 0),
-          integrity_issue_count: Number((data as Record<string,unknown>).integrity_issue_count ?? 0),
+          net_position:          Number(d.net_position          ?? 0),
+          pl_net_profit_mtd:     Number(d.monthly_profit        ?? d.pl_net_profit_mtd   ?? 0),
+          integrity_issue_count: Number(d.integrity_issue_count ?? 0),
           total_wire_kg:         totalWireKg,
         })
-      }
-      if (orders && orders.length > 0) {
-        const remaining_kg = orders.reduce((s, o) => s + Number(o.total_remaining_kg ?? 0), 0)
-        setPendingOrders({ count: orders.length, remaining_kg })
       } else {
-        setPendingOrders({ count: 0, remaining_kg: 0 })
+        // v_dashboard returned no rows — show zeros rather than stale data
+        setDashData(null)
       }
+
+      setLastRefreshed(new Date())
+    } catch (err) {
+      console.error('[Dashboard] unexpected error:', err)
+      setLoadError('সংযোগ ব্যর্থ হয়েছে। পুনরায় চেষ্টা করুন।')
+    } finally {
       setLoading(false)
-    })
-  }, [])
+    }
+  }
+
+  useEffect(() => { loadDashboard() }, [])
 
   async function handleSignOut() {
     await signOut()
@@ -223,6 +250,39 @@ export default function Dashboard() {
       )}
 
       <div className="px-4 py-4 space-y-5">
+
+        {/* ── Load error banner ────────────────────────────── */}
+        {loadError && (
+          <div className="bg-red-50 border border-red-200 rounded-2xl px-4 py-3 flex items-start gap-3">
+            <span className="text-lg flex-shrink-0">⚠️</span>
+            <div className="flex-1 min-w-0">
+              <p className="text-xs font-bold text-red-800">ডেটা লোড ব্যর্থ হয়েছে</p>
+              <p className="text-[11px] text-red-600 break-words mt-0.5">{loadError}</p>
+            </div>
+            <button
+              onClick={loadDashboard}
+              className="flex-shrink-0 bg-red-600 text-white text-xs font-bold px-3 py-1.5 rounded-xl active:bg-red-700"
+            >
+              আবার চেষ্টা
+            </button>
+          </div>
+        )}
+
+        {/* ── Last refreshed + manual refresh ─────────────── */}
+        {!loadError && lastRefreshed && (
+          <div className="flex items-center justify-between">
+            <p className="text-[10px] text-gray-300">
+              আপডেট: {lastRefreshed.toLocaleTimeString('bn-BD', { timeZone: 'Asia/Dhaka', hour: '2-digit', minute: '2-digit' })}
+            </p>
+            <button
+              onClick={loadDashboard}
+              disabled={loading}
+              className="text-[11px] text-green-700 font-semibold active:text-green-900 disabled:opacity-40"
+            >
+              {loading ? 'লোড হচ্ছে…' : '↻ রিফ্রেশ'}
+            </button>
+          </div>
+        )}
 
         {/* ── Integrity alert (admin only) ──────────────────── */}
         {isAdmin && dashData && dashData.integrity_issue_count > 0 && (
