@@ -562,14 +562,18 @@ SELECT
     p.phone,
     p.address,
     p.status,
-    p.opening_due
-        + COALESCE(pur.total,  0)
-        - COALESCE(pay.total,  0)
-        - COALESCE(disc.total, 0)   AS balance
+    p.opening_due + COALESCE(pur.total, 0)                         AS total_debit,
+    COALESCE(pay.total, 0) + COALESCE(disc.total, 0)               AS total_credit,
+    p.opening_due + COALESCE(pur.total, 0)
+        - COALESCE(pay.total, 0) - COALESCE(disc.total, 0)         AS balance,
+    COALESCE(pur.purchase_count, 0)                                 AS purchase_count,
+    pur.last_txn_date
 FROM parties p
 LEFT JOIN (
     SELECT party_id,
-        SUM(COALESCE(amount_input, qty_in_kg * COALESCE(rate, 0))) AS total
+        SUM(COALESCE(amount_input, qty_in_kg * COALESCE(rate, 0))) AS total,
+        COUNT(*)                                                    AS purchase_count,
+        MAX(entry_date)                                             AS last_txn_date
     FROM transactions
     WHERE entry_type = 'purchase' AND is_deleted = false
     GROUP BY party_id
