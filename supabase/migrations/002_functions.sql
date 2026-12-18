@@ -771,3 +771,48 @@ BEGIN
            - v_payables - v_loans_outstanding;
 END;
 $$;
+
+-- =============================================================================
+-- Admin RPCs (called from UserPanel / ApproveModal)
+-- =============================================================================
+
+CREATE OR REPLACE FUNCTION public.approve_user_by_admin(
+  p_user_id    uuid,
+  p_role       text,
+  p_permissions jsonb,
+  p_admin_id   uuid
+) RETURNS void LANGUAGE plpgsql SECURITY DEFINER AS $$
+DECLARE
+  perm jsonb;
+BEGIN
+  UPDATE profiles SET role = p_role, status = 'active', updated_at = now()
+  WHERE id = p_user_id;
+
+  DELETE FROM permissions WHERE user_id = p_user_id;
+
+  FOR perm IN SELECT * FROM jsonb_array_elements(p_permissions) LOOP
+    INSERT INTO permissions (user_id, module, can_view, can_create, can_edit, can_delete, can_backdate, can_export, updated_by)
+    VALUES (
+      p_user_id,
+      perm->>'module',
+      COALESCE((perm->>'can_view')::bool, false),
+      COALESCE((perm->>'can_create')::bool, false),
+      COALESCE((perm->>'can_edit')::bool, false),
+      COALESCE((perm->>'can_delete')::bool, false),
+      COALESCE((perm->>'can_backdate')::bool, false),
+      COALESCE((perm->>'can_export')::bool, false),
+      p_admin_id
+    );
+  END LOOP;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.get_profiles_for_admin()
+RETURNS SETOF profiles LANGUAGE sql SECURITY DEFINER AS $$
+  SELECT * FROM profiles ORDER BY created_at DESC;
+$$;
+
+CREATE OR REPLACE FUNCTION public.get_permissions_for_admin(p_user_ids uuid[])
+RETURNS SETOF permissions LANGUAGE sql SECURITY DEFINER AS $$
+  SELECT * FROM permissions WHERE user_id = ANY(p_user_ids);
+$$;

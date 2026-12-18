@@ -164,3 +164,7 @@ REVOKE ALL ON ALL FUNCTIONS IN SCHEMA public FROM anon;
 -- service_role: already has superuser-level access in Supabase by default
 -- No additional grants needed
 -- =============================================================================
+
+GRANT EXECUTE ON FUNCTION public.approve_user_by_admin TO authenticated;
+GRANT EXECUTE ON FUNCTION public.get_profiles_for_admin TO authenticated;
+GRANT EXECUTE ON FUNCTION public.get_permissions_for_admin TO authenticated;
