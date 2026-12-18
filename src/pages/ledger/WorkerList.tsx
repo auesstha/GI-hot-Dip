@@ -9,8 +9,8 @@ interface WorkerSummary {
   worker_name: string
   pay_type: string
   total_bill: number
-  total_paid: number
-  total_advance: number
+  cash_paid: number
+  advance_given: number
   balance: number
 }
 
@@ -24,7 +24,7 @@ export default function WorkerList() {
     setLoading(true)
     const { data } = await supabase
       .from('v_worker_ledger')
-      .select('worker_id, worker_name, pay_type, total_bill, total_paid, total_advance, balance')
+      .select('worker_id, worker_name, pay_type, total_bill, cash_paid, advance_given, balance')
     setRows(((data ?? []) as WorkerSummary[]).sort((a, b) => a.worker_name.localeCompare(b.worker_name)))
     setLoading(false)
   }, [])
@@ -87,7 +87,7 @@ export default function WorkerList() {
                     </div>
                     <div className="flex gap-3 mt-2 text-xs text-gray-500">
                       <span>বিল: {formatBDT(Number(r.total_bill ?? 0))}</span>
-                      <span>পরিশোধ: {formatBDT(Number(r.total_paid ?? 0))}</span>
+                      <span>পরিশোধ: {formatBDT(Number(r.cash_paid ?? 0))}</span>
                     </div>
                   </div>
                   <div className="text-right flex-shrink-0">
