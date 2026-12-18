@@ -32,6 +32,7 @@ export default function MaterialStock() {
   const [rows, setRows] = useState<StockRow[]>([])
   const [wireRows, setWireRows] = useState<WireRow[]>([])
   const [loading, setLoading] = useState(true)
+  const [showZero, setShowZero] = useState(false)
 
   const fetchStock = useCallback(async () => {
     setLoading(true)
@@ -57,9 +58,12 @@ export default function MaterialStock() {
 
   useEffect(() => { fetchStock() }, [fetchStock])
 
+  const visibleWireRows = showZero ? wireRows : wireRows.filter(r => r.factory_stock !== 0)
+  const visibleRows     = showZero ? rows     : rows.filter(r => r.stock_qty !== 0)
   const totalValue = rows.reduce((s, r) => s + r.stock_value, 0)
                    + wireRows.reduce((s, r) => s + r.stock_value, 0)
   const hasAny = rows.length > 0 || wireRows.length > 0
+  const hiddenCount = (wireRows.length - visibleWireRows.length) + (rows.length - visibleRows.length)
 
   return (
     <MobileLayout>
@@ -73,8 +77,12 @@ export default function MaterialStock() {
       </div>
 
       {!loading && hasAny && (
-        <div className="bg-blue-50 border-b border-blue-100 px-4 py-2 flex gap-4 text-xs">
+        <div className="bg-blue-50 border-b border-blue-100 px-4 py-2 flex items-center justify-between text-xs">
           <div><span className="text-gray-400">মোট মূল্য: </span><span className="font-bold text-green-700">{fmtBDT(totalValue)}</span></div>
+          <button onClick={() => setShowZero(v => !v)}
+            className={`px-2.5 py-1 rounded-full font-semibold transition-colors ${showZero ? 'bg-blue-700 text-white' : 'bg-white text-gray-500 border border-gray-200'}`}>
+            {showZero ? 'শূন্য লুকান' : `শূন্য দেখান${hiddenCount > 0 ? ` (${hiddenCount})` : ''}`}
+          </button>
         </div>
       )}
 
@@ -97,7 +105,7 @@ export default function MaterialStock() {
                   তার স্টক · কাঁচামাল (উৎপাদনের জন্য)
                 </p>
                 <div className="space-y-2">
-                  {wireRows.map(r => (
+                  {visibleWireRows.map(r => (
                     <div key={r.id} className="bg-white rounded-2xl shadow-sm p-4">
                       <div className="flex items-start justify-between gap-2 mb-2">
                         <div>
@@ -130,7 +138,7 @@ export default function MaterialStock() {
                   অন্যান্য কাঁচামাল ও প্যাকেজিং
                 </p>
                 <div className="space-y-2">
-                  {rows.map(r => (
+                  {visibleRows.map(r => (
                     <div key={r.id} className={`bg-white rounded-2xl shadow-sm p-4 ${r.is_negative ? 'border border-red-200' : ''}`}>
                       <div className="flex items-start justify-between gap-2 mb-2">
                         <div>
