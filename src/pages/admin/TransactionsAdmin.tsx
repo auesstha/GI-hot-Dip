@@ -42,6 +42,20 @@ interface RateEditState {
   rate: string
 }
 
+interface ProductEditState {
+  id: string
+  txn_no: string
+  product_id: string
+  qty_in_kg: string
+  rate: string
+}
+
+interface ProductOption {
+  id: string
+  name: string
+  code: string
+}
+
 interface Toast { msg: string; ok: boolean }
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
@@ -89,6 +103,9 @@ export default function TransactionsAdmin() {
   const [deleteTarget, setDeleteTarget] = useState<TxnRow | null>(null)
   const [restoreTarget, setRestoreTarget] = useState<TxnRow | null>(null)
   const [rateEdit, setRateEdit] = useState<RateEditState | null>(null)
+  const [productEdit, setProductEdit] = useState<ProductEditState | null>(null)
+  const [productOptions, setProductOptions] = useState<ProductOption[]>([])
+  const [productSaving, setProductSaving] = useState(false)
   const [expandedId, setExpandedId] = useState<string | null>(null)
 
   const [toast, setToast] = useState<Toast | null>(null)
@@ -256,6 +273,55 @@ export default function TransactionsAdmin() {
 
     showToast(`রেট নিশ্চিত হয়েছে।`, true)
     setRateEdit(null)
+    fetchRows()
+  }
+
+  // ── Edit product + qty ───────────────────────────────────────────────────
+
+  async function openProductEdit(txn: TxnRow) {
+    if (productOptions.length === 0) {
+      const { data } = await supabase.from('products').select('id,name,code').eq('status', 'active').order('name')
+      setProductOptions((data ?? []) as ProductOption[])
+    }
+    setProductEdit({
+      id: txn.id,
+      txn_no: txn.txn_no,
+      product_id: '',
+      qty_in_kg: txn.qty_in_kg > 0 ? String(txn.qty_in_kg) : '',
+      rate: txn.rate != null ? String(txn.rate) : '',
+    })
+  }
+
+  async function handleSaveProductEdit() {
+    if (!productEdit) return
+    const qty = parseFloat(productEdit.qty_in_kg)
+    const rate = parseFloat(productEdit.rate)
+    if (!productEdit.product_id) { showToast('পণ্য বেছে নিন', false); return }
+    if (!qty || qty <= 0) { showToast('পরিমাণ (KG) দিন', false); return }
+    setProductSaving(true)
+    const updateData: Record<string, unknown> = {
+      product_id: productEdit.product_id,
+      qty_in_kg: qty,
+      updated_by: profile!.id,
+      updated_at: new Date().toISOString(),
+    }
+    if (rate > 0) {
+      updateData.rate = rate
+      updateData.rate_status = 'confirmed'
+    }
+    const { error } = await supabase.from('transactions').update(updateData).eq('id', productEdit.id)
+    setProductSaving(false)
+    if (error) { showToast('সংরক্ষণ ব্যর্থ।', false); return }
+    await supabase.from('audit_log').insert({
+      performed_by: profile!.id,
+      action: 'edit_product_qty',
+      target_table: 'transactions',
+      target_id: productEdit.id,
+      new_value: updateData,
+      note: `${productEdit.txn_no} — পণ্য ও পরিমাণ সংশোধন`,
+    })
+    showToast('সংরক্ষিত হয়েছে ✓', true)
+    setProductEdit(null)
     fetchRows()
   }
 
@@ -499,6 +565,54 @@ export default function TransactionsAdmin() {
                         </>
                       )}
                     </div>
+
+                    {/* Product + qty edit — for purchase entries */}
+                    {r.entry_type === 'purchase' && !r.is_deleted && (
+                      productEdit?.id === r.id ? (
+                        <div className="bg-blue-50 border border-blue-200 rounded-xl p-3 space-y-2">
+                          <p className="text-xs font-bold text-blue-800 mb-1">পণ্য ও পরিমাণ সম্পাদনা</p>
+                          <select
+                            value={productEdit.product_id}
+                            onChange={e => setProductEdit(pe => pe ? { ...pe, product_id: e.target.value } : pe)}
+                            className="w-full border border-blue-300 rounded-xl px-3 py-2 text-sm bg-white focus:outline-none"
+                          >
+                            <option value="">— পণ্য বেছে নিন —</option>
+                            {productOptions.map(p => (
+                              <option key={p.id} value={p.id}>{p.name} ({p.code})</option>
+                            ))}
+                          </select>
+                          <div className="grid grid-cols-2 gap-2">
+                            <input
+                              type="number" inputMode="decimal" placeholder="পরিমাণ (KG)"
+                              value={productEdit.qty_in_kg}
+                              onChange={e => setProductEdit(pe => pe ? { ...pe, qty_in_kg: e.target.value } : pe)}
+                              className="border border-blue-300 rounded-xl px-3 py-2 text-sm focus:outline-none"
+                            />
+                            <input
+                              type="number" inputMode="decimal" placeholder="রেট ৳/KG (ঐচ্ছিক)"
+                              value={productEdit.rate}
+                              onChange={e => setProductEdit(pe => pe ? { ...pe, rate: e.target.value } : pe)}
+                              className="border border-blue-300 rounded-xl px-3 py-2 text-sm focus:outline-none"
+                            />
+                          </div>
+                          <div className="flex gap-2">
+                            <button onClick={handleSaveProductEdit} disabled={productSaving}
+                              className="flex-1 bg-blue-700 text-white text-sm font-bold py-2 rounded-xl disabled:opacity-50">
+                              {productSaving ? '...' : 'সংরক্ষণ করুন'}
+                            </button>
+                            <button onClick={() => setProductEdit(null)}
+                              className="border border-gray-300 text-gray-500 text-sm px-4 py-2 rounded-xl">
+                              বাদ
+                            </button>
+                          </div>
+                        </div>
+                      ) : (
+                        <button onClick={() => openProductEdit(r)}
+                          className="w-full border border-blue-200 text-blue-700 text-sm font-semibold py-2.5 rounded-xl active:bg-blue-50">
+                          ✏️ পণ্য ও পরিমাণ সম্পাদনা
+                        </button>
+                      )
+                    )}
 
                     {/* Rate confirm form */}
                     {r.rate_status === 'pending' && !r.is_deleted && (
