@@ -558,6 +558,7 @@ FROM ledger_rows;
 CREATE OR REPLACE VIEW v_supplier_summary AS
 SELECT
     p.id        AS party_id,
+    p.name      AS party_name,
     p.name,
     p.phone,
     p.address,
@@ -597,6 +598,7 @@ WHERE p.type = 'supplier';
 CREATE OR REPLACE VIEW v_customer_summary AS
 SELECT
     p.id        AS party_id,
+    p.name      AS party_name,
     p.name,
     p.phone,
     p.address,
