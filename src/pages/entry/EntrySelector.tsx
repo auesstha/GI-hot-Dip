@@ -116,6 +116,7 @@ export default function EntrySelector() {
           const types = ENTRY_TYPES.filter(t =>
             t.category === cat.key as EntryCategory &&
             t.key !== 'sale' &&
+            t.key !== 'purchase' &&
             canUseEntry(t.key)
           )
           if (types.length === 0) return null
@@ -142,18 +143,19 @@ export default function EntrySelector() {
           )
         })}
 
-        {/* Multi-item purchase — suppliers permission */}
+        {/* Smart Purchase — unified single + multi product purchase */}
         {(isSuperOrAdmin || hasPermission('suppliers', 'can_create')) && (
           <div>
             <div className="flex items-center gap-2.5 mb-2.5">
-              <div className="w-7 h-7 rounded-xl bg-red-700 flex items-center justify-center text-white text-sm font-bold flex-shrink-0">🛒</div>
-              <p className="text-sm font-bold text-red-700">একাধিক পণ্য ক্রয়</p>
+              <div className="w-7 h-7 rounded-xl bg-red-700 flex items-center justify-center text-white font-bold flex-shrink-0 text-base">🛒</div>
+              <p className="text-sm font-bold text-red-700">পণ্য ক্রয়</p>
             </div>
             <button
-              onClick={() => navigate('/entry/purchase-multi')}
-              className="w-full bg-red-50 border border-red-100 rounded-2xl px-4 py-3.5 text-left shadow-sm press"
+              onClick={() => navigate('/entry/purchase')}
+              className="w-full bg-red-700 rounded-2xl px-4 py-4 text-left shadow-md active:bg-red-800"
             >
-              <span className="text-sm font-semibold text-red-700">একজন সরবরাহকারী থেকে একসাথে একাধিক সাইজ কিনুন</span>
+              <p className="text-base font-black text-white">পণ্য ক্রয় — Smart Purchase</p>
+              <p className="text-xs text-red-200 mt-1">একক বা একাধিক পণ্য · বান্ডেল/KG · সরবরাহকারী লেজার · অগ্রিম সমন্বয়</p>
             </button>
           </div>
         )}
