@@ -3,16 +3,100 @@ import { useState, useEffect, type ReactNode } from 'react'
 import { useAuth } from '../../contexts/AuthContext'
 import SuperAdminDesktopLayout from './SuperAdminDesktopLayout'
 
-// Modules that make each tab visible (any permission on any of these)
+// ── Drawer nav structure ─────────────────────────────────────────
+// module: which permission module gates this link (null = always visible)
+// adminOnly: true = visible only to admin/super_admin
+interface NavLink {
+  label: string
+  path: string
+  icon: string
+  module?: string        // hasAnyPermission(module) must be true
+  adminOnly?: boolean    // role must be admin or super_admin
+}
+interface NavSection {
+  header: string
+  links: NavLink[]
+}
+
+const DRAWER_SECTIONS: NavSection[] = [
+  {
+    header: 'ড্যাশবোর্ড',
+    links: [
+      { label: 'ড্যাশবোর্ড', path: '/dashboard', icon: '🏠' },
+    ],
+  },
+  {
+    header: 'এন্ট্রি',
+    links: [
+      { label: 'ক্যাশবুক এন্ট্রি',  path: '/entry',                   icon: '💵', module: 'cashbook' },
+      { label: 'উৎপাদন',            path: '/entry/production',         icon: '🏭', module: 'production' },
+      { label: 'হাজিরা',             path: '/entry/daily-attendance',   icon: '👷', module: 'workers_payroll' },
+      { label: 'বাইরের শ্রম',        path: '/entry/outside-labour',     icon: '🔧', module: 'outside_labour' },
+      { label: 'ট্রিপ',              path: '/entry/trip',               icon: '🚚', module: 'trips' },
+      { label: 'ভাট্টি',             path: '/entry/bhatti',             icon: '🔥', module: 'bhatti' },
+    ],
+  },
+  {
+    header: 'হিসাব',
+    links: [
+      { label: 'ক্যাশবুক',         path: '/ledger/cashbook',       icon: '📒', module: 'cashbook' },
+      { label: 'সাপ্লায়ার',         path: '/ledger/suppliers',      icon: '🏪', module: 'suppliers' },
+      { label: 'ক্রেতা',            path: '/ledger/customers',      icon: '🛒', module: 'customers' },
+      { label: 'শ্রমিক',            path: '/ledger/workers',        icon: '👷', module: 'workers_payroll' },
+      { label: 'বাইরের শ্রম',       path: '/ledger/outside-labour', icon: '🔧', module: 'outside_labour' },
+      { label: 'ড্রাইভার',          path: '/ledger/drivers',        icon: '🚗', module: 'trips' },
+      { label: 'ভাট্টি মালিক',      path: '/ledger/bhatti-owners',  icon: '🔥', module: 'bhatti' },
+      { label: 'ঋণ',               path: '/ledger/loans',          icon: '💳', module: 'loans' },
+      { label: 'বিনিয়োগকারী',       path: '/ledger/investors',      icon: '💰', module: 'loans' },
+    ],
+  },
+  {
+    header: 'স্টক',
+    links: [
+      { label: 'পণ্য স্টক',    path: '/stock/products',      icon: '📦', module: 'stock' },
+      { label: 'কাঁচামাল',     path: '/stock/materials',     icon: '🧱', module: 'stock' },
+      { label: 'পেন্ডিং রেট',  path: '/stock/pending-rates', icon: '⏳', module: 'cashbook' },
+    ],
+  },
+  {
+    header: 'রিপোর্ট',
+    links: [
+      { label: 'P&L',       path: '/reports/pl',         icon: '📊', module: 'reports' },
+      { label: 'উৎপাদন',    path: '/reports/production', icon: '🏭', module: 'reports' },
+      { label: 'পেরোল',     path: '/reports/payroll',    icon: '💼', module: 'reports' },
+      { label: 'সম্পদ',     path: '/reports/assets',     icon: '🏗️', module: 'assets' },
+    ],
+  },
+  {
+    header: 'কাজ',
+    links: [
+      { label: 'আমার কাজ',          path: '/tasks',          icon: '✅' },
+      { label: 'ক্যালেন্ডার',        path: '/tasks/calendar', icon: '📅' },
+      { label: 'সব কাজ (অ্যাডমিন)', path: '/admin/tasks',    icon: '📋', adminOnly: true },
+    ],
+  },
+  {
+    header: 'অ্যাডমিন',
+    links: [
+      { label: 'ব্যবহারকারী',       path: '/admin/users',   icon: '👥', adminOnly: true },
+      { label: 'মাস্টার ডেটা',      path: '/admin/master',  icon: '🗂',  adminOnly: true },
+      { label: 'ঋণ ব্যবস্থাপনা',    path: '/admin/loans',   icon: '💳', adminOnly: true },
+      { label: 'সম্পদ ব্যবস্থাপনা', path: '/admin/assets',  icon: '🏭', adminOnly: true },
+      { label: 'ব্যাকআপ',           path: '/admin/backup',  icon: '📥', adminOnly: true },
+      { label: 'নির্দেশিকা',         path: '/help',          icon: '📖', adminOnly: true },
+    ],
+  },
+]
+
+// ── Tab modules for bottom-nav visibility ────────────────────────
 const TAB_MODULES: Record<string, string[]> = {
   '/entry':           ['cashbook', 'production', 'workers_payroll', 'outside_labour', 'trips', 'bhatti'],
   '/ledger/cashbook': ['cashbook', 'suppliers', 'customers', 'loans', 'assets'],
   '/stock/products':  ['stock', 'production', 'bhatti'],
-  '/orders':          ['cashbook', 'customers'],
-  '/tasks':           [],  // visible to all active users
+  '/tasks':           [],
 }
 
-// ── Icons ───────────────────────────────────────────────────────
+// ── Bottom-nav icons ─────────────────────────────────────────────
 function IconPlus({ active }: { active: boolean }) {
   return (
     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill={active ? 'currentColor' : 'none'}
@@ -48,40 +132,37 @@ function IconHome({ active }: { active: boolean }) {
   )
 }
 
-function IconBox({ active }: { active: boolean }) {
-  return (
-    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none"
-      stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round"
-      className="w-[22px] h-[22px]">
-      {active
-        ? <><polygon points="12 2 20 7 20 17 12 22 4 17 4 7" fill="currentColor" fillOpacity="0.15" stroke="currentColor"/><path d="M12 22V12M20 7l-8 5-8-5" /></>
-        : <><polygon points="12 2 20 7 20 17 12 22 4 17 4 7"/><path d="M12 22V12M20 7l-8 5-8-5" /></>}
-    </svg>
-  )
-}
-
-
 function IconTask({ active }: { active: boolean }) {
   return (
     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none"
       stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round"
       className="w-[22px] h-[22px]">
       {active
-        ? <><rect x="3" y="3" width="18" height="18" rx="3" fill="currentColor" fillOpacity="0.15" stroke="currentColor"/>
-            <path d="M8 12l2.5 2.5L16 9"/></>
+        ? <><rect x="3" y="3" width="18" height="18" rx="3" fill="currentColor" fillOpacity="0.15" stroke="currentColor"/><path d="M8 12l2.5 2.5L16 9"/></>
         : <><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M8 12l2.5 2.5L16 9"/></>}
     </svg>
   )
 }
 
+function IconMenu({ active }: { active: boolean }) {
+  return (
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none"
+      stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round"
+      className="w-[22px] h-[22px]">
+      {active
+        ? <><rect x="3" y="3" width="18" height="18" rx="3" fill="currentColor" fillOpacity="0.15" stroke="currentColor"/>
+            <path d="M7 8h10M7 12h10M7 16h6"/></>
+        : <><path d="M4 6h16M4 12h16M4 18h10"/></>}
+    </svg>
+  )
+}
 
-// ── Tab config ──────────────────────────────────────────────────
+// ── Tab config ───────────────────────────────────────────────────
 const TABS = [
-  { path: '/entry',          label: 'এন্ট্রি',   Icon: IconPlus },
-  { path: '/ledger/cashbook',label: 'ক্যাশবুক',  Icon: IconBook },
-  { path: '/dashboard',      label: 'হোম',       Icon: IconHome },
-  { path: '/tasks',          label: 'কাজ',       Icon: IconTask },
-  { path: '/stock/products', label: 'স্টক',      Icon: IconBox  },
+  { path: '/entry',           label: 'এন্ট্রি',   Icon: IconPlus },
+  { path: '/ledger/cashbook', label: 'ক্যাশবুক',  Icon: IconBook },
+  { path: '/dashboard',       label: 'হোম',       Icon: IconHome },
+  { path: '/tasks',           label: 'কাজ',       Icon: IconTask },
 ]
 
 interface Props { children: ReactNode }
@@ -89,15 +170,8 @@ interface Props { children: ReactNode }
 export default function MobileLayout({ children }: Props) {
   const navigate = useNavigate()
   const { pathname } = useLocation()
-  const { profile, hasAnyPermission } = useAuth()
-
-  function tabVisible(path: string): boolean {
-    if (profile?.role === 'super_admin' || profile?.role === 'admin') return true
-    if (path === '/dashboard') return true   // home always visible
-    if (path === '/help') return false // guide: super_admin only (already returned above)
-    const modules = TAB_MODULES[path] ?? []
-    return modules.some(m => hasAnyPermission(m))
-  }
+  const { profile, signOut, hasAnyPermission } = useAuth()
+  const [drawerOpen, setDrawerOpen] = useState(false)
   const [isWide, setIsWide] = useState(() => window.innerWidth >= 1024)
 
   useEffect(() => {
@@ -106,17 +180,46 @@ export default function MobileLayout({ children }: Props) {
     return () => window.removeEventListener('resize', onResize)
   }, [])
 
-  // Super admin on wide screen → desktop sidebar layout
+  // Close drawer on route change
+  useEffect(() => { setDrawerOpen(false) }, [pathname])
+
+  const isAdmin = profile?.role === 'super_admin' || profile?.role === 'admin'
+
+  function tabVisible(path: string): boolean {
+    if (isAdmin) return true
+    if (path === '/dashboard') return true
+    const modules = TAB_MODULES[path] ?? []
+    return modules.some(m => hasAnyPermission(m))
+  }
+
+  function linkVisible(link: NavLink): boolean {
+    if (link.adminOnly) return isAdmin
+    if (!link.module) return true          // always visible (dashboard, tasks)
+    return isAdmin || hasAnyPermission(link.module)
+  }
+
+  function isActive(path: string) {
+    if (path === '/dashboard') return pathname === '/dashboard'
+    return pathname.startsWith(path)
+  }
+
+  async function handleSignOut() {
+    await signOut()
+    navigate('/login', { replace: true })
+  }
+
+  // Desktop: super_admin gets sidebar layout
   if (profile?.role === 'super_admin' && isWide) {
     return <SuperAdminDesktopLayout>{children}</SuperAdminDesktopLayout>
   }
 
+  const displayName = profile?.full_name ?? profile?.email ?? ''
+
   return (
-    /* Outer centering shell — gray bg visible on desktop */
     <div className="min-h-screen bg-gray-300 flex justify-center">
-      {/* Phone frame */}
       <div className="w-full max-w-[430px] min-h-screen bg-gray-50 relative flex flex-col shadow-2xl">
-        {/* Scrollable content area */}
+
+        {/* Scrollable content */}
         <div className="flex-1 pb-nav overflow-y-auto scroll-smooth">
           {children}
         </div>
@@ -125,20 +228,13 @@ export default function MobileLayout({ children }: Props) {
         <nav className="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-[430px] bg-white border-t border-gray-200 z-50 nav-safe shadow-[0_-1px_12px_rgba(0,0,0,0.08)]">
           <div className="flex h-[58px]">
             {TABS.filter(tab => tabVisible(tab.path)).map(tab => {
-              const active = tab.path === '/dashboard'
-                ? pathname === '/dashboard'
-                : pathname.startsWith(tab.path)
-
+              const active = isActive(tab.path)
               const isCenter = tab.path === '/dashboard'
 
               if (isCenter) {
                 return (
-                  <button
-                    key={tab.path}
-                    onClick={() => navigate(tab.path)}
-                    className="flex-1 flex flex-col items-center justify-center gap-0.5 relative"
-                  >
-                    {/* Center button — prominent */}
+                  <button key={tab.path} onClick={() => navigate(tab.path)}
+                    className="flex-1 flex flex-col items-center justify-center gap-0.5 relative">
                     <div className={`w-12 h-12 rounded-2xl flex items-center justify-center transition-all duration-150 active:scale-90 ${
                       active ? 'bg-blue-700 text-white shadow-lg shadow-blue-200' : 'bg-blue-50 text-blue-700'
                     }`}>
@@ -149,25 +245,115 @@ export default function MobileLayout({ children }: Props) {
               }
 
               return (
-                <button
-                  key={tab.path}
-                  onClick={() => navigate(tab.path)}
-                  className="flex-1 flex flex-col items-center justify-center gap-0.5 active:opacity-70 transition-opacity duration-100"
-                >
+                <button key={tab.path} onClick={() => navigate(tab.path)}
+                  className="flex-1 flex flex-col items-center justify-center gap-0.5 active:opacity-70 transition-opacity duration-100">
                   <span className={active ? 'text-blue-700' : 'text-gray-400'}>
                     <tab.Icon active={active} />
                   </span>
                   <span className={`text-[10px] font-semibold leading-none ${active ? 'text-blue-700' : 'text-gray-400'}`}>
                     {tab.label}
                   </span>
-                  {active && (
-                    <span className="absolute bottom-1.5 w-1 h-1 rounded-full bg-blue-700" />
-                  )}
+                  {active && <span className="absolute bottom-1.5 w-1 h-1 rounded-full bg-blue-700" />}
                 </button>
               )
             })}
+
+            {/* Menu (drawer) button — always last */}
+            <button onClick={() => setDrawerOpen(true)}
+              className="flex-1 flex flex-col items-center justify-center gap-0.5 active:opacity-70 transition-opacity duration-100">
+              <span className={drawerOpen ? 'text-blue-700' : 'text-gray-400'}>
+                <IconMenu active={drawerOpen} />
+              </span>
+              <span className={`text-[10px] font-semibold leading-none ${drawerOpen ? 'text-blue-700' : 'text-gray-400'}`}>
+                মেনু
+              </span>
+            </button>
           </div>
         </nav>
+
+        {/* ── Drawer overlay ───────────────────────────────── */}
+        {drawerOpen && (
+          <div className="fixed inset-0 z-[60] flex">
+            {/* Backdrop */}
+            <div className="absolute inset-0 bg-black/40" onClick={() => setDrawerOpen(false)} />
+
+            {/* Panel — slides from left */}
+            <aside className="relative w-[280px] max-w-[85vw] h-full bg-green-900 flex flex-col overflow-hidden shadow-2xl">
+              {/* Brand */}
+              <div className="px-4 pt-5 pb-4 border-b border-green-800 flex-shrink-0">
+                <p className="text-[11px] italic text-yellow-400 leading-snug mb-2 text-center">
+                  بِسْمِ اللهِ الرَّحْمٰنِ الرَّحِيْمِ
+                </p>
+                <div className="flex items-center gap-2.5">
+                  <span className="text-2xl">🏭</span>
+                  <div>
+                    <p className="text-white font-bold text-base leading-tight">AMA Metal</p>
+                    <p className="text-green-400 text-xs">জিআই ওয়্যার ফ্যাক্টরি</p>
+                  </div>
+                </div>
+              </div>
+
+              {/* Nav links — scrollable */}
+              <nav className="flex-1 overflow-y-auto py-2 px-2">
+                {DRAWER_SECTIONS.map(section => {
+                  const visibleLinks = section.links.filter(linkVisible)
+                  if (visibleLinks.length === 0) return null
+                  return (
+                    <div key={section.header}>
+                      <p className="text-green-400 text-xs font-bold uppercase tracking-widest px-3 mb-1 mt-4 select-none">
+                        {section.header}
+                      </p>
+                      {visibleLinks.map(link => {
+                        const active = isActive(link.path)
+                        return (
+                          <button key={link.path}
+                            onClick={() => { navigate(link.path); setDrawerOpen(false) }}
+                            className={`w-full flex items-center gap-2.5 px-3 py-2.5 text-sm rounded-lg transition-colors duration-100 ${
+                              active
+                                ? 'bg-green-700 text-white'
+                                : 'text-green-200 active:bg-green-800 active:text-white'
+                            }`}>
+                            <span className="text-base w-5 text-center flex-shrink-0">{link.icon}</span>
+                            <span className="text-left leading-tight">{link.label}</span>
+                          </button>
+                        )
+                      })}
+                    </div>
+                  )
+                })}
+                <div className="h-4" />
+              </nav>
+
+              {/* User info + sign out */}
+              <div className="border-t border-green-800 px-3 py-3 flex-shrink-0">
+                <div className="flex items-center gap-2.5 mb-2.5">
+                  <div className="w-8 h-8 bg-green-700 rounded-full flex items-center justify-center flex-shrink-0">
+                    <span className="text-sm text-white font-bold">
+                      {displayName.charAt(0).toUpperCase() || '?'}
+                    </span>
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-white text-xs font-semibold truncate">{displayName}</p>
+                    <p className="text-green-400 text-[10px] truncate">{profile?.email}</p>
+                    <p className="text-green-500 text-[10px] mt-0.5 capitalize">
+                      {profile?.role === 'super_admin' ? 'সুপার অ্যাডমিন' : profile?.role === 'admin' ? 'অ্যাডমিন' : 'স্টাফ'}
+                    </p>
+                  </div>
+                </div>
+                <button onClick={handleSignOut}
+                  className="w-full flex items-center gap-2 px-3 py-2 text-xs text-green-300 active:bg-green-800 active:text-white rounded-lg transition-colors duration-100">
+                  <svg xmlns="http://www.w3.org/2000/svg" className="w-4 h-4 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
+                  </svg>
+                  সাইন আউট
+                </button>
+              </div>
+            </aside>
+
+            {/* Tap-outside area (right of drawer) */}
+            <div className="flex-1" onClick={() => setDrawerOpen(false)} />
+          </div>
+        )}
       </div>
     </div>
   )
