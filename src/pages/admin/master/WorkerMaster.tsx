@@ -177,7 +177,7 @@ export default function WorkerMaster() {
       status: newForm.status,
     })
     setSaving(false)
-    if (error) { showToast('সংরক্ষণ ব্যর্থ হয়েছে', 'error'); return }
+    if (error) { showToast(error.message, 'error'); return }
     showToast('সফলভাবে যোগ করা হয়েছে', 'success')
     setShowNew(false); setNewForm({ ...BLANK_WORKER }); fetchWorkers()
   }
