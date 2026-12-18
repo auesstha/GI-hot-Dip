@@ -1,152 +1,165 @@
--- ============================================================
+-- =============================================================================
 -- 005_seed.sql
--- Initial master data: payment accounts, cost centers,
--- products, materials, expense items
--- Run AFTER 002_rls.sql
--- NOTE: Run as service_role (bypass RLS) or temporarily
---       disable RLS on these tables while seeding.
--- ============================================================
+-- AMA Metal GI Wire Factory — Initial Seed Data
+-- All inserts use ON CONFLICT DO NOTHING for idempotency
+-- =============================================================================
 
--- ============================================================
+-- =============================================================================
 -- PAYMENT ACCOUNTS
--- ============================================================
-insert into payment_accounts (name, type) values
-  ('Cash in Hand', 'cash'),
-  ('Bank - Main',  'bank'),
-  ('Bank - Other', 'bank')
-on conflict (name) do nothing;
+-- =============================================================================
+INSERT INTO payment_accounts (name, type, status) VALUES
+    ('Cash in Hand', 'cash', 'active'),
+    ('Bank - Main',  'bank', 'active'),
+    ('Bank - Other', 'bank', 'active')
+ON CONFLICT (name) DO NOTHING;
 
--- ============================================================
+-- =============================================================================
 -- COST CENTERS
--- ============================================================
-insert into cost_centers (name) values
-  ('GI PRODUCTION'),
-  ('BHATTI'),
-  ('ADMIN')
-on conflict (name) do nothing;
+-- =============================================================================
+INSERT INTO cost_centers (name, status) VALUES
+    ('GI PRODUCTION', 'active'),
+    ('BHATTI',        'active'),
+    ('ADMIN',         'active')
+ON CONFLICT (name) DO NOTHING;
 
--- ============================================================
+-- =============================================================================
 -- PRODUCTS
--- Black Wire (BW)
--- ============================================================
-insert into products (code, name, type, size, coating_kg_per_1000) values
-  ('BW-08',   'Black Wire 8',    'black_wire', '8',    0),
-  ('BW-09',   'Black Wire 9',    'black_wire', '9',    0),
-  ('BW-10',   'Black Wire 10',   'black_wire', '10',   0),
-  ('BW-11',   'Black Wire 11',   'black_wire', '11',   0),
-  ('BW-11.5', 'Black Wire 11.5', 'black_wire', '11.5', 0),
-  ('BW-12',   'Black Wire 12',   'black_wire', '12',   0),
-  ('BW-12.5', 'Black Wire 12.5', 'black_wire', '12.5', 0),
-  ('BW-13',   'Black Wire 13',   'black_wire', '13',   0),
-  ('BW-13.5', 'Black Wire 13.5', 'black_wire', '13.5', 0),
-  ('BW-14',   'Black Wire 14',   'black_wire', '14',   0),
-  ('BW-14.5', 'Black Wire 14.5', 'black_wire', '14.5', 0),
-  ('BW-15',   'Black Wire 15',   'black_wire', '15',   0),
-  ('BW-16',   'Black Wire 16',   'black_wire', '16',   0),
-  ('BW-16.5', 'Black Wire 16.5', 'black_wire', '16.5', 0),
-  -- Black Wire Pora
-  ('BW-PORA-10', 'Black Wire Pora 10', 'black_wire_pora', '10', 0),
-  -- GI Wire (coating_kg_per_1000 = 40)
-  ('GI-08',   'GI Wire 8',    'gi_wire', '8',    40),
-  ('GI-09',   'GI Wire 9',    'gi_wire', '9',    40),
-  ('GI-10',   'GI Wire 10',   'gi_wire', '10',   40),
-  ('GI-11',   'GI Wire 11',   'gi_wire', '11',   40),
-  ('GI-11.5', 'GI Wire 11.5', 'gi_wire', '11.5', 40),
-  ('GI-12',   'GI Wire 12',   'gi_wire', '12',   40),
-  ('GI-12.5', 'GI Wire 12.5', 'gi_wire', '12.5', 40),
-  ('GI-13',   'GI Wire 13',   'gi_wire', '13',   40),
-  ('GI-13.5', 'GI Wire 13.5', 'gi_wire', '13.5', 40),
-  ('GI-14',   'GI Wire 14',   'gi_wire', '14',   40),
-  ('GI-14.5', 'GI Wire 14.5', 'gi_wire', '14.5', 40),
-  ('GI-15',   'GI Wire 15',   'gi_wire', '15',   40),
-  ('GI-16',   'GI Wire 16',   'gi_wire', '16',   40),
-  ('GI-16.5', 'GI Wire 16.5', 'gi_wire', '16.5', 40),
-  -- Jhar Wire
-  ('JHAR-10', 'Jhar Wire 10', 'jhar_wire', '10', 0),
-  -- Scrap
-  ('GI-SCRAP', 'GI Scrap', 'scrap', null, 0)
-on conflict (code) do nothing;
+-- Black Wire sizes: 8, 9, 10, 11, 11.5, 12, 12.5, 13, 13.5, 14, 14.5, 15, 16, 16.5
+-- GI Wire same sizes, coating_kg_per_1000 = 40
+-- =============================================================================
 
--- ============================================================
+-- Black Wire
+INSERT INTO products (code, name, type, size, unit, opening_qty, opening_rate, coating_kg_per_1000, status) VALUES
+    ('BW-08',   'Black Wire 8',    'black_wire', '8',    'KG', 0, 0, 0, 'active'),
+    ('BW-09',   'Black Wire 9',    'black_wire', '9',    'KG', 0, 0, 0, 'active'),
+    ('BW-10',   'Black Wire 10',   'black_wire', '10',   'KG', 0, 0, 0, 'active'),
+    ('BW-11',   'Black Wire 11',   'black_wire', '11',   'KG', 0, 0, 0, 'active'),
+    ('BW-115',  'Black Wire 11.5', 'black_wire', '11.5', 'KG', 0, 0, 0, 'active'),
+    ('BW-12',   'Black Wire 12',   'black_wire', '12',   'KG', 0, 0, 0, 'active'),
+    ('BW-125',  'Black Wire 12.5', 'black_wire', '12.5', 'KG', 0, 0, 0, 'active'),
+    ('BW-13',   'Black Wire 13',   'black_wire', '13',   'KG', 0, 0, 0, 'active'),
+    ('BW-135',  'Black Wire 13.5', 'black_wire', '13.5', 'KG', 0, 0, 0, 'active'),
+    ('BW-14',   'Black Wire 14',   'black_wire', '14',   'KG', 0, 0, 0, 'active'),
+    ('BW-145',  'Black Wire 14.5', 'black_wire', '14.5', 'KG', 0, 0, 0, 'active'),
+    ('BW-15',   'Black Wire 15',   'black_wire', '15',   'KG', 0, 0, 0, 'active'),
+    ('BW-16',   'Black Wire 16',   'black_wire', '16',   'KG', 0, 0, 0, 'active'),
+    ('BW-165',  'Black Wire 16.5', 'black_wire', '16.5', 'KG', 0, 0, 0, 'active')
+ON CONFLICT (code) DO NOTHING;
+
+-- Black Wire Pora
+INSERT INTO products (code, name, type, size, unit, opening_qty, opening_rate, coating_kg_per_1000, status) VALUES
+    ('BWP-10', 'Black Wire Pora 10', 'black_wire_pora', '10', 'KG', 0, 0, 0, 'active')
+ON CONFLICT (code) DO NOTHING;
+
+-- GI Wire
+INSERT INTO products (code, name, type, size, unit, opening_qty, opening_rate, coating_kg_per_1000, status) VALUES
+    ('GI-08',   'GI Wire 8',    'gi_wire', '8',    'KG', 0, 0, 40, 'active'),
+    ('GI-09',   'GI Wire 9',    'gi_wire', '9',    'KG', 0, 0, 40, 'active'),
+    ('GI-10',   'GI Wire 10',   'gi_wire', '10',   'KG', 0, 0, 40, 'active'),
+    ('GI-11',   'GI Wire 11',   'gi_wire', '11',   'KG', 0, 0, 40, 'active'),
+    ('GI-115',  'GI Wire 11.5', 'gi_wire', '11.5', 'KG', 0, 0, 40, 'active'),
+    ('GI-12',   'GI Wire 12',   'gi_wire', '12',   'KG', 0, 0, 40, 'active'),
+    ('GI-125',  'GI Wire 12.5', 'gi_wire', '12.5', 'KG', 0, 0, 40, 'active'),
+    ('GI-13',   'GI Wire 13',   'gi_wire', '13',   'KG', 0, 0, 40, 'active'),
+    ('GI-135',  'GI Wire 13.5', 'gi_wire', '13.5', 'KG', 0, 0, 40, 'active'),
+    ('GI-14',   'GI Wire 14',   'gi_wire', '14',   'KG', 0, 0, 40, 'active'),
+    ('GI-145',  'GI Wire 14.5', 'gi_wire', '14.5', 'KG', 0, 0, 40, 'active'),
+    ('GI-15',   'GI Wire 15',   'gi_wire', '15',   'KG', 0, 0, 40, 'active'),
+    ('GI-16',   'GI Wire 16',   'gi_wire', '16',   'KG', 0, 0, 40, 'active'),
+    ('GI-165',  'GI Wire 16.5', 'gi_wire', '16.5', 'KG', 0, 0, 40, 'active')
+ON CONFLICT (code) DO NOTHING;
+
+-- Jhar Wire
+INSERT INTO products (code, name, type, size, unit, opening_qty, opening_rate, coating_kg_per_1000, status) VALUES
+    ('JW-10', 'Jhar Wire 10', 'jhar_wire', '10', 'KG', 0, 0, 0, 'active')
+ON CONFLICT (code) DO NOTHING;
+
+-- GI Scrap
+INSERT INTO products (code, name, type, size, unit, opening_qty, opening_rate, coating_kg_per_1000, status) VALUES
+    ('SCRAP-01', 'GI Scrap', 'scrap', NULL, 'KG', 0, 0, 0, 'active')
+ON CONFLICT (code) DO NOTHING;
+
+-- =============================================================================
 -- MATERIALS
--- ============================================================
-insert into materials (name, unit, category) values
-  -- Raw
-  ('Rod',              'KG',   'raw'),
-  ('Zinc',             'KG',   'raw'),
-  ('Lead/Shisha',      'KG',   'raw'),
-  ('Bhushi',           'KG',   'raw'),
-  ('Chemical',         'KG',   'raw'),
-  ('Aluminium',        'KG',   'raw'),
-  ('Ammonium Chloride','KG',   'raw'),
-  -- Packaging
-  ('Packaging',        'KG',   'packaging'),
-  ('Sala/Chot',        'PCS',  'packaging'),
-  ('Kostip',           'PCS',  'packaging'),
-  ('Plastic Roll',     'ROLL', 'packaging'),
-  ('Packaging Tape',   'PCS',  'packaging'),
-  ('Label/Tag',        'PCS',  'packaging')
-on conflict (name) do nothing;
+-- =============================================================================
+INSERT INTO materials (name, unit, category, opening_qty, opening_rate, status) VALUES
+    ('Rod',                 'KG',   'raw',       0, 0, 'active'),
+    ('Zinc',                'KG',   'raw',       0, 0, 'active'),
+    ('Lead-Shisha',         'KG',   'raw',       0, 0, 'active'),
+    ('Bhushi',              'KG',   'raw',       0, 0, 'active'),
+    ('Chemical',            'KG',   'raw',       0, 0, 'active'),
+    ('Aluminium',           'KG',   'raw',       0, 0, 'active'),
+    ('Ammonium Chloride',   'KG',   'raw',       0, 0, 'active'),
+    ('Packaging',           'KG',   'packaging', 0, 0, 'active'),
+    ('Sala-Chot',           'PCS',  'packaging', 0, 0, 'active'),
+    ('Kostip',              'PCS',  'packaging', 0, 0, 'active'),
+    ('Plastic Roll',        'ROLL', 'packaging', 0, 0, 'active'),
+    ('Packaging Tape',      'PCS',  'packaging', 0, 0, 'active'),
+    ('Label-Tag',           'PCS',  'packaging', 0, 0, 'active')
+ON CONFLICT (name) DO NOTHING;
 
--- ============================================================
+-- =============================================================================
 -- EXPENSE ITEMS
--- ============================================================
-insert into expense_items (name, pl_group) values
-  -- Repairs & spares
-  ('Bearing',                     'repairs_spares'),
-  ('Machine Spare',               'repairs_spares'),
-  ('Machine Spare Hotdip/Vatti',  'repairs_spares'),
-  ('Machine Maintenance Hotdip/Vatti', 'repairs_spares'),
-  ('Bhatti Pot',                  'repairs_spares'),
-  ('Bhatti Repair',               'repairs_spares'),
-  ('Repair & Maintenance',        'repairs_spares'),
-  -- Utilities & rent
-  ('Electricity',                 'utilities_rent'),
-  ('Water Bill',                  'utilities_rent'),
-  ('Net Bill',                    'utilities_rent'),
-  ('Factory Rent',                'utilities_rent'),
-  ('Scale Bill',                  'utilities_rent'),
-  -- Food
-  ('Tea & Snacks',                'food'),
-  ('Lunch',                       'food'),
-  ('Dinner',                      'food'),
-  -- Local transport
-  ('Local Transport',             'local_transport'),
-  ('Transport',                   'local_transport'),
-  -- Truck
-  ('Truck Transport',             'truck'),
-  -- Wages as expense
-  ('Guard Salary',                'wages_expense'),
-  ('Mosque Salary',               'wages_expense'),
-  ('Staff Salary',                'wages_expense'),
-  ('GI Labour',                   'wages_expense'),
-  ('Bhatti Labour',               'wages_expense'),
-  ('Outside Labour',              'wages_expense'),
-  -- Office & other
-  ('Office',                      'office_other'),
-  ('Other',                       'office_other'),
-  -- Finance
-  ('Loan Interest',               'finance'),
-  ('Investor Monthly Return',     'finance')
-on conflict (name) do nothing;
+-- =============================================================================
 
--- ============================================================
--- INTERNAL PARTIES
--- ============================================================
-insert into parties (name, type) values
-  ('FACTORY STORE',    'internal'),
-  ('LOCAL CASH',       'internal'),
-  ('PETTY PURCHASE',   'internal')
-on conflict do nothing;
+-- repairs_spares
+INSERT INTO expense_items (name, pl_group, status) VALUES
+    ('Bearing',                    'repairs_spares', 'active'),
+    ('Machine Spare',              'repairs_spares', 'active'),
+    ('Machine Spare Hotdip/Vatti', 'repairs_spares', 'active'),
+    ('Bhatti Pot',                 'repairs_spares', 'active'),
+    ('Bhatti Repair',              'repairs_spares', 'active'),
+    ('Repair & Maintenance',       'repairs_spares', 'active')
+ON CONFLICT (name) DO NOTHING;
 
--- ============================================================
--- SUPER ADMIN PROFILE
--- NOTE: The auth.users row must exist first (created via
---       Supabase Auth signup or dashboard).
---       After signup with au.esstha@gmail.com, run:
---
---   update profiles
---   set role = 'super_admin', status = 'active'
---   where email = 'au.esstha@gmail.com';
---
--- ============================================================
+-- utilities_rent
+INSERT INTO expense_items (name, pl_group, status) VALUES
+    ('Electricity',   'utilities_rent', 'active'),
+    ('Water Bill',    'utilities_rent', 'active'),
+    ('Net Bill',      'utilities_rent', 'active'),
+    ('Factory Rent',  'utilities_rent', 'active')
+ON CONFLICT (name) DO NOTHING;
+
+-- food
+INSERT INTO expense_items (name, pl_group, status) VALUES
+    ('Tea & Snacks', 'food', 'active'),
+    ('Lunch',        'food', 'active')
+ON CONFLICT (name) DO NOTHING;
+
+-- local_transport
+INSERT INTO expense_items (name, pl_group, status) VALUES
+    ('Local Transport', 'local_transport', 'active')
+ON CONFLICT (name) DO NOTHING;
+
+-- truck
+INSERT INTO expense_items (name, pl_group, status) VALUES
+    ('Truck Transport', 'truck', 'active')
+ON CONFLICT (name) DO NOTHING;
+
+-- wages_expense
+INSERT INTO expense_items (name, pl_group, status) VALUES
+    ('Guard Salary',  'wages_expense', 'active'),
+    ('Staff Salary',  'wages_expense', 'active'),
+    ('GI Labour',     'wages_expense', 'active'),
+    ('Bhatti Labour', 'wages_expense', 'active')
+ON CONFLICT (name) DO NOTHING;
+
+-- office_other
+INSERT INTO expense_items (name, pl_group, status) VALUES
+    ('Office', 'office_other', 'active'),
+    ('Other',  'office_other', 'active')
+ON CONFLICT (name) DO NOTHING;
+
+-- finance
+INSERT INTO expense_items (name, pl_group, status) VALUES
+    ('Loan Interest',           'finance', 'active'),
+    ('Investor Monthly Return', 'finance', 'active')
+ON CONFLICT (name) DO NOTHING;
+
+-- =============================================================================
+-- PARTIES (internal use)
+-- =============================================================================
+INSERT INTO parties (name, type, opening_due, credit_limit, status) VALUES
+    ('FACTORY STORE', 'internal', 0, 0, 'active'),
+    ('LOCAL CASH',    'internal', 0, 0, 'active')
+ON CONFLICT DO NOTHING;
