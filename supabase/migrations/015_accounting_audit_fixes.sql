@@ -356,8 +356,8 @@ SELECT
     pi.product_id,
     pr.name                 AS product_name,
     pr.type                 AS product_type,
-    pi.source_product_id,
-    sp.name                 AS source_product_name,
+    NULL::uuid              AS source_product_id,
+    NULL::text              AS source_product_name,
     pi.output_kg,
     0::numeric              AS lead_kg,
     pi.bw_consumed_kg       AS bw_used_kg,
@@ -369,7 +369,6 @@ SELECT
 FROM production_items pi
 JOIN production_batches pb ON pb.id  = pi.batch_id
 JOIN products           pr ON pr.id  = pi.product_id
-LEFT JOIN products      sp ON sp.id  = pi.source_product_id
 WHERE pb.status = 'posted';
 
 -- =============================================================================
