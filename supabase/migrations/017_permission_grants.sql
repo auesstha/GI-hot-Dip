@@ -44,6 +44,7 @@ CREATE INDEX IF NOT EXISTS idx_permission_grants_user_id ON permission_grants(us
 ALTER TABLE permission_grants ENABLE ROW LEVEL SECURITY;
 
 -- SELECT: own row or admin
+DROP POLICY IF EXISTS "permission_grants_select" ON permission_grants;
 CREATE POLICY "permission_grants_select"
   ON permission_grants
   FOR SELECT
@@ -54,6 +55,7 @@ CREATE POLICY "permission_grants_select"
   );
 
 -- INSERT: admin only
+DROP POLICY IF EXISTS "permission_grants_insert" ON permission_grants;
 CREATE POLICY "permission_grants_insert"
   ON permission_grants
   FOR INSERT
@@ -61,6 +63,7 @@ CREATE POLICY "permission_grants_insert"
   WITH CHECK (fn_is_admin(auth.uid()));
 
 -- UPDATE: admin only
+DROP POLICY IF EXISTS "permission_grants_update" ON permission_grants;
 CREATE POLICY "permission_grants_update"
   ON permission_grants
   FOR UPDATE
@@ -69,6 +72,7 @@ CREATE POLICY "permission_grants_update"
   WITH CHECK (fn_is_admin(auth.uid()));
 
 -- DELETE: admin only
+DROP POLICY IF EXISTS "permission_grants_delete" ON permission_grants;
 CREATE POLICY "permission_grants_delete"
   ON permission_grants
   FOR DELETE
