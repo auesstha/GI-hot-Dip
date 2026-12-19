@@ -3,6 +3,7 @@ import { AuthProvider, useAuth } from './contexts/AuthContext'
 import ProtectedRoute from './components/ProtectedRoute'
 import AdminRoute from './components/AdminRoute'
 import ModuleRoute from './components/ModuleRoute'
+import SuperAdminRoute from './components/SuperAdminRoute'
 import Login from './pages/auth/Login'
 import Register from './pages/auth/Register'
 import Pending from './pages/auth/Pending'
@@ -214,8 +215,8 @@ export default function App() {
           <Route path="/finance/loan/:id"          element={<ProtectedRoute><ModuleRoute modules="loans"><FinanceLoanDetail /></ModuleRoute></ProtectedRoute>} />
           <Route path="/finance/factory-closure"   element={<ProtectedRoute><ModuleRoute modules="loans"><FactoryClosure /></ModuleRoute></ProtectedRoute>} />
 
-          <Route path="/help"          element={<ProtectedRoute><HelpCenter /></ProtectedRoute>} />
-          <Route path="/help/:topicId" element={<ProtectedRoute><HelpDetail /></ProtectedRoute>} />
+          <Route path="/help"          element={<ProtectedRoute><SuperAdminRoute><HelpCenter /></SuperAdminRoute></ProtectedRoute>} />
+          <Route path="/help/:topicId" element={<ProtectedRoute><SuperAdminRoute><HelpDetail /></SuperAdminRoute></ProtectedRoute>} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
         <OfflineScreen />
