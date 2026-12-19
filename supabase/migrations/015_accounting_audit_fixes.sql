@@ -348,7 +348,7 @@ UNION ALL
 
 -- New batch system rows
 SELECT
-    pi.entry_date,
+    pb.entry_date,
     NULL::uuid              AS log_id,
     pb.id                   AS batch_id,
     pb.batch_no,
