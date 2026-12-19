@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react'
 import { supabase } from '../../supabase'
 import { PERMISSION_MODULES, PERMISSION_TEMPLATES } from '../../data/permissionKeys'
-import { MODULES, emptyPermissions, permissionsFromArray } from './types'
+import { MODULES, emptyPermissions } from './types'
 import type { ProfileWithPerms, PermissionsMap } from './types'
 
 interface Props {
@@ -91,33 +91,19 @@ export default function GrantEditor({
     return () => window.removeEventListener('beforeunload', onBeforeUnload)
   }, [hasChanges])
 
-  // Load existing grants from permission_grants (authoritative source)
+  // Load existing grants via SECURITY DEFINER RPC (bypasses RLS table-level grant requirement)
   useEffect(() => {
     async function load() {
       setLoading(true)
-      let keys: string[] = []
       const { data, error } = await supabase
-        .from('permission_grants')
-        .select('permission_key')
-        .eq('user_id', user.id)
-      if (!error && data) {
-        keys = data.map((r: { permission_key: string }) => r.permission_key)
-      } else if (user.permissions) {
-        // Legacy fallback: derive from module-level permissions table
-        const map = permissionsFromArray(user.permissions)
-        for (const mod of PERMISSION_MODULES) {
-          for (const perm of mod.permissions) {
-            const [, action] = perm.key.split('.')
-            const legacyMap: Record<string, string> = {
-              view: 'can_view', create: 'can_create', edit: 'can_edit',
-              delete: 'can_delete', backdate: 'can_backdate', export: 'can_export',
-            }
-            if (legacyMap[action] && map[mod.key]?.[legacyMap[action]]) {
-              keys.push(perm.key)
-            }
-          }
-        }
+        .rpc('get_grants_for_user', { p_user_id: user.id })
+      if (error) {
+        // Surface load error — do NOT silently fall back to stale legacy data
+        // Keeping selectedKeys empty prevents accidental save of empty state
+        setLoading(false)
+        return
       }
+      const keys = (data ?? []).map((r: { permission_key: string }) => r.permission_key)
       const s = new Set<string>(keys)
       setSelectedKeys(s)
       setOriginalKeys(new Set(s))

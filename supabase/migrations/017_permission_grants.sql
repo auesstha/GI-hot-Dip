@@ -41,6 +41,9 @@ CREATE TABLE IF NOT EXISTS permission_grants (
 
 CREATE INDEX IF NOT EXISTS idx_permission_grants_user_id ON permission_grants(user_id);
 
+-- Grant table-level access so RLS policies can evaluate
+GRANT SELECT, INSERT, UPDATE, DELETE ON permission_grants TO authenticated;
+
 ALTER TABLE permission_grants ENABLE ROW LEVEL SECURITY;
 
 -- SELECT: own row or admin
