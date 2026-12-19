@@ -29,6 +29,7 @@ interface TxnRow {
   product_id: string | null
   product_name: string | null
   material_name: string | null
+  expense_item_name: string | null
   account_name: string | null
 }
 
@@ -109,6 +110,7 @@ export default function CashbookList() {
         parties(name, type),
         products(name),
         materials(name),
+        expense_items(name),
         payment_accounts(name)
       `)
       .eq('is_deleted', false)
@@ -164,6 +166,7 @@ export default function CashbookList() {
         product_id: r.product_id as string | null,
         product_name: (r.products as { name: string } | null)?.name ?? null,
         material_name: (r.materials as { name: string } | null)?.name ?? null,
+        expense_item_name: (r.expense_items as { name: string } | null)?.name ?? null,
         account_name: (r.payment_accounts as { name: string } | null)?.name ?? null,
       }
     })
@@ -406,7 +409,8 @@ export default function CashbookList() {
                           })()}
                           {r.product_name && <p className="text-xs text-gray-400 truncate">{r.product_name}</p>}
                           {r.material_name && <p className="text-xs text-gray-400 truncate">{r.material_name}</p>}
-                          {r.description  && <p className="text-xs text-gray-400 truncate">{r.description}</p>}
+                          {r.expense_item_name && <p className="text-xs text-gray-400 truncate">{r.expense_item_name}</p>}
+                          {r.description  && <p className="text-xs text-gray-400 truncate italic">{r.description}</p>}
                         </div>
                         <div className="text-right flex-shrink-0">
                           <p className={`text-sm font-bold ${isReceipt ? 'text-green-700' : isNonCash ? 'text-purple-700' : 'text-red-700'}`}>
@@ -426,11 +430,13 @@ export default function CashbookList() {
                     <Detail label="এন্ট্রি ধরন"  value={typeMeta?.label ?? r.entry_type} />
                     <Detail label="তারিখ"         value={r.entry_date} />
 
-                    {r.product_name  && <Detail label="পণ্য"         value={r.product_name} />}
-                    {r.material_name && <Detail label="কাঁচামাল"    value={r.material_name} />}
-                    {r.account_name  && <Detail label="অ্যাকাউন্ট"  value={r.account_name} />}
-                    {r.reference     && <Detail label="রেফারেন্স"   value={r.reference} />}
-                    {r.description   && <Detail label="বিবরণ"        value={r.description} />}
+                    {r.party_name        && <Detail label="পক্ষ"          value={r.party_name} />}
+                    {r.expense_item_name && <Detail label="খরচের ধরন"    value={r.expense_item_name} />}
+                    {r.product_name      && <Detail label="পণ্য"          value={r.product_name} />}
+                    {r.material_name     && <Detail label="কাঁচামাল"     value={r.material_name} />}
+                    {r.account_name      && <Detail label="অ্যাকাউন্ট"   value={r.account_name} />}
+                    {r.reference         && <Detail label="রেফারেন্স"    value={r.reference} />}
+                    {r.description       && <Detail label="বিবরণ"         value={r.description} bold />}
                     {(r.qty_in_kg > 0 || r.qty_out_kg > 0) && (
                       <Detail label="পরিমাণ (KG)" value={`${r.qty_in_kg > 0 ? r.qty_in_kg : r.qty_out_kg} KG`} />
                     )}
