@@ -2,181 +2,265 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router'
 import MobileLayout from '../../components/layout/MobileLayout'
 import { supabase } from '../../supabase'
-import { exportToExcel, exportToCSV, exportToExcelMultiSheet } from '../../utils/exportUtils'
+import {
+  exportFullBackup, exportToExcel, exportToCSV, exportImportTemplate,
+  type SheetRow, type BackupSheetDef,
+} from '../../utils/exportUtils'
 
-interface TableConfig {
-  key: string
-  label: string        // Bengali label
-  table: string        // Supabase table/view name
+// ── Sheet definitions ─────────────────────────────────────────────────────────
+
+interface RawTableDef {
+  key: string; label: string; table: string
   filter?: { column: string; value: unknown }
-  sheetName: string   // short Excel sheet name
+  sheetName: string
 }
 
-const TABLES: TableConfig[] = [
-  { key: 'transactions',          label: 'ক্যাশবুক (লেনদেন)',  table: 'transactions',          filter: { column: 'is_deleted', value: false }, sheetName: 'Cashbook' },
-  { key: 'production_log',        label: 'উৎপাদন লগ',          table: 'production_log',        sheetName: 'Production' },
-  { key: 'parties',               label: 'পক্ষসমূহ (পার্টি)',   table: 'parties',               sheetName: 'Parties' },
-  { key: 'products',              label: 'পণ্য',               table: 'products',              sheetName: 'Products' },
-  { key: 'materials',             label: 'কাঁচামাল',           table: 'materials',             sheetName: 'Materials' },
-  { key: 'workers',               label: 'শ্রমিক',             table: 'workers',               sheetName: 'Workers' },
-  { key: 'salary_history',        label: 'বেতন ইতিহাস',        table: 'salary_history',        sheetName: 'Salary' },
-  { key: 'bhatti_log',            label: 'ভাট্টি লগ',          table: 'bhatti_log',            sheetName: 'Bhatti' },
-  { key: 'outside_labour_bills',  label: 'বাইরের শ্রম বিল',    table: 'outside_labour_bills',  sheetName: 'LabourBills' },
-  { key: 'trips',                 label: 'ট্রিপ',              table: 'trips',                 sheetName: 'Trips' },
-  { key: 'loans',                 label: 'ঋণ',                 table: 'loans',                 sheetName: 'Loans' },
-  { key: 'assets',                label: 'সম্পদ',              table: 'assets',                sheetName: 'Assets' },
+const RAW_TABLES: RawTableDef[] = [
+  { key: 'transactions',         label: 'ক্যাশবুক (লেনদেন)',  table: 'transactions',         filter: { column: 'is_deleted', value: false }, sheetName: 'Raw_Cashbook' },
+  { key: 'production_log',       label: 'উৎপাদন লগ',          table: 'production_log',        sheetName: 'Raw_Production' },
+  { key: 'bhatti_log',           label: 'ভাট্টি লগ',           table: 'bhatti_log',            sheetName: 'Raw_Bhatti' },
+  { key: 'parties',              label: 'পক্ষসমূহ (পার্টি)',    table: 'parties',               sheetName: 'Raw_Parties' },
+  { key: 'products',             label: 'পণ্য',                table: 'products',              sheetName: 'Raw_Products' },
+  { key: 'materials',            label: 'কাঁচামাল',            table: 'materials',             sheetName: 'Raw_Materials' },
+  { key: 'workers',              label: 'শ্রমিক',              table: 'workers',               sheetName: 'Raw_Workers' },
+  { key: 'salary_history',       label: 'বেতন ইতিহাস',         table: 'salary_history',        sheetName: 'Raw_Salary' },
+  { key: 'attendance_weekly',    label: 'হাজিরা (সাপ্তাহিক)',  table: 'attendance_weekly',     sheetName: 'Raw_Attendance' },
+  { key: 'outside_labour_bills', label: 'বাইরের শ্রম বিল',     table: 'outside_labour_bills',  sheetName: 'Raw_Labour' },
+  { key: 'trips',                label: 'ট্রিপ',               table: 'trips',                 sheetName: 'Raw_Trips' },
+  { key: 'loans',                label: 'ঋণ',                  table: 'loans',                 sheetName: 'Raw_Loans' },
+  { key: 'assets',               label: 'সম্পদ',               table: 'assets',                sheetName: 'Raw_Assets' },
+  { key: 'expense_items',        label: 'ব্যয়ের আইটেম',        table: 'expense_items',         sheetName: 'Raw_Expenses' },
+  { key: 'payment_accounts',     label: 'পেমেন্ট অ্যাকাউন্ট',  table: 'payment_accounts',      sheetName: 'Raw_Accounts' },
+  { key: 'cost_centers',         label: 'কস্ট সেন্টার',         table: 'cost_centers',          sheetName: 'Raw_CostCenters' },
+  { key: 'audit_log',            label: 'অডিট লগ',             table: 'audit_log',             sheetName: 'Raw_AuditLog' },
 ]
 
-type ExportStatus = 'idle' | 'loading' | 'done' | 'error'
+interface ViewDef { key: string; label: string; view: string; sheetName: string }
+
+const VIEWS: ViewDef[] = [
+  { key: 'v_cashbook',       label: 'ক্যাশবুক (গণনা করা)',   view: 'v_cashbook',         sheetName: 'Cashbook' },
+  { key: 'v_cash_pos',       label: 'নগদ ও ব্যাংক অবস্থান',  view: 'v_cash_position',    sheetName: 'CashPosition' },
+  { key: 'v_product_stock',  label: 'পণ্য স্টক',             view: 'v_product_stock',    sheetName: 'ProductStock' },
+  { key: 'v_material_stock', label: 'কাঁচামাল স্টক',          view: 'v_material_stock',   sheetName: 'MaterialStock' },
+  { key: 'v_supp_ledger',    label: 'সরবরাহকারী লেজার',       view: 'v_supplier_ledger',  sheetName: 'SupplierLedger' },
+  { key: 'v_cust_ledger',    label: 'ক্রেতা লেজার',           view: 'v_customer_ledger',  sheetName: 'CustomerLedger' },
+  { key: 'v_weekly_payroll', label: 'সাপ্তাহিক মজুরি',       view: 'v_weekly_payroll',   sheetName: 'WeeklyPayroll' },
+  { key: 'v_prod_daily',     label: 'দৈনিক উৎপাদন',          view: 'v_production_daily', sheetName: 'ProductionDaily' },
+  { key: 'v_pending_rates',  label: 'পেন্ডিং রেট',           view: 'v_pending_rates',    sheetName: 'PendingRates' },
+  { key: 'v_supp_summary',   label: 'সরবরাহকারী সারসংক্ষেপ', view: 'v_supplier_summary', sheetName: 'SupplierSummary' },
+  { key: 'v_cust_summary',   label: 'ক্রেতা সারসংক্ষেপ',     view: 'v_customer_summary', sheetName: 'CustomerSummary' },
+]
+
+type Status = 'idle' | 'loading' | 'done' | 'error'
 
 export default function BackupExport() {
   const navigate = useNavigate()
-  const [counts, setCounts] = useState<Record<string, number | null>>({})
-  const [status, setStatus] = useState<Record<string, ExportStatus>>({})
-  const [fullBackupStatus, setFullBackupStatus] = useState<ExportStatus>('idle')
+  const [fullStatus,     setFullStatus]     = useState<Status>('idle')
+  const [templateStatus, setTemplateStatus] = useState<Status>('idle')
+  const [rowStatus,      setRowStatus]      = useState<Record<string, Status>>({})
+  const [lastBackup,     setLastBackup]     = useState<Date | null>(null)
+  const [totalRecords,   setTotalRecords]   = useState<number | null>(null)
+  const [log,            setLog]            = useState<string[]>([])
+  const [viewErrors,     setViewErrors]     = useState<string[]>([])
 
-  async function fetchData(cfg: TableConfig): Promise<Record<string, unknown>[]> {
-    let query = supabase.from(cfg.table).select('*')
-    if (cfg.filter) {
-      query = query.eq(cfg.filter.column, cfg.filter.value)
-    }
-    const { data, error } = await query
-    if (error) throw new Error(error.message)
-    return (data ?? []) as Record<string, unknown>[]
+  function addLog(msg: string) { setLog(prev => [msg, ...prev.slice(0, 29)]) }
+
+  async function fetchTable(def: RawTableDef): Promise<SheetRow[]> {
+    let q = supabase.from(def.table).select('*')
+    if (def.filter) q = q.eq(def.filter.column, def.filter.value)
+    const { data, error } = await q
+    if (error) throw new Error(`${def.label}: ${error.message}`)
+    return (data ?? []) as SheetRow[]
   }
 
-  async function getCount(cfg: TableConfig): Promise<number> {
-    let query = supabase.from(cfg.table).select('*', { count: 'exact', head: true })
-    if (cfg.filter) query = query.eq(cfg.filter.column, cfg.filter.value)
-    const { count } = await query
-    return count ?? 0
-  }
-
-  async function handleExport(cfg: TableConfig, format: 'excel' | 'csv') {
-    setStatus(s => ({ ...s, [cfg.key + format]: 'loading' }))
-    try {
-      const data = await fetchData(cfg)
-      const dateStr = new Date().toISOString().slice(0, 10)
-      const filename = `ama_${cfg.key}_${dateStr}`
-      if (format === 'excel') {
-        exportToExcel(data, filename, cfg.sheetName)
-      } else {
-        exportToCSV(data, filename)
-      }
-      // update count badge
-      setCounts(c => ({ ...c, [cfg.key]: data.length }))
-      setStatus(s => ({ ...s, [cfg.key + format]: 'done' }))
-      setTimeout(() => setStatus(s => ({ ...s, [cfg.key + format]: 'idle' })), 2000)
-    } catch {
-      setStatus(s => ({ ...s, [cfg.key + format]: 'error' }))
-      setTimeout(() => setStatus(s => ({ ...s, [cfg.key + format]: 'idle' })), 3000)
-    }
-  }
-
-  async function handleLoadCount(cfg: TableConfig) {
-    const n = await getCount(cfg)
-    setCounts(c => ({ ...c, [cfg.key]: n }))
+  async function fetchView(def: ViewDef): Promise<SheetRow[]> {
+    const { data, error } = await supabase.from(def.view).select('*')
+    if (error) { addLog(`⚠ ${def.label}: ${error.message}`); return [] }
+    return (data ?? []) as SheetRow[]
   }
 
   async function handleFullBackup() {
-    setFullBackupStatus('loading')
+    setFullStatus('loading'); setLog([]); setViewErrors([])
     try {
-      const sheets: { name: string; data: Record<string, unknown>[] }[] = []
-      for (const cfg of TABLES) {
-        const data = await fetchData(cfg)
-        sheets.push({ name: cfg.sheetName, data })
+      addLog('🔄 ব্যাকআপ শুরু হচ্ছে…')
+      const rawSheets: BackupSheetDef[] = []
+      let total = 0
+      for (const def of RAW_TABLES) {
+        addLog(`📋 ${def.label}…`)
+        try {
+          const data = await fetchTable(def)
+          total += data.length
+          rawSheets.push({ name: def.sheetName, label: def.label, data })
+          addLog(`✓ ${def.label}: ${data.length}`)
+        } catch (e) { addLog(`✗ ${def.label}: ${(e as Error).message}`) }
       }
-      const dateStr = new Date().toISOString().slice(0, 10)
-      exportToExcelMultiSheet(sheets, `ama_full_backup_${dateStr}`)
-      setFullBackupStatus('done')
-      setTimeout(() => setFullBackupStatus('idle'), 3000)
-    } catch {
-      setFullBackupStatus('error')
-      setTimeout(() => setFullBackupStatus('idle'), 3000)
+      const viewSheets: BackupSheetDef[] = []
+      const errs: string[] = []
+      for (const def of VIEWS) {
+        addLog(`📊 ${def.label}…`)
+        const data = await fetchView(def)
+        if (data.length > 0) { viewSheets.push({ name: def.sheetName, label: def.label, data }); addLog(`✓ ${def.label}: ${data.length}`) }
+        else errs.push(def.label)
+      }
+      setViewErrors(errs)
+      setTotalRecords(total)
+      const generatedAt = new Date().toLocaleString('bn-BD', { timeZone: 'Asia/Dhaka' })
+      exportFullBackup(rawSheets, viewSheets, { generatedAt, totalRecords: total, version: 'v1.9.0' })
+      setLastBackup(new Date())
+      setFullStatus('done')
+      addLog(`✅ সম্পন্ন — ${total} রেকর্ড`)
+      setTimeout(() => setFullStatus('idle'), 5000)
+    } catch (e) {
+      addLog(`❌ ব্যর্থ: ${(e as Error).message}`)
+      setFullStatus('error')
+      setTimeout(() => setFullStatus('idle'), 5000)
     }
   }
 
-  function btnClass(st: ExportStatus, base: string) {
-    if (st === 'loading') return `${base} opacity-50 cursor-not-allowed`
-    if (st === 'done') return `${base} bg-green-600 border-green-600`
-    if (st === 'error') return `${base} bg-red-600 border-red-600`
-    return base
+  async function handleRowExport(def: RawTableDef, format: 'excel' | 'csv') {
+    const k = def.key + format
+    setRowStatus(s => ({ ...s, [k]: 'loading' }))
+    try {
+      const data = await fetchTable(def)
+      const dateStr = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Dhaka' })
+      if (format === 'excel') exportToExcel(data, `ama_${def.key}_${dateStr}`, def.sheetName)
+      else exportToCSV(data, `ama_${def.key}_${dateStr}`)
+      setRowStatus(s => ({ ...s, [k]: 'done' }))
+      setTimeout(() => setRowStatus(s => ({ ...s, [k]: 'idle' })), 2500)
+    } catch { setRowStatus(s => ({ ...s, [k]: 'error' })); setTimeout(() => setRowStatus(s => ({ ...s, [k]: 'idle' })), 3000) }
+  }
+
+  function statusIcon(st: Status) {
+    if (st === 'loading') return <span className="w-4 h-4 border-2 border-current border-t-transparent rounded-full animate-spin inline-block mr-1" />
+    if (st === 'done') return <span className="mr-1">✓</span>
+    if (st === 'error') return <span className="mr-1">✗</span>
+    return null
   }
 
   return (
     <MobileLayout>
-      {/* Header */}
       <div className="bg-blue-800 text-white px-4 py-4 flex items-center gap-3">
         <button onClick={() => navigate(-1)} className="p-1 active:opacity-70">
           <svg xmlns="http://www.w3.org/2000/svg" className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
             <path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" />
           </svg>
         </button>
-        <div>
+        <div className="flex-1">
           <h1 className="text-base font-bold">ব্যাকআপ ও এক্সপোর্ট</h1>
-          <p className="text-xs text-blue-200">ডেটা ডাউনলোড করুন</p>
+          <p className="text-xs text-blue-200">ডেটা সুরক্ষা ও পুনরুদ্ধার কেন্দ্র</p>
         </div>
+        {lastBackup && (
+          <p className="text-[10px] text-blue-200 text-right leading-tight">
+            শেষ ব্যাকআপ<br />
+            {lastBackup.toLocaleTimeString('bn-BD', { timeZone: 'Asia/Dhaka', hour: '2-digit', minute: '2-digit' })}
+          </p>
+        )}
       </div>
 
-      <div className="px-4 py-4 space-y-4">
-        {/* Full backup */}
-        <div className="bg-blue-50 border border-blue-200 rounded-2xl p-4">
-          <p className="text-sm font-bold text-blue-900 mb-1">সম্পূর্ণ ব্যাকআপ</p>
-          <p className="text-xs text-blue-600 mb-3">সব টেবিল একটি Excel ফাইলে ডাউনলোড করুন</p>
+      <div className="px-4 py-4 space-y-5">
+
+        {/* Full backup card */}
+        <div className="bg-gradient-to-br from-blue-700 to-blue-900 rounded-2xl p-5 text-white shadow-lg">
+          <div className="flex items-start gap-3 mb-4">
+            <span className="text-3xl">📦</span>
+            <div>
+              <p className="text-base font-bold">সম্পূর্ণ ব্যাকআপ</p>
+              <p className="text-xs text-blue-200 mt-0.5">কাঁচা ডেটা + গণনা করা রিপোর্ট + নির্দেশনা শিট</p>
+              {totalRecords !== null && <p className="text-xs text-blue-300 mt-0.5">মোট রেকর্ড: {totalRecords.toLocaleString()}</p>}
+            </div>
+          </div>
+          {viewErrors.length > 0 && (
+            <div className="bg-yellow-500/20 rounded-xl px-3 py-2 mb-3">
+              <p className="text-xs text-yellow-100">⚠ নিচের views লোড হয়নি (SQL grants দরকার): {viewErrors.join(', ')}</p>
+            </div>
+          )}
           <button
             onClick={handleFullBackup}
-            disabled={fullBackupStatus === 'loading'}
-            className="w-full bg-blue-700 text-white text-sm font-semibold py-2.5 rounded-xl active:opacity-80 disabled:opacity-50"
+            disabled={fullStatus === 'loading'}
+            className="w-full bg-white text-blue-800 text-sm font-bold py-3 rounded-xl active:opacity-80 disabled:opacity-50 flex items-center justify-center"
           >
-            {fullBackupStatus === 'loading' ? '⏳ প্রক্রিয়া চলছে…'
-              : fullBackupStatus === 'done' ? '✓ ডাউনলোড সম্পন্ন'
-              : fullBackupStatus === 'error' ? '✗ ত্রুটি হয়েছে'
+            {statusIcon(fullStatus)}
+            {fullStatus === 'loading' ? 'প্রক্রিয়া চলছে…'
+              : fullStatus === 'done'  ? 'ডাউনলোড সম্পন্ন'
+              : fullStatus === 'error' ? 'ত্রুটি — আবার চেষ্টা করুন'
               : '📥 সম্পূর্ণ ব্যাকআপ ডাউনলোড'}
           </button>
         </div>
 
-        {/* Individual tables */}
-        <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide px-1">পৃথক টেবিল</p>
+        {/* Template + Import row */}
+        <div className="grid grid-cols-2 gap-3">
+          <button
+            onClick={() => { setTemplateStatus('loading'); try { exportImportTemplate(); setTemplateStatus('done'); setTimeout(() => setTemplateStatus('idle'), 2500) } catch { setTemplateStatus('error') } }}
+            disabled={templateStatus === 'loading'}
+            className="bg-white border border-indigo-200 rounded-2xl p-4 text-left shadow-sm active:bg-indigo-50 disabled:opacity-50"
+          >
+            <p className="text-lg mb-1">📋</p>
+            <p className="text-xs font-bold text-indigo-700">{templateStatus === 'done' ? '✓ ডাউনলোড হয়েছে' : 'আমদানি টেমপ্লেট'}</p>
+            <p className="text-[10px] text-gray-400 mt-0.5">খালি Excel ফর্ম</p>
+          </button>
+          <button
+            onClick={() => navigate('/admin/import')}
+            className="bg-white border border-green-200 rounded-2xl p-4 text-left shadow-sm active:bg-green-50"
+          >
+            <p className="text-lg mb-1">📤</p>
+            <p className="text-xs font-bold text-green-700">ডেটা আমদানি</p>
+            <p className="text-[10px] text-gray-400 mt-0.5">Excel / CSV আপলোড</p>
+          </button>
+        </div>
 
-        {TABLES.map(cfg => {
-          const excelSt: ExportStatus = (status[cfg.key + 'excel'] as ExportStatus) ?? 'idle'
-          const csvSt: ExportStatus = (status[cfg.key + 'csv'] as ExportStatus) ?? 'idle'
-          const count = counts[cfg.key]
-
-          return (
-            <div key={cfg.key} className="bg-white rounded-2xl shadow-sm p-4">
-              <div className="flex items-center justify-between mb-3">
-                <p className="text-sm font-semibold text-gray-800">{cfg.label}</p>
-                <button
-                  onClick={() => handleLoadCount(cfg)}
-                  className="text-xs text-blue-600 active:underline"
-                >
-                  {count === null ? 'সংখ্যা দেখুন' : (
-                    <span className="bg-blue-100 text-blue-700 font-bold px-2 py-0.5 rounded-full">
-                      {count} সারি
-                    </span>
-                  )}
-                </button>
-              </div>
-              <div className="flex gap-2">
-                <button
-                  onClick={() => handleExport(cfg, 'excel')}
-                  disabled={excelSt === 'loading'}
-                  className={btnClass(excelSt, 'flex-1 border border-green-600 text-green-700 text-xs font-semibold py-2 rounded-xl active:bg-green-50 disabled:opacity-50')}
-                >
-                  {excelSt === 'loading' ? '⏳' : excelSt === 'done' ? '✓ Excel' : excelSt === 'error' ? '✗ ত্রুটি' : '📊 Excel ডাউনলোড'}
-                </button>
-                <button
-                  onClick={() => handleExport(cfg, 'csv')}
-                  disabled={csvSt === 'loading'}
-                  className={btnClass(csvSt, 'flex-1 border border-gray-400 text-gray-600 text-xs font-semibold py-2 rounded-xl active:bg-gray-50 disabled:opacity-50')}
-                >
-                  {csvSt === 'loading' ? '⏳' : csvSt === 'done' ? '✓ CSV' : csvSt === 'error' ? '✗ ত্রুটি' : '📄 CSV ডাউনলোড'}
-                </button>
-              </div>
+        {/* Activity log */}
+        {log.length > 0 && (
+          <div className="bg-gray-900 rounded-2xl p-4">
+            <p className="text-xs text-gray-400 font-semibold mb-2 uppercase tracking-wide">প্রক্রিয়া লগ</p>
+            <div className="space-y-0.5 max-h-44 overflow-y-auto">
+              {log.map((line, i) => (
+                <p key={i} className="text-[11px] text-green-300 font-mono">{line}</p>
+              ))}
             </div>
-          )
-        })}
+          </div>
+        )}
+
+        {/* Individual tables */}
+        <p className="text-xs font-bold text-gray-400 uppercase tracking-widest px-0.5">পৃথক টেবিল এক্সপোর্ট</p>
+        <div className="space-y-2.5">
+          {RAW_TABLES.map(def => {
+            const exSt = (rowStatus[def.key + 'excel'] ?? 'idle') as Status
+            const csvSt = (rowStatus[def.key + 'csv'] ?? 'idle') as Status
+            return (
+              <div key={def.key} className="bg-white rounded-2xl shadow-sm border border-gray-100 px-4 py-3 flex items-center gap-3">
+                <p className="flex-1 text-sm font-semibold text-gray-700 truncate">{def.label}</p>
+                <div className="flex gap-2 flex-shrink-0">
+                  <button
+                    onClick={() => handleRowExport(def, 'excel')}
+                    disabled={exSt === 'loading'}
+                    className={`border text-xs font-semibold px-3 py-1.5 rounded-lg flex items-center ${exSt === 'done' ? 'border-green-500 bg-green-50 text-green-700' : exSt === 'error' ? 'border-red-400 text-red-600' : 'border-green-400 text-green-700 active:bg-green-50'} disabled:opacity-50`}
+                  >
+                    {statusIcon(exSt)}{exSt === 'done' ? '✓' : '📊'}
+                  </button>
+                  <button
+                    onClick={() => handleRowExport(def, 'csv')}
+                    disabled={csvSt === 'loading'}
+                    className={`border text-xs font-semibold px-3 py-1.5 rounded-lg flex items-center ${csvSt === 'done' ? 'border-green-500 bg-green-50 text-green-700' : csvSt === 'error' ? 'border-red-400 text-red-600' : 'border-gray-300 text-gray-600 active:bg-gray-50'} disabled:opacity-50`}
+                  >
+                    {statusIcon(csvSt)}{csvSt === 'done' ? '✓' : '📄'}
+                  </button>
+                </div>
+              </div>
+            )
+          })}
+        </div>
+
+        {/* Limitations */}
+        <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4 space-y-1">
+          <p className="text-xs font-bold text-amber-800 mb-2">ℹ বর্তমান সীমাবদ্ধতা</p>
+          {[
+            'স্বয়ংক্রিয় শিডিউলড ব্যাকআপ: Supabase Edge Function প্রয়োজন',
+            'ডেটাবেস-স্তরের ব্যাকআপ: Supabase Dashboard → Settings → Database Backups',
+            'সংযুক্ত ফাইল/ছবি: Supabase Storage থেকে আলাদা ডাউনলোড করুন',
+            'ZIP ব্যাকআপ: এখনো বাস্তবায়িত হয়নি',
+          ].map((t, i) => <p key={i} className="text-xs text-amber-700">• {t}</p>)}
+        </div>
+
       </div>
     </MobileLayout>
   )
