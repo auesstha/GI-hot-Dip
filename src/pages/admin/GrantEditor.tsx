@@ -217,7 +217,7 @@ export default function GrantEditor({
 
       // 3. Read-back verification via SECURITY DEFINER RPC (avoids RLS block on permission_grants)
       const { data: savedGrants, error: readErr } = await supabase
-        .rpc('get_user_grants', { p_user_id: user.id })
+        .rpc('get_grants_for_user', { p_user_id: user.id })
       if (readErr) throw new Error('যাচাইকরণ পড়তে ব্যর্থ: ' + readErr.message)
 
       const savedSet = new Set<string>((savedGrants ?? []).map((r: { permission_key: string }) => r.permission_key))
