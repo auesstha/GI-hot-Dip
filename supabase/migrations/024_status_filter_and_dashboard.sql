@@ -217,21 +217,16 @@ SELECT
     r.amount,
     r.side,
     r.created_at,
-    -- Running balance: opening + purchases - payments - discounts
+    -- Running balance: opening_due + cumulative debits - cumulative credits up to this row
     p.opening_due
-    + SUM(CASE WHEN r2.side = 'debit'  THEN r2.amount ELSE 0 END)
+    + SUM(CASE WHEN r.side = 'debit'  THEN r.amount ELSE 0 END)
         OVER (PARTITION BY p.id ORDER BY r.entry_date, r.created_at ROWS UNBOUNDED PRECEDING)
-    - SUM(CASE WHEN r2.side = 'credit' THEN r2.amount ELSE 0 END)
+    - SUM(CASE WHEN r.side = 'credit' THEN r.amount ELSE 0 END)
         OVER (PARTITION BY p.id ORDER BY r.entry_date, r.created_at ROWS UNBOUNDED PRECEDING)
     AS running_balance
 FROM parties p
-JOIN all_rows r  ON r.party_id = p.id
-JOIN all_rows r2 ON r2.party_id = p.id
-    AND (r2.entry_date < r.entry_date OR (r2.entry_date = r.entry_date AND r2.created_at <= r.created_at))
-WHERE p.type = 'supplier'
-GROUP BY p.id, p.name, p.phone, p.opening_due,
-         r.id, r.txn_no, r.entry_date, r.entry_type, r.product_id, r.product_name,
-         r.qty_in_kg, r.rate, r.rate_status, r.amount, r.side, r.created_at;
+JOIN all_rows r ON r.party_id = p.id
+WHERE p.type = 'supplier';
 
 -- =============================================================================
 -- 3. Patch v_customer_ledger — exclude non-posted transactions
@@ -314,19 +309,14 @@ SELECT
     r.side,
     r.created_at,
     p.opening_due
-    + SUM(CASE WHEN r2.side = 'debit'  THEN r2.amount ELSE 0 END)
+    + SUM(CASE WHEN r.side = 'debit'  THEN r.amount ELSE 0 END)
         OVER (PARTITION BY p.id ORDER BY r.entry_date, r.created_at ROWS UNBOUNDED PRECEDING)
-    - SUM(CASE WHEN r2.side = 'credit' THEN r2.amount ELSE 0 END)
+    - SUM(CASE WHEN r.side = 'credit' THEN r.amount ELSE 0 END)
         OVER (PARTITION BY p.id ORDER BY r.entry_date, r.created_at ROWS UNBOUNDED PRECEDING)
     AS running_balance
 FROM parties p
-JOIN all_rows r  ON r.party_id = p.id
-JOIN all_rows r2 ON r2.party_id = p.id
-    AND (r2.entry_date < r.entry_date OR (r2.entry_date = r.entry_date AND r2.created_at <= r.created_at))
-WHERE p.type = 'customer'
-GROUP BY p.id, p.name, p.phone, p.opening_due, p.credit_limit,
-         r.id, r.txn_no, r.entry_date, r.entry_type, r.product_id, r.product_name,
-         r.qty_kg, r.rate, r.rate_status, r.amount, r.side, r.created_at;
+JOIN all_rows r ON r.party_id = p.id
+WHERE p.type = 'customer';
 
 -- =============================================================================
 -- 4. v_pending_approvals — for the Approval Center (requires migration 016)
