@@ -1,7 +1,10 @@
 import { useNavigate, useLocation } from 'react-router'
-import { useState, useEffect, type ReactNode } from 'react'
+import { useState, useEffect, useCallback, type ReactNode } from 'react'
 import { useAuth } from '../../contexts/AuthContext'
+import { useTheme } from '../../contexts/ThemeContext'
 import SuperAdminDesktopLayout from './SuperAdminDesktopLayout'
+import NotificationCenter from '../NotificationCenter'
+import GlobalSearch from '../GlobalSearch'
 
 // ── Drawer nav structure ─────────────────────────────────────────
 // module: which permission module gates this link (null = always visible)
@@ -180,24 +183,17 @@ interface Props { children: ReactNode }
 export default function MobileLayout({ children }: Props) {
   const navigate = useNavigate()
   const { pathname } = useLocation()
-  const { profile, user, signOut, hasAnyPermission } = useAuth()
+  const { profile, signOut, hasAnyPermission } = useAuth()
+  const { isDark, toggleTheme } = useTheme()
   const [drawerOpen, setDrawerOpen] = useState(false)
+  const [notifOpen, setNotifOpen] = useState(false)
+  const [searchOpen, setSearchOpen] = useState(false)
   const [isWide, setIsWide] = useState(() => window.innerWidth >= 1024)
-  const [unreadCount, setUnreadCount] = useState(0)
+  const [notifCount, setNotifCount] = useState(0)
 
-  // Poll unread notification count
-  useEffect(() => {
-    if (!user) return
-    async function fetchUnread() {
-      const { count } = await (await import('../../supabase')).supabase
-        .from('notifications').select('id', { count: 'exact', head: true })
-        .eq('user_id', user!.id).eq('is_read', false)
-      setUnreadCount(count ?? 0)
-    }
-    fetchUnread()
-    const interval = setInterval(fetchUnread, 30000)
-    return () => clearInterval(interval)
-  }, [user])
+  const handleUnreadChange = useCallback((count: number) => {
+    setNotifCount(count)
+  }, [])
 
   useEffect(() => {
     function onResize() { setIsWide(window.innerWidth >= 1024) }
@@ -241,8 +237,8 @@ export default function MobileLayout({ children }: Props) {
   const displayName = profile?.full_name ?? profile?.email ?? ''
 
   return (
-    <div className="min-h-screen bg-gray-300 flex justify-center">
-      <div className="w-full max-w-[430px] min-h-screen bg-gray-50 relative flex flex-col shadow-2xl">
+    <div className={`min-h-screen flex justify-center ${isDark ? 'bg-gray-900' : 'bg-gray-300'}`}>
+      <div className={`w-full max-w-[430px] min-h-screen relative flex flex-col shadow-2xl ${isDark ? 'bg-gray-800' : 'bg-gray-50'}`}>
 
         {/* Scrollable content */}
         <div className="flex-1 pb-nav overflow-y-auto scroll-smooth">
@@ -250,7 +246,7 @@ export default function MobileLayout({ children }: Props) {
         </div>
 
         {/* Bottom nav */}
-        <nav className="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-[430px] bg-white border-t border-gray-200 z-50 nav-safe shadow-[0_-1px_12px_rgba(0,0,0,0.08)]">
+        <nav className={`fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-[430px] z-50 nav-safe shadow-[0_-1px_12px_rgba(0,0,0,0.08)] border-t ${isDark ? 'bg-gray-900 border-gray-700' : 'bg-white border-gray-200'}`}>
           <div className="flex h-[58px]">
             {TABS.filter(tab => tabVisible(tab.path)).map(tab => {
               const active = isActive(tab.path)
@@ -288,6 +284,22 @@ export default function MobileLayout({ children }: Props) {
               )
             })}
 
+            {/* Notification bell button */}
+            <button onClick={() => setNotifOpen(true)}
+              className="flex-1 flex flex-col items-center justify-center gap-0.5 active:opacity-70 transition-opacity duration-100 relative">
+              <span className="relative text-gray-400">
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" className="w-[22px] h-[22px]">
+                  <path d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6 6 0 10-12 0v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
+                </svg>
+                {notifCount > 0 && (
+                  <span className="absolute -top-1 -right-1.5 w-4 h-4 bg-red-500 text-white text-[9px] font-bold rounded-full flex items-center justify-center leading-none">
+                    {notifCount > 9 ? '9+' : notifCount}
+                  </span>
+                )}
+              </span>
+              <span className="text-[10px] font-semibold leading-none text-gray-400">বিজ্ঞপ্তি</span>
+            </button>
+
             {/* Menu (drawer) button — always last */}
             <button onClick={() => setDrawerOpen(true)}
               className="flex-1 flex flex-col items-center justify-center gap-0.5 active:opacity-70 transition-opacity duration-100">
@@ -316,11 +328,33 @@ export default function MobileLayout({ children }: Props) {
                 </p>
                 <div className="flex items-center gap-2.5">
                   <span className="text-2xl">🏭</span>
-                  <div>
+                  <div className="flex-1">
                     <p className="text-white font-bold text-base leading-tight">AMA Metal</p>
                     <p className="text-green-400 text-xs">জিআই ওয়্যার ফ্যাক্টরি</p>
                   </div>
+                  {/* Theme toggle */}
+                  <button
+                    onClick={toggleTheme}
+                    className="w-8 h-8 rounded-full bg-green-800 flex items-center justify-center active:bg-green-700"
+                    title={isDark ? 'লাইট মোড' : 'ডার্ক মোড'}
+                  >
+                    {isDark
+                      ? <svg className="w-4 h-4 text-yellow-300" fill="currentColor" viewBox="0 0 24 24"><path d="M12 2.25a.75.75 0 01.75.75v2.25a.75.75 0 01-1.5 0V3a.75.75 0 01.75-.75zM7.5 12a4.5 4.5 0 119 0 4.5 4.5 0 01-9 0zM18.894 6.166a.75.75 0 00-1.06-1.06l-1.591 1.59a.75.75 0 101.06 1.061l1.591-1.59zM21.75 12a.75.75 0 01-.75.75h-2.25a.75.75 0 010-1.5H21a.75.75 0 01.75.75zM17.834 18.894a.75.75 0 001.06-1.06l-1.59-1.591a.75.75 0 10-1.061 1.06l1.59 1.591zM12 18a.75.75 0 01.75.75V21a.75.75 0 01-1.5 0v-2.25A.75.75 0 0112 18zM7.166 17.834a.75.75 0 00-1.06 1.06l1.59 1.591a.75.75 0 001.061-1.06l-1.59-1.591zM6 12a.75.75 0 01-.75.75H3a.75.75 0 010-1.5h2.25A.75.75 0 016 12zM6.166 6.166a.75.75 0 001.06-1.06L5.636 3.515a.75.75 0 00-1.06 1.06l1.59 1.591z"/></svg>
+                      : <svg className="w-4 h-4 text-white" fill="currentColor" viewBox="0 0 24 24"><path fillRule="evenodd" d="M9.528 1.718a.75.75 0 01.162.819A8.97 8.97 0 009 6a9 9 0 009 9 8.97 8.97 0 003.463-.69.75.75 0 01.981.98 10.503 10.503 0 01-9.694 6.46c-5.799 0-10.5-4.701-10.5-10.5 0-4.368 2.667-8.112 6.46-9.694a.75.75 0 01.818.162z" clipRule="evenodd"/></svg>
+                    }
+                  </button>
                 </div>
+
+                {/* Search bar */}
+                <button
+                  onClick={() => { setDrawerOpen(false); setSearchOpen(true) }}
+                  className="mt-3 w-full flex items-center gap-2 px-3 py-2 bg-green-800 rounded-xl text-green-300 text-sm"
+                >
+                  <svg className="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" strokeWidth={2.5} viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 15.803a7.5 7.5 0 0010.607 0z" />
+                  </svg>
+                  <span>লেনদেন, পার্টি, পণ্য খুঁজুন…</span>
+                </button>
               </div>
 
               {/* Nav links — scrollable */}
@@ -384,6 +418,19 @@ export default function MobileLayout({ children }: Props) {
             <div className="flex-1" onClick={() => setDrawerOpen(false)} />
           </div>
         )}
+
+        {/* Notification Center */}
+        <NotificationCenter
+          open={notifOpen}
+          onClose={() => setNotifOpen(false)}
+          onUnreadChange={handleUnreadChange}
+        />
+
+        {/* Global Search */}
+        <GlobalSearch
+          open={searchOpen}
+          onClose={() => setSearchOpen(false)}
+        />
       </div>
     </div>
   )

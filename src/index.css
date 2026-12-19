@@ -1,5 +1,8 @@
 @import "tailwindcss";
 
+/* Dark mode via .dark class on <html> */
+@custom-variant dark (&:is(.dark *));
+
 /* ── Global reset for native-app feel ─────────────────────────── */
 *, *::before, *::after {
   -webkit-tap-highlight-color: transparent;

@@ -1,10 +1,13 @@
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useRef } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
+import { QRCodeSVG } from 'qrcode.react'
 import { supabase } from '../../supabase'
 import { useAuth } from '../../contexts/AuthContext'
 import { useOnline } from '../../hooks/useOnline'
 import { formatBDT } from '../../utils/formatBDT'
 import { ENTRY_TYPE_MAP, type EntryType } from './entryTypes'
+
+type SaveMode = 'standard' | 'save_new' | 'save_similar'
 
 // ─── Types ──────────────────────────────────────────────────────────────────
 
@@ -116,7 +119,12 @@ export default function CashbookForm() {
   const [saving,          setSaving]          = useState(false)
   const [error,           setError]           = useState<string | null>(null)
   const [success,         setSuccess]         = useState(false)
+  const [savedTxnNo,      setSavedTxnNo]      = useState<string | null>(null)
   const [photoUrl,        setPhotoUrl]        = useState<string>('')
+  // Auto-fill suggestion
+  const [rateSuggestion,  setRateSuggestion]  = useState<number | null>(null)
+  // Duplicate prevention: once true, block re-submission until form resets
+  const submittingRef = useRef(false)
 
   const isAdmin = profile?.role === 'super_admin' || profile?.role === 'admin'
   const today   = todayDhaka()
@@ -232,6 +240,31 @@ export default function CashbookForm() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [parties, products])   // runs once after lookups are populated
 
+  // ── Auto-fill: suggest last rate for this party + entry_type + product ──
+  useEffect(() => {
+    if (!partyId || !entryTypeKey || !showRate) { setRateSuggestion(null); return }
+    let cancelled = false
+    async function fetchLastRate() {
+      let q = supabase
+        .from('transactions')
+        .select('rate')
+        .eq('party_id', partyId)
+        .eq('entry_type', entryTypeKey!)
+        .eq('is_deleted', false)
+        .not('rate', 'is', null)
+        .order('entry_date', { ascending: false })
+        .limit(1)
+      if (productId)  q = q.eq('product_id', productId)
+      const { data } = await q.maybeSingle()
+      if (!cancelled && data) {
+        const r = (data as { rate: number }).rate
+        if (r > 0) setRateSuggestion(r)
+      }
+    }
+    fetchLastRate()
+    return () => { cancelled = true }
+  }, [partyId, productId, entryTypeKey, showRate])
+
   // ── Computed amount preview ──────────────────────────────────────────────
   const qtyVal      = parseFloat((showQtyIn ? qtyInKg : qtyOutKg) || '0') || 0
   const rateVal     = parseFloat(rate) || 0
@@ -281,9 +314,34 @@ export default function CashbookForm() {
     setShowConfirm(true)
   }
 
+  // ── Form reset helpers ───────────────────────────────────────────────────
+  function resetFull() {
+    // Reset everything — for "Save & Add New"
+    setPartyId(''); setProductId(''); setMaterialId(''); setExpenseItemId('')
+    setQtyInKg(''); setQtyOutKg(''); setRate(''); setRatePending(false)
+    setAmountInput(''); setDiscount(''); setPaymentAccountId('')
+    setCostCenterId(''); setDescription(''); setReference(''); setBundleCount('')
+    setPhotoUrl(''); setRateSuggestion(null)
+    setSuccess(false); setSavedTxnNo(null); setShowConfirm(false)
+    submittingRef.current = false
+  }
+
+  function resetSimilar() {
+    // Keep party, product, account, cost center — clear amounts for "Save & Add Similar"
+    setQtyInKg(''); setQtyOutKg(''); setRate('')
+    setRatePending(false); setAmountInput(''); setDiscount('')
+    setDescription(''); setReference(''); setBundleCount('')
+    setPhotoUrl(''); setRateSuggestion(null)
+    setSuccess(false); setSavedTxnNo(null); setShowConfirm(false)
+    submittingRef.current = false
+  }
+
   // ── Final submit ─────────────────────────────────────────────────────────
-  async function handleSubmit() {
+  async function handleSubmit(mode: SaveMode = 'standard') {
     if (!meta || !entryTypeKey || !profile) return
+    // Duplicate-post guard
+    if (submittingRef.current) return
+    submittingRef.current = true
     setError(null)
     setSaving(true)
     // Super Admin posts directly; all others submit for approval
@@ -313,7 +371,7 @@ export default function CashbookForm() {
       }
 
       const { data: inserted, error: insertErr } = await supabase
-        .from('transactions').insert(row).select('id').single()
+        .from('transactions').insert(row).select('id,txn_no').single()
       if (insertErr) throw insertErr
 
       // Audit log
@@ -325,7 +383,9 @@ export default function CashbookForm() {
         new_value:     row,
       })
 
+      setSavedTxnNo((inserted as { txn_no: string }).txn_no ?? null)
       setSuccess(true)
+
       // Refresh cash balance
       const { data: cb } = await supabase
         .from('v_cash_position')
@@ -334,10 +394,14 @@ export default function CashbookForm() {
         .limit(1).maybeSingle()
       if (cb) setCashBalance((cb as { balance: number }).balance ?? null)
 
-      setTimeout(() => navigate('/ledger/cashbook', { state: { successTxn: inserted.id } }), 1000)
+      if (mode === 'standard') {
+        setTimeout(() => navigate('/ledger/cashbook', { state: { successTxn: inserted.id } }), 1200)
+      }
+      // For save_new and save_similar, user clicks the action button to continue
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : 'সংরক্ষণ ব্যর্থ হয়েছে')
       setShowConfirm(false)
+      submittingRef.current = false
     } finally {
       setSaving(false)
     }
@@ -427,24 +491,71 @@ export default function CashbookForm() {
           )}
         </div>
 
-        <div className="fixed bottom-0 left-0 right-0 bg-white border-t border-gray-200 px-4 py-4 flex gap-3">
-          <button
-            onClick={() => setShowConfirm(false)}
-            className="flex-1 h-12 rounded-xl border-2 border-gray-300 text-gray-700 font-semibold text-sm active:bg-gray-50"
-          >
-            সংশোধন করুন
-          </button>
-          <button
-            onClick={handleSubmit}
-            disabled={saving || success}
-            className={`flex-1 h-12 rounded-xl text-white font-semibold text-sm flex items-center justify-center gap-2 disabled:opacity-60 ${headerBg}`}
-          >
-            {saving
-              ? <span className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin" />
-              : success ? 'সংরক্ষিত ✓'
-              : profile?.role === 'super_admin' ? 'নিশ্চিত করুন'
-              : 'অনুমোদনের জন্য জমা দিন'}
-          </button>
+        {/* Success: QR + next action buttons */}
+        {success && savedTxnNo && (
+          <div className="mx-4 mt-4 bg-green-50 border border-green-200 rounded-2xl p-4 text-center">
+            <p className="text-green-700 font-bold text-sm mb-3">
+              {profile?.role === 'super_admin' ? '✓ এন্ট্রি সংরক্ষিত হয়েছে' : '⏳ অনুমোদনের জন্য জমা হয়েছে'}
+            </p>
+            <div className="flex justify-center mb-3">
+              <QRCodeSVG value={savedTxnNo} size={96} level="M" />
+            </div>
+            <p className="text-xs font-mono text-gray-600">{savedTxnNo}</p>
+          </div>
+        )}
+
+        <div className={`fixed bottom-0 left-0 right-0 bg-white border-t border-gray-200 px-4 py-3 ${success ? 'space-y-2' : 'flex gap-3'}`}>
+          {!success ? (
+            <>
+              <button
+                onClick={() => setShowConfirm(false)}
+                className="flex-1 h-12 rounded-xl border-2 border-gray-300 text-gray-700 font-semibold text-sm active:bg-gray-50"
+              >
+                সংশোধন করুন
+              </button>
+              {/* Primary save button */}
+              <button
+                onClick={() => handleSubmit('standard')}
+                disabled={saving}
+                className={`flex-1 h-12 rounded-xl text-white font-semibold text-sm flex items-center justify-center gap-2 disabled:opacity-60 ${headerBg}`}
+              >
+                {saving
+                  ? <span className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                  : profile?.role === 'super_admin' ? 'সেভ করুন' : 'জমা দিন'}
+              </button>
+            </>
+          ) : (
+            <>
+              {/* Post-save action buttons */}
+              <div className="grid grid-cols-3 gap-2">
+                <button
+                  onClick={() => navigate('/ledger/cashbook')}
+                  className="h-11 rounded-xl bg-gray-100 text-gray-700 text-xs font-semibold"
+                >
+                  ক্যাশবুক
+                </button>
+                <button
+                  onClick={resetSimilar}
+                  className={`h-11 rounded-xl text-white text-xs font-semibold ${headerBg} opacity-90`}
+                >
+                  একই রকম নতুন
+                </button>
+                <button
+                  onClick={resetFull}
+                  className={`h-11 rounded-xl text-white text-xs font-semibold ${headerBg}`}
+                >
+                  নতুন এন্ট্রি
+                </button>
+              </div>
+              {/* Secondary: save another of a different type */}
+              <button
+                onClick={() => navigate('/entry')}
+                className="w-full h-10 rounded-xl border border-gray-200 text-gray-600 text-xs font-medium"
+              >
+                অন্য ধরনের এন্ট্রি
+              </button>
+            </>
+          )}
         </div>
       </div>
     )
@@ -604,9 +715,20 @@ export default function CashbookForm() {
                 inputMode="decimal"
                 placeholder="০.০০"
                 value={rate}
-                onChange={e => setRate(e.target.value)}
+                onChange={e => { setRate(e.target.value); setRateSuggestion(null) }}
                 className={inputCls}
               />
+            )}
+            {/* Auto-fill suggestion */}
+            {!ratePending && rateSuggestion !== null && !rate && (
+              <button
+                type="button"
+                onClick={() => { setRate(String(rateSuggestion)); setRateSuggestion(null) }}
+                className="mt-1.5 flex items-center gap-2 text-xs text-blue-600 font-medium"
+              >
+                <span className="w-4 h-4 rounded-full bg-blue-100 flex items-center justify-center text-[10px]">↑</span>
+                আগের রেট ব্যবহার করুন: ৳{rateSuggestion?.toLocaleString('bn-BD')}/KG
+              </button>
             )}
             {meta.rateCanBePending && (
               <label className="flex items-center gap-2 mt-2 cursor-pointer select-none">
@@ -762,13 +884,13 @@ export default function CashbookForm() {
       </div>
 
       {/* ── Sticky footer ── */}
-      <div className="fixed bottom-0 left-0 right-0 bg-white border-t border-gray-200 px-4 py-4 safe-area-bottom">
+      <div className="fixed bottom-0 left-0 right-0 bg-white border-t border-gray-200 px-4 py-3 safe-area-bottom space-y-2">
         <button
           onClick={handleReview}
           disabled={!online || success}
           className={`w-full h-12 rounded-xl text-white text-base font-semibold flex items-center justify-center gap-2 disabled:opacity-60 ${headerBg}`}
         >
-          {success ? 'সংরক্ষিত ✓' : 'পর্যালোচনা করুন'}
+          {success ? 'সংরক্ষিত ✓' : 'পর্যালোচনা করুন →'}
         </button>
       </div>
     </div>
