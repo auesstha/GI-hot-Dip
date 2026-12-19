@@ -163,37 +163,42 @@ export default function GrantEditor({
       const permMap = grantKeysToPermMap(selectedKeys)
       const permRows = MODULES.map(m => ({ module: m.key, ...permMap[m.key] }))
 
-      // 1. Update profile role + module-level permissions via RPC
+      // 1. Update profile role + module-level permissions via RPC (SECURITY DEFINER)
       const { error: rpcErr } = await supabase.rpc('approve_user_by_admin', {
         p_user_id: user.id,
         p_role: role,
         p_permissions: permRows,
         p_admin_id: currentAdminId,
       })
-      if (rpcErr) throw rpcErr
+      if (rpcErr) throw new Error('ভূমিকা/অনুমতি আপডেট ব্যর্থ: ' + rpcErr.message)
 
-      // 2. Upsert granular grants
-      await supabase.from('permission_grants').delete().eq('user_id', user.id)
-      if (keysArray.length > 0) {
-        await supabase.from('permission_grants').insert(
-          keysArray.map(k => ({ user_id: user.id, permission_key: k }))
-        )
-      }
-
-      // 3. Audit log
-      await supabase.from('audit_log').insert({
-        performed_by: currentAdminId,
-        action: mode === 'approve' ? 'approve_user' : 'update_permission',
-        target_table: 'profiles',
-        target_id: user.id,
-        new_value: { role, status: 'active', grants_count: keysArray.length, added, removed },
-        note: `${user.full_name ?? user.email} — ${mode === 'approve' ? 'অনুমোদিত' : 'অনুমতি আপডেট'} (${toBn(keysArray.length)} টি অনুমতি)`,
+      // 2. Atomically replace granular grants via SECURITY DEFINER RPC
+      //    This is the authoritative write — it deletes all existing grants for
+      //    the user and inserts exactly the selected keys. An empty array correctly
+      //    saves zero permissions (all denied).
+      const { error: grantsErr } = await supabase.rpc('set_user_grants', {
+        p_user_id: user.id,
+        p_keys: keysArray,
       })
+      if (grantsErr) throw new Error('গ্র্যান্ট সংরক্ষণ ব্যর্থ: ' + grantsErr.message)
+
+      // 3. Read-back verification — confirm DB matches what we submitted
+      const { data: savedGrants, error: readErr } = await supabase
+        .from('permission_grants')
+        .select('permission_key')
+        .eq('user_id', user.id)
+      if (readErr) throw new Error('যাচাইকরণ পড়তে ব্যর্থ: ' + readErr.message)
+
+      const savedSet = new Set((savedGrants ?? []).map((r: { permission_key: string }) => r.permission_key))
+      const mismatch = keysArray.some(k => !savedSet.has(k)) || savedSet.size !== keysArray.length
+      if (mismatch) {
+        throw new Error(`যাচাইকরণ ব্যর্থ: DB-তে ${savedSet.size}টি সংরক্ষিত, ${keysArray.length}টি প্রত্যাশিত`)
+      }
 
       onSuccess(mode === 'approve' ? 'ব্যবহারকারী অনুমোদিত হয়েছেন ✓' : 'অনুমতি আপডেট হয়েছে ✓')
       onClose()
     } catch (err) {
-      onError('Error: ' + (err instanceof Error ? err.message : JSON.stringify(err)))
+      onError((err instanceof Error ? err.message : JSON.stringify(err)))
     } finally {
       setSaving(false)
     }
