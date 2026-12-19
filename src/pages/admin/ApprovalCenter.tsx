@@ -69,7 +69,7 @@ function computeAmount(txn: PendingTxn): number {
 
 export default function ApprovalCenter() {
   const navigate = useNavigate()
-  useAuth()
+  const { profile } = useAuth()
   const [txns, setTxns] = useState<PendingTxn[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -177,7 +177,37 @@ export default function ApprovalCenter() {
     }
   }
 
+  async function handleReturn(id: string) {
+    const reason = window.prompt('সংশোধনের কারণ লিখুন (ঐচ্ছিক):') ?? 'সংশোধনের জন্য ফেরত'
+    setActionLoading(id + '_return')
+    try {
+      const { error: err } = await supabase.rpc('return_for_correction', {
+        p_txn_id: id,
+        p_note: reason,
+      })
+      if (err) throw err
+      setTxns(prev => prev.filter(t => t.id !== id))
+      showToast('সংশোধনের জন্য ফেরত পাঠানো হয়েছে', 'success')
+    } catch (err) {
+      showToast('সমস্যা হয়েছে: ' + (err instanceof Error ? err.message : String(err)), 'error')
+    } finally {
+      setActionLoading(null)
+    }
+  }
+
   const isLoading = (id: string, action: string) => actionLoading === id + '_' + action
+
+  // Super Admin exclusive — no other role may access this screen
+  if (profile?.role !== 'super_admin') {
+    return (
+      <div className="min-h-screen bg-gray-50 flex items-center justify-center px-6">
+        <div className="text-center">
+          <p className="text-4xl mb-3">🔒</p>
+          <p className="text-gray-500 text-sm">এই পৃষ্ঠায় প্রবেশের অনুমতি নেই</p>
+        </div>
+      </div>
+    )
+  }
 
   return (
     <div className="min-h-screen bg-gray-50 flex flex-col">
@@ -256,6 +286,16 @@ export default function ApprovalCenter() {
                       {approvingThis
                         ? <span className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
                         : 'অনুমোদন করুন'
+                      }
+                    </button>
+                    <button
+                      onClick={() => handleReturn(txn.id)}
+                      disabled={!!actionLoading}
+                      className="flex-1 h-9 bg-orange-400 text-white text-sm font-semibold rounded-xl flex items-center justify-center disabled:opacity-50"
+                    >
+                      {isLoading(txn.id, 'return')
+                        ? <span className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                        : 'সংশোধন'
                       }
                     </button>
                     <button

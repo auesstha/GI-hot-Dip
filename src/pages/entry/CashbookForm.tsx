@@ -286,6 +286,8 @@ export default function CashbookForm() {
     if (!meta || !entryTypeKey || !profile) return
     setError(null)
     setSaving(true)
+    // Super Admin posts directly; all others submit for approval
+    const isSuperAdmin = profile.role === 'super_admin'
     try {
       const row: Record<string, unknown> = {
         entry_date:         entryDate,
@@ -307,6 +309,7 @@ export default function CashbookForm() {
         amount_input:       amountInput ? parseFloat(amountInput) : null,
         bundle_count:       bundleCount ? parseInt(bundleCount, 10) : 0,
         photo_url:          photoUrl || null,
+        status:             isSuperAdmin ? 'posted' : 'pending_approval',
       }
 
       const { data: inserted, error: insertErr } = await supabase
@@ -410,6 +413,13 @@ export default function CashbookForm() {
             return null
           })()}
 
+          {/* Approval workflow notice for non-super_admin */}
+          {profile?.role !== 'super_admin' && (
+            <div className="bg-blue-50 border border-blue-200 rounded-xl px-4 py-3 text-blue-800 text-xs">
+              এন্ট্রিটি সুপার অ্যাডমিনের অনুমোদনের জন্য জমা দেওয়া হবে। অনুমোদনের আগে এটি হিসাবে যোগ হবে না।
+            </div>
+          )}
+
           {error && (
             <div className="bg-red-50 border border-red-200 rounded-xl px-4 py-3 text-red-700 text-sm">
               {error}
@@ -431,7 +441,9 @@ export default function CashbookForm() {
           >
             {saving
               ? <span className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin" />
-              : success ? 'সংরক্ষিত ✓' : 'নিশ্চিত করুন'}
+              : success ? 'সংরক্ষিত ✓'
+              : profile?.role === 'super_admin' ? 'নিশ্চিত করুন'
+              : 'অনুমোদনের জন্য জমা দিন'}
           </button>
         </div>
       </div>
@@ -473,8 +485,14 @@ export default function CashbookForm() {
       )}
 
       {success && (
-        <div className="mx-4 mt-3 bg-green-100 border border-green-300 rounded-xl px-4 py-3 text-green-800 text-sm font-medium text-center">
-          এন্ট্রি সংরক্ষিত হয়েছে ✓
+        <div className={`mx-4 mt-3 rounded-xl px-4 py-3 text-sm font-medium text-center ${
+          profile?.role === 'super_admin'
+            ? 'bg-green-100 border border-green-300 text-green-800'
+            : 'bg-orange-50 border border-orange-300 text-orange-800'
+        }`}>
+          {profile?.role === 'super_admin'
+            ? 'এন্ট্রি সংরক্ষিত হয়েছে ✓'
+            : 'এন্ট্রি জমা দেওয়া হয়েছে — সুপার অ্যাডমিনের অনুমোদনের অপেক্ষায় ⏳'}
         </div>
       )}
 

@@ -146,7 +146,7 @@ export default function UserPanel() {
           </svg>
         </button>
         <h1 className="text-lg font-bold flex-1">ব্যবহারকারী ব্যবস্থাপনা</h1>
-        {(currentProfile?.role === 'super_admin' || currentProfile?.role === 'admin') && (
+        {currentProfile?.role === 'super_admin' && (
           <button
             onClick={() => navigate('/admin/approvals')}
             className="flex items-center gap-1.5 bg-orange-500/80 hover:bg-orange-500 px-3 py-1.5 rounded-full text-xs font-bold active:bg-orange-600 transition-colors mr-1">
