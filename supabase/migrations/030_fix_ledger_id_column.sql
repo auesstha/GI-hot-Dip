@@ -72,6 +72,8 @@ SELECT
     r.description,
     r.amount,
     r.side,
+    CASE WHEN r.side = 'debit'  THEN r.amount ELSE 0 END AS debit,
+    CASE WHEN r.side = 'credit' THEN r.amount ELSE 0 END AS credit,
     r.created_at,
     p.opening_due
     + SUM(CASE WHEN r.side = 'debit'  THEN r.amount ELSE 0 END)
@@ -162,6 +164,8 @@ SELECT
     r.description,
     r.amount,
     r.side,
+    CASE WHEN r.side = 'debit'  THEN r.amount ELSE 0 END AS debit,
+    CASE WHEN r.side = 'credit' THEN r.amount ELSE 0 END AS credit,
     r.created_at,
     p.opening_due
     + SUM(CASE WHEN r.side = 'debit'  THEN r.amount ELSE 0 END)
