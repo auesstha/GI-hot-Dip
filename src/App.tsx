@@ -83,6 +83,15 @@ import TaskEdit from './pages/tasks/TaskEdit'
 import AdminTaskList from './pages/admin/tasks/AdminTaskList'
 import DailyAttendance from './pages/entry/DailyAttendance'
 import WageBill from './pages/payroll/WageBill'
+import FinanceHub from './pages/finance/FinanceHub'
+import FinanceInvestorList from './pages/finance/InvestorList'
+import FinanceInvestorDetail from './pages/finance/InvestorDetail'
+import FinanceInvestorForm from './pages/finance/InvestorForm'
+import FinanceWeeklyBills from './pages/finance/WeeklyBillsScreen'
+import FinanceLoanList from './pages/finance/LoanList'
+import FinanceLoanDetail from './pages/finance/LoanDetail'
+import FinanceLoanForm from './pages/finance/LoanForm'
+import FactoryClosure from './pages/finance/FactoryClosure'
 
 // Must be inside AuthProvider to call useAuth
 function RootRedirect() {
@@ -192,6 +201,18 @@ export default function App() {
           <Route path="/tasks/:id/edit"     element={<ProtectedRoute><TaskEdit /></ProtectedRoute>} />
           <Route path="/tasks/:id"          element={<ProtectedRoute><TaskDetail /></ProtectedRoute>} />
           <Route path="/admin/tasks"        element={<AdminRoute><AdminTaskList /></AdminRoute>} />
+
+          {/* Finance module */}
+          <Route path="/finance"                   element={<ProtectedRoute><ModuleRoute modules="loans"><FinanceHub /></ModuleRoute></ProtectedRoute>} />
+          <Route path="/finance/investors"         element={<ProtectedRoute><ModuleRoute modules="loans"><FinanceInvestorList /></ModuleRoute></ProtectedRoute>} />
+          <Route path="/finance/investor/new"      element={<ProtectedRoute><ModuleRoute modules="loans"><FinanceInvestorForm /></ModuleRoute></ProtectedRoute>} />
+          <Route path="/finance/investor/:id"      element={<ProtectedRoute><ModuleRoute modules="loans"><FinanceInvestorDetail /></ModuleRoute></ProtectedRoute>} />
+          <Route path="/finance/investor/:id/edit" element={<ProtectedRoute><ModuleRoute modules="loans"><FinanceInvestorForm /></ModuleRoute></ProtectedRoute>} />
+          <Route path="/finance/weekly-bills"      element={<ProtectedRoute><ModuleRoute modules="loans"><FinanceWeeklyBills /></ModuleRoute></ProtectedRoute>} />
+          <Route path="/finance/loans"             element={<ProtectedRoute><ModuleRoute modules="loans"><FinanceLoanList /></ModuleRoute></ProtectedRoute>} />
+          <Route path="/finance/loan/new"          element={<ProtectedRoute><ModuleRoute modules="loans"><FinanceLoanForm /></ModuleRoute></ProtectedRoute>} />
+          <Route path="/finance/loan/:id"          element={<ProtectedRoute><ModuleRoute modules="loans"><FinanceLoanDetail /></ModuleRoute></ProtectedRoute>} />
+          <Route path="/finance/factory-closure"   element={<ProtectedRoute><ModuleRoute modules="loans"><FactoryClosure /></ModuleRoute></ProtectedRoute>} />
 
           <Route path="/help"          element={<ProtectedRoute><HelpCenter /></ProtectedRoute>} />
           <Route path="/help/:topicId" element={<ProtectedRoute><HelpDetail /></ProtectedRoute>} />

@@ -59,6 +59,16 @@ const DRAWER_SECTIONS: NavSection[] = [
     ],
   },
   {
+    header: 'ফিনান্স',
+    links: [
+      { label: 'ফিনান্স হোম',       path: '/finance',                icon: '🏦', module: 'loans' },
+      { label: 'বিনিয়োগকারী',       path: '/finance/investors',      icon: '💼', module: 'loans' },
+      { label: 'সাপ্তাহিক বিল',      path: '/finance/weekly-bills',   icon: '📋', module: 'loans' },
+      { label: 'ঋণ ব্যবস্থাপনা',    path: '/finance/loans',          icon: '💳', module: 'loans' },
+      { label: 'কারখানা বন্ধ',       path: '/finance/factory-closure', icon: '🔒', module: 'loans' },
+    ],
+  },
+  {
     header: 'রিপোর্ট',
     links: [
       { label: 'P&L',       path: '/reports/pl',         icon: '📊', module: 'reports' },

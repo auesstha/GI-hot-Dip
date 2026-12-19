@@ -677,7 +677,7 @@ export default function CashbookList() {
                                 <span className="font-semibold text-gray-700">{String(h.action ?? '')}</span>
                                 <span className="text-gray-400">{new Date(String(h.created_at)).toLocaleString('bn-BD')}</span>
                               </div>
-                              {h.note && <p className="text-gray-500 italic">{String(h.note)}</p>}
+                              {h.note != null && <p className="text-gray-500 italic">{String(h.note)}</p>}
                               <p className="text-gray-400">
                                 {((h.profiles as { full_name?: string } | null)?.full_name) ?? 'অজানা'}
                               </p>

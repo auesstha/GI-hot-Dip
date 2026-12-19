@@ -257,7 +257,7 @@ export default function EntrySelector() {
   const [favKeys, setFavKeys] = useState<string[]>(() => loadFavs(uid))
   const [recentKeys, setRecentKeys] = useState<string[]>(() => loadRecent(uid))
   const [favEditMode, setFavEditMode] = useState(false)
-  const [expandedAccordion, setExpandedAccordion] = useState<string | null>(null)
+  const [, setExpandedAccordion] = useState<string | null>(null)
   const searchRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {

@@ -1,7 +1,6 @@
 // src/pages/reports/MonthlyMeetingReport.tsx
-import { useState, useEffect, useCallback } from 'react'
+import React, { useState, useCallback } from 'react'
 import { supabase } from '../../supabase'
-import { useAuth } from '../../contexts/AuthContext'
 import { formatBDT } from '../../utils/formatBDT'
 import MobileLayout from '../../components/layout/MobileLayout'
 
@@ -202,8 +201,6 @@ function CompareCell({ cur, prev }: { cur: number; prev: number }) {
 
 // ── Main Component ────────────────────────────────────────────────────────────
 export default function MonthlyMeetingReport() {
-  const { profile } = useAuth()
-
   const now = new Date()
   const [selYear,  setSelYear]  = useState(now.getFullYear())
   const [selMonth, setSelMonth] = useState(now.getMonth() + 1)
@@ -377,8 +374,6 @@ export default function MonthlyMeetingReport() {
   const prevCollections = sumBy(prevCb, 'customer_collection')
   const curSuppPay    = sumBy(cb, 'purchase_payment')
   const prevSuppPay   = sumBy(prevCb, 'purchase_payment')
-
-  const isAdmin = profile?.role === 'super_admin' || profile?.role === 'admin'
 
   // ── Section render helpers ─────────────────────────────────────────────────
 
@@ -783,7 +778,7 @@ export default function MonthlyMeetingReport() {
     )
   }
 
-  const SECTION_CONTENT: Record<SectionId, () => JSX.Element> = {
+  const SECTION_CONTENT: Record<SectionId, () => React.ReactElement> = {
     financial:  SectionFinancial,
     cashbook:   SectionCashbook,
     buysell:    SectionBuySell,
