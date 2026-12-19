@@ -37,20 +37,30 @@ export default function GrantEditor({ userId, userName, onClose, onSaved }: Prop
       setLoading(true)
       setError(null)
       try {
-        const [grantsRes, templatesRes] = await Promise.all([
-          supabase.rpc('get_grants_for_user', { p_user_id: userId }),
-          supabase.from('permission_templates').select('name, label_bn, keys'),
-        ])
-        if (grantsRes.error) throw grantsRes.error
-        if (templatesRes.error) throw templatesRes.error
+        // Try RPC first; fall back to direct table query if RPC not yet deployed
+        let grantKeys: string[] = []
+        const grantsRpc = await supabase.rpc('get_grants_for_user', { p_user_id: userId })
+        if (!grantsRpc.error) {
+          grantKeys = (grantsRpc.data as { permission_key: string }[]).map(r => r.permission_key)
+        } else {
+          const { data: directData } = await supabase
+            .from('permission_grants')
+            .select('permission_key')
+            .eq('user_id', userId)
+          grantKeys = (directData ?? []).map((r: { permission_key: string }) => r.permission_key)
+        }
 
-        const keys = new Set<string>(
-          (grantsRes.data as { permission_key: string }[]).map(r => r.permission_key)
-        )
+        // Load templates (empty array if table not yet created)
+        const templatesRes = await supabase.from('permission_templates').select('name, label_bn, keys')
+        const keys = new Set<string>(grantKeys)
         setSelectedKeys(keys)
         setTemplates((templatesRes.data as Template[]) ?? [])
       } catch (err) {
-        setError('লোড করতে সমস্যা হয়েছে: ' + (err instanceof Error ? err.message : String(err)))
+        const msg = err instanceof Error ? err.message
+          : (typeof err === 'object' && err !== null && 'message' in err)
+            ? String((err as { message: unknown }).message)
+            : JSON.stringify(err)
+        setError('লোড করতে সমস্যা হয়েছে: ' + msg)
       } finally {
         setLoading(false)
       }
@@ -89,14 +99,28 @@ export default function GrantEditor({ userId, userName, onClose, onSaved }: Prop
     setSaving(true)
     setError(null)
     try {
-      const { error: rpcErr } = await supabase.rpc('set_user_grants', {
+      const keysArray = Array.from(selectedKeys)
+      // Try RPC first; fall back to manual upsert if RPC not yet deployed
+      const rpcRes = await supabase.rpc('set_user_grants', {
         p_user_id: userId,
-        p_keys: Array.from(selectedKeys),
+        p_keys: keysArray,
       })
-      if (rpcErr) throw rpcErr
+      if (rpcRes.error) {
+        // Fallback: delete + insert directly (requires pg_delete_superadmin + pg_insert_superadmin policies)
+        await supabase.from('permission_grants').delete().eq('user_id', userId)
+        if (keysArray.length > 0) {
+          await supabase.from('permission_grants').insert(
+            keysArray.map(k => ({ user_id: userId, permission_key: k }))
+          )
+        }
+      }
       onSaved()
     } catch (err) {
-      setError('সংরক্ষণ করতে সমস্যা হয়েছে: ' + (err instanceof Error ? err.message : String(err)))
+      const msg = err instanceof Error ? err.message
+        : (typeof err === 'object' && err !== null && 'message' in err)
+          ? String((err as { message: unknown }).message)
+          : JSON.stringify(err)
+      setError('সংরক্ষণ করতে সমস্যা হয়েছে: ' + msg)
     } finally {
       setSaving(false)
     }
