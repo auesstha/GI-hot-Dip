@@ -2,12 +2,14 @@ export type EntryType =
   // Receipt
   | 'sale' | 'customer_collection' | 'customer_advance'
   | 'other_receipt' | 'other_income' | 'opening_balance' | 'loan_received'
+  | 'investor_capital_receipt'
   // Payment
   | 'purchase' | 'purchase_payment' | 'supplier_advance'
   | 'wage_payment' | 'worker_advance' | 'worker_bonus' | 'worker_donation'
   | 'outside_labour_advance' | 'outside_labour_payment'
   | 'expense' | 'maintenance_expense' | 'other_expense'
   | 'loan_installment' | 'other_payment' | 'job_work_payment' | 'sales_return'
+  | 'investor_capital_refund' | 'investor_return_payment'
   // Non-cash
   | 'purchase_discount' | 'sales_discount' | 'worker_advance_adjustment'
   | 'material_issue' | 'job_work_issue' | 'job_work_return'
@@ -35,7 +37,8 @@ export const ENTRY_TYPES: EntryTypeMeta[] = [
   { key: 'sale',                label: 'বিক্রয়',               category: 'receipt',  needsParty: 'customer', needsProduct: true,  needsQty: true,  needsRate: true,  needsAccount: true, accountOptional: true,  rateCanBePending: true },
   { key: 'customer_collection', label: 'ক্রেতা আদায়',          category: 'receipt',  needsParty: 'customer', needsAccount: true },
   { key: 'customer_advance',    label: 'ক্রেতা অগ্রিম',         category: 'receipt',  needsParty: 'customer', needsAccount: true },
-  { key: 'loan_received',       label: 'ঋণ গ্রহণ',              category: 'receipt',  needsParty: 'lender',   needsAccount: true },
+  { key: 'loan_received',              label: 'ঋণ গ্রহণ',              category: 'receipt',  needsParty: 'lender',   needsAccount: true },
+  { key: 'investor_capital_receipt',   label: 'বিনিয়োগ মূলধন গ্রহণ',  category: 'receipt',  needsParty: 'any',      needsAccount: true },
   { key: 'other_income',        label: 'অন্যান্য আয়',          category: 'receipt',  needsAccount: true },
   { key: 'other_receipt',       label: 'অন্যান্য রসিদ',         category: 'receipt',  needsAccount: true },
   { key: 'opening_balance',     label: 'প্রারম্ভিক ব্যালেন্স',  category: 'receipt',  needsAccount: true },
@@ -52,7 +55,9 @@ export const ENTRY_TYPES: EntryTypeMeta[] = [
   { key: 'expense',             label: 'ব্যয়',                  category: 'payment',  needsExpenseItem: true, needsAccount: true, needsCostCenter: true },
   { key: 'maintenance_expense', label: 'রক্ষণাবেক্ষণ ব্যয়',   category: 'payment',  needsExpenseItem: true, needsAccount: true, needsCostCenter: true },
   { key: 'other_expense',       label: 'অন্যান্য ব্যয়',         category: 'payment',  needsAccount: true },
-  { key: 'loan_installment',    label: 'ঋণ কিস্তি',             category: 'payment',  needsParty: 'lender',   needsAccount: true },
+  { key: 'loan_installment',           label: 'ঋণ কিস্তি',             category: 'payment',  needsParty: 'lender',   needsAccount: true },
+  { key: 'investor_capital_refund',    label: 'বিনিয়োগ মূলধন ফেরত',  category: 'payment',  needsParty: 'any',      needsAccount: true },
+  { key: 'investor_return_payment',    label: 'বিনিয়োগকারী রিটার্ন পরিশোধ', category: 'payment', needsParty: 'any', needsAccount: true },
   { key: 'sales_return',        label: 'বিক্রয় ফেরত',           category: 'payment',  needsParty: 'customer', needsProduct: true, needsQty: true, needsRate: true, needsAccount: true, accountOptional: true },
   { key: 'job_work_payment',    label: 'জব ওয়ার্ক পরিশোধ',    category: 'payment',  needsParty: 'any',      needsAccount: true },
   { key: 'other_payment',       label: 'অন্যান্য পরিশোধ',       category: 'payment',  needsAccount: true },

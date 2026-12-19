@@ -52,6 +52,7 @@ import DriverList from './pages/ledger/DriverList'
 import DriverDetail from './pages/ledger/DriverDetail'
 import BhattiOwnerList from './pages/ledger/BhattiOwnerList'
 import BhattiOwnerDetail from './pages/ledger/BhattiOwnerDetail'
+import CategoryLedger from './pages/ledger/CategoryLedger'
 import BackupExport from './pages/admin/BackupExport'
 import ImportWizard from './pages/admin/ImportWizard'
 import MasterIndex from './pages/admin/master/MasterIndex'
@@ -156,6 +157,7 @@ export default function App() {
           <Route path="/ledger/driver/:id"       element={<ProtectedRoute><ModuleRoute modules="trips"><DriverDetail /></ModuleRoute></ProtectedRoute>} />
           <Route path="/ledger/bhatti-owners"    element={<ProtectedRoute><ModuleRoute modules="bhatti"><BhattiOwnerList /></ModuleRoute></ProtectedRoute>} />
           <Route path="/ledger/bhatti/:id"       element={<ProtectedRoute><ModuleRoute modules="bhatti"><BhattiOwnerDetail /></ModuleRoute></ProtectedRoute>} />
+          <Route path="/ledger/category/:expenseItemId" element={<ProtectedRoute><ModuleRoute modules="cashbook"><CategoryLedger /></ModuleRoute></ProtectedRoute>} />
 
           {/* Admin */}
           <Route path="/admin/approvals"    element={<AdminRoute><ApprovalCenter /></AdminRoute>} />

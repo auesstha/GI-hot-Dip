@@ -6,6 +6,7 @@ import { ENTRY_TYPE_MAP, type EntryType } from './entryTypes'
 import { formatBDT } from '../../utils/formatBDT'
 import MobileLayout from '../../components/layout/MobileLayout'
 import { exportToExcel } from '../../utils/exportUtils'
+import TransactionEditModal from './TransactionEditModal'
 
 // ── Date preset helpers (Asia/Dhaka) ─────────────────────────────────────────
 function dhakaToday(): string {
@@ -71,14 +72,21 @@ interface TxnRow {
   qty_in_kg: number
   qty_out_kg: number
   rate: number | null
+  discount: number
+  amount_input: number | null
   party_id: string | null
   party_type: string | null
   party_name: string | null
   product_id: string | null
   product_name: string | null
+  material_id: string | null
   material_name: string | null
+  expense_item_id: string | null
   expense_item_name: string | null
+  payment_account_id: string | null
   account_name: string | null
+  cost_center_id: string | null
+  cost_center_name: string | null
 }
 
 interface ProductOption { id: string; name: string; code: string }
@@ -138,10 +146,27 @@ export default function CashbookList() {
   const [productEditRate, setProductEditRate] = useState('')
   const [productOptions, setProductOptions] = useState<ProductOption[]>([])
   const [productSaving, setProductSaving] = useState(false)
+  const [editTarget, setEditTarget] = useState<TxnRow | null>(null)
+  const [historyTarget, setHistoryTarget] = useState<TxnRow | null>(null)
+  const [historyRows, setHistoryRows] = useState<Record<string, unknown>[]>([])
+  const [historyLoading, setHistoryLoading] = useState(false)
 
   function showToast(msg: string, ok: boolean) {
     setToast({ msg, ok })
     setTimeout(() => setToast(null), 3000)
+  }
+
+  async function openHistory(txn: TxnRow) {
+    setHistoryTarget(txn)
+    setHistoryLoading(true)
+    const { data } = await supabase
+      .from('audit_log')
+      .select('id, action, old_value, new_value, note, created_at, profiles(full_name)')
+      .eq('target_table', 'transactions')
+      .eq('target_id', txn.id)
+      .order('created_at', { ascending: false })
+    setHistoryRows((data ?? []) as Record<string, unknown>[])
+    setHistoryLoading(false)
   }
 
   const [fetchError, setFetchError] = useState<string | null>(null)
@@ -181,12 +206,14 @@ export default function CashbookList() {
       .select(`
         id, txn_no, entry_date, entry_type, description, reference,
         rate_status, is_deleted, amount_input, qty_in_kg, qty_out_kg,
-        rate, discount, party_id, product_id,
+        rate, discount, party_id, product_id, material_id,
+        expense_item_id, payment_account_id, cost_center_id,
         parties(name, type),
         products(name),
         materials(name),
         expense_items(name),
-        payment_accounts(name)
+        payment_accounts(name),
+        cost_centers(name)
       `)
       .eq('is_deleted', false)
       .order('entry_date', { ascending: false })
@@ -232,14 +259,21 @@ export default function CashbookList() {
         qty_in_kg: Number(r.qty_in_kg ?? 0),
         qty_out_kg: Number(r.qty_out_kg ?? 0),
         rate: r.rate != null ? Number(r.rate) : null,
+        discount: Number(r.discount ?? 0),
+        amount_input: r.amount_input as number | null,
         party_id: r.party_id as string | null,
         party_type: (r.parties as { name: string; type: string } | null)?.type ?? null,
         party_name: (r.parties as { name: string; type: string } | null)?.name ?? null,
         product_id: r.product_id as string | null,
         product_name: (r.products as { name: string } | null)?.name ?? null,
+        material_id: r.material_id as string | null,
         material_name: (r.materials as { name: string } | null)?.name ?? null,
+        expense_item_id: r.expense_item_id as string | null,
         expense_item_name: (r.expense_items as { name: string } | null)?.name ?? null,
+        payment_account_id: r.payment_account_id as string | null,
         account_name: (r.payment_accounts as { name: string } | null)?.name ?? null,
+        cost_center_id: r.cost_center_id as string | null,
+        cost_center_name: (r.cost_centers as { name: string } | null)?.name ?? null,
       }
     })
     setRows(mapped)
@@ -549,10 +583,20 @@ export default function CashbookList() {
                     <Detail label="তারিখ"         value={r.entry_date} />
 
                     {r.party_name        && <Detail label="পক্ষ"          value={r.party_name} />}
-                    {r.expense_item_name && <Detail label="খরচের ধরন"    value={r.expense_item_name} />}
+                    {r.expense_item_name && r.expense_item_id && (
+                      <div className="flex justify-between items-start gap-3">
+                        <span className="text-xs text-gray-400 w-28 flex-shrink-0">খরচের ধরন</span>
+                        <button
+                          onClick={e => { e.stopPropagation(); navigate(`/ledger/category/${r.expense_item_id}`) }}
+                          className="text-xs text-blue-600 font-medium text-right flex-1 active:opacity-70"
+                        >{r.expense_item_name}</button>
+                      </div>
+                    )}
+                    {r.expense_item_name && !r.expense_item_id && <Detail label="খরচের ধরন" value={r.expense_item_name} />}
                     {r.product_name      && <Detail label="পণ্য"          value={r.product_name} />}
                     {r.material_name     && <Detail label="কাঁচামাল"     value={r.material_name} />}
                     {r.account_name      && <Detail label="অ্যাকাউন্ট"   value={r.account_name} />}
+                    {r.cost_center_name  && <Detail label="কস্ট সেন্টার"  value={r.cost_center_name} />}
                     {r.reference         && <Detail label="রেফারেন্স"    value={r.reference} />}
                     {r.description       && <Detail label="বিবরণ"         value={r.description} bold />}
                     {(r.qty_in_kg > 0 || r.qty_out_kg > 0) && (
@@ -566,26 +610,82 @@ export default function CashbookList() {
                     <Detail label="TXN নম্বর" value={r.txn_no} />
 
                     {/* Actions */}
-                    <div className="flex gap-2 pt-2" onClick={e => e.stopPropagation()}>
+                    <div className="pt-2 space-y-2" onClick={e => e.stopPropagation()}>
+                      {/* Primary admin actions */}
+                      {isAdmin && (
+                        <div className="grid grid-cols-2 gap-2">
+                          <button onClick={() => setEditTarget(r)}
+                            className="bg-blue-700 text-white text-xs font-semibold py-2 rounded-xl active:bg-blue-800">
+                            ✏️ সংশোধন করুন
+                          </button>
+                          {r.expense_item_id && (
+                            <button onClick={() => navigate(`/ledger/category/${r.expense_item_id}`)}
+                              className="bg-purple-600 text-white text-xs font-semibold py-2 rounded-xl active:bg-purple-700">
+                              📂 খাতের লেজার
+                            </button>
+                          )}
+                          <button onClick={() => openHistory(r)}
+                            className="border border-gray-300 text-gray-600 text-xs font-semibold py-2 rounded-xl active:bg-gray-50">
+                            🕐 পরিবর্তনের ইতিহাস
+                          </button>
+                          <button onClick={() => {
+                            const params = new URLSearchParams({ txn: r.id })
+                            navigate(`/ledger/cashbook-report?${params}`)
+                          }}
+                            className="border border-gray-300 text-gray-600 text-xs font-semibold py-2 rounded-xl active:bg-gray-50">
+                            🖨 ভাউচার প্রিন্ট
+                          </button>
+                        </div>
+                      )}
+                      {/* Rate pending */}
                       {r.rate_status === 'pending' && !isRateEdit && (
                         <button onClick={() => { setRateEditId(r.id); setRateInput('') }}
-                          className="flex-1 bg-orange-600 text-white text-xs font-semibold py-2 rounded-xl active:bg-orange-700">
+                          className="w-full bg-orange-600 text-white text-xs font-semibold py-2 rounded-xl active:bg-orange-700">
                           রেট দিন
                         </button>
                       )}
+                      {/* Delete */}
                       {isAdmin && deleteTarget?.id !== r.id && (
                         <button onClick={() => setDeleteTarget(r)}
-                          className="flex-1 border border-red-200 text-red-600 text-xs font-semibold py-2 rounded-xl active:bg-red-50">
-                          মুছুন
+                          className="w-full border border-red-200 text-red-600 text-xs font-semibold py-2 rounded-xl active:bg-red-50">
+                          🗑 বাতিল করুন
                         </button>
                       )}
                       {deleteTarget?.id === r.id && (
-                        <>
+                        <div className="flex gap-2">
                           <button onClick={() => handleSoftDelete(r)} className="flex-1 bg-red-600 text-white text-xs font-semibold py-2 rounded-xl">নিশ্চিত মুছুন</button>
                           <button onClick={() => setDeleteTarget(null)} className="flex-1 border border-gray-300 text-gray-600 text-xs font-semibold py-2 rounded-xl">বাতিল</button>
-                        </>
+                        </div>
                       )}
                     </div>
+
+                    {/* Change History inline panel */}
+                    {historyTarget?.id === r.id && (
+                      <div className="bg-gray-100 rounded-xl p-3 mt-2 space-y-2" onClick={e => e.stopPropagation()}>
+                        <div className="flex justify-between items-center">
+                          <p className="text-xs font-bold text-gray-700">পরিবর্তনের ইতিহাস</p>
+                          <button onClick={() => setHistoryTarget(null)} className="text-gray-400 text-xs">✕ বন্ধ</button>
+                        </div>
+                        {historyLoading ? (
+                          <div className="flex justify-center py-4"><div className="w-5 h-5 border-2 border-blue-600 border-t-transparent rounded-full animate-spin" /></div>
+                        ) : historyRows.length === 0 ? (
+                          <p className="text-xs text-gray-400 text-center py-2">কোনো পরিবর্তন নেই</p>
+                        ) : (
+                          historyRows.map((h, i) => (
+                            <div key={i} className="bg-white rounded-lg p-2 text-xs space-y-0.5">
+                              <div className="flex justify-between">
+                                <span className="font-semibold text-gray-700">{String(h.action ?? '')}</span>
+                                <span className="text-gray-400">{new Date(String(h.created_at)).toLocaleString('bn-BD')}</span>
+                              </div>
+                              {h.note && <p className="text-gray-500 italic">{String(h.note)}</p>}
+                              <p className="text-gray-400">
+                                {((h.profiles as { full_name?: string } | null)?.full_name) ?? 'অজানা'}
+                              </p>
+                            </div>
+                          ))
+                        )}
+                      </div>
+                    )}
 
                     {/* Product + qty edit — purchase entries, admin only */}
                     {isAdmin && r.entry_type === 'purchase' && productEditId !== r.id && (
@@ -654,6 +754,15 @@ export default function CashbookList() {
           })
         )}
       </div>
+
+      {/* Transaction Edit Modal */}
+      {editTarget && (
+        <TransactionEditModal
+          txn={editTarget}
+          onClose={() => setEditTarget(null)}
+          onSaved={() => { setEditTarget(null); showToast('সংশোধন সংরক্ষিত হয়েছে ✓', true); fetchRows() }}
+        />
+      )}
 
       {/* Delete modal backdrop */}
       {deleteTarget && (
