@@ -174,8 +174,8 @@ export default function CustomerDetail() {
   return (
     <MobileLayout>
 
-      {/* ── Sticky header ── */}
-      <div className="sticky top-0 z-20">
+      {/* ── Scrollable header ── */}
+      <div>
 
         {/* Title + summary */}
         <div className="bg-gradient-to-br from-blue-800 via-blue-700 to-blue-600 text-white px-4 pt-5 pb-4">

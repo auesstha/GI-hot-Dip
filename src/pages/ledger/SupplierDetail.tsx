@@ -317,8 +317,8 @@ export default function SupplierDetail() {
   return (
     <MobileLayout>
 
-      {/* ── Sticky header ── */}
-      <div className="sticky top-0 z-20">
+      {/* ── Scrollable header ── */}
+      <div>
 
         {/* Title + summary */}
         <div className="bg-gradient-to-br from-orange-700 via-orange-600 to-orange-500 text-white px-4 pt-5 pb-4">
