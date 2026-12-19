@@ -431,13 +431,19 @@ export default function CashbookList() {
                     {r.account_name  && <Detail label="অ্যাকাউন্ট"  value={r.account_name} />}
                     {r.reference     && <Detail label="রেফারেন্স"   value={r.reference} />}
                     {r.description   && <Detail label="বিবরণ"        value={r.description} />}
-                    {r.rate_status === 'pending' && <Detail label="রেট" value="বাকি (পরে নির্ধারণ)" highlight />}
-                    {r.gross > 0 && r.rate_status !== 'pending' && <Detail label="পরিমাণ" value={formatBDT(r.gross)} bold />}
+                    {(r.qty_in_kg > 0 || r.qty_out_kg > 0) && (
+                      <Detail label="পরিমাণ (KG)" value={`${r.qty_in_kg > 0 ? r.qty_in_kg : r.qty_out_kg} KG`} />
+                    )}
+                    {r.rate != null && r.rate_status !== 'pending'
+                      ? <Detail label="রেট" value={`${formatBDT(r.rate)} / KG`} />
+                      : r.rate_status === 'pending' && <Detail label="রেট" value="নির্ধারিত নয়" highlight />
+                    }
+                    {r.gross > 0 && r.rate_status !== 'pending' && <Detail label="মোট" value={formatBDT(r.gross)} bold />}
                     <Detail label="TXN নম্বর" value={r.txn_no} />
 
                     {/* Actions */}
                     <div className="flex gap-2 pt-2" onClick={e => e.stopPropagation()}>
-                      {isAdmin && r.rate_status === 'pending' && !isRateEdit && (
+                      {r.rate_status === 'pending' && !isRateEdit && (
                         <button onClick={() => { setRateEditId(r.id); setRateInput('') }}
                           className="flex-1 bg-orange-600 text-white text-xs font-semibold py-2 rounded-xl active:bg-orange-700">
                           রেট দিন
