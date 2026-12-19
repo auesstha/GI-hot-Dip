@@ -123,8 +123,10 @@ function Detail({ label, value, bold, highlight }: { label: string; value: strin
 }
 export default function CashbookList() {
   const navigate = useNavigate()
-  const { profile } = useAuth()
-  const isAdmin = profile?.role === 'super_admin' || profile?.role === 'admin'
+  const { profile, hasPermission, isSuperAdmin } = useAuth()
+  const canEdit   = hasPermission('cashbook', 'can_edit')
+  const canDelete = hasPermission('cashbook', 'can_delete')
+  const canExport = hasPermission('cashbook', 'can_export')
 
   const [rows, setRows] = useState<TxnRow[]>([])
   const [loading, setLoading] = useState(true)
@@ -490,7 +492,7 @@ export default function CashbookList() {
               {f === 'all' ? 'সব' : f === 'receipt' ? '↓ রসিদ' : f === 'payment' ? '↑ পরিশোধ' : '⇄ নন-ক্যাশ'}
             </button>
           ))}
-          {isAdmin && (
+          {isSuperAdmin && (
             <button
               onClick={() => navigate('/reports/monthly-meeting')}
               className="flex-shrink-0 text-xs px-3 py-1.5 rounded-full font-semibold bg-green-100 text-green-700 active:bg-green-200"
@@ -611,13 +613,15 @@ export default function CashbookList() {
 
                     {/* Actions */}
                     <div className="pt-2 space-y-2" onClick={e => e.stopPropagation()}>
-                      {/* Primary admin actions */}
-                      {isAdmin && (
+                      {/* Primary actions — permission gated */}
+                      {(canEdit || canExport || isSuperAdmin) && (
                         <div className="grid grid-cols-2 gap-2">
+                          {canEdit && (
                           <button onClick={() => setEditTarget(r)}
                             className="bg-blue-700 text-white text-xs font-semibold py-2 rounded-xl active:bg-blue-800">
                             ✏️ সংশোধন করুন
                           </button>
+                          )}
                           {r.expense_item_id && (
                             <button onClick={() => navigate(`/ledger/category/${r.expense_item_id}`)}
                               className="bg-purple-600 text-white text-xs font-semibold py-2 rounded-xl active:bg-purple-700">
@@ -644,8 +648,8 @@ export default function CashbookList() {
                           রেট দিন
                         </button>
                       )}
-                      {/* Delete */}
-                      {isAdmin && deleteTarget?.id !== r.id && (
+                      {/* Delete — only shown when delete permission is explicitly granted */}
+                      {canDelete && deleteTarget?.id !== r.id && (
                         <button onClick={() => setDeleteTarget(r)}
                           className="w-full border border-red-200 text-red-600 text-xs font-semibold py-2 rounded-xl active:bg-red-50">
                           🗑 বাতিল করুন
@@ -687,8 +691,8 @@ export default function CashbookList() {
                       </div>
                     )}
 
-                    {/* Product + qty edit — purchase entries, admin only */}
-                    {isAdmin && r.entry_type === 'purchase' && productEditId !== r.id && (
+                    {/* Product + qty edit — purchase entries, requires edit permission */}
+                    {canEdit && r.entry_type === 'purchase' && productEditId !== r.id && (
                       <button onClick={() => openProductEdit(r)}
                         className="w-full border border-blue-200 text-blue-700 text-xs font-semibold py-2 rounded-xl active:bg-blue-50 mt-2">
                         ✏️ পণ্য ও পরিমাণ সম্পাদনা

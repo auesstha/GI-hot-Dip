@@ -117,11 +117,8 @@ function NavRow({ icon, label, sub, onClick, iconBg = 'bg-gray-100' }: NavRowPro
 
 // ── Main Dashboard ─────────────────────────────────────────────────────────────
 export default function Dashboard() {
-  const { profile, signOut, hasPermission, hasAnyPermission } = useAuth()
+  const { profile, signOut, hasPermission, hasAnyPermission, isSuperAdmin } = useAuth()
   const navigate = useNavigate()
-
-  const isSuperAdmin = profile?.role === 'super_admin'
-  const isAdmin      = isSuperAdmin || profile?.role === 'admin'
   const firstName    = (profile?.full_name ?? profile?.email ?? '').split(' ')[0]
 
   const [dash, setDash]           = useState<DashData | null>(null)
@@ -257,18 +254,18 @@ export default function Dashboard() {
   }
 
   // Convenience permission checks
-  const canCashbook   = isAdmin || hasPermission('cashbook',        'can_view')
-  const canSuppliers  = isAdmin || hasPermission('suppliers',       'can_view')
-  const canCustomers  = isAdmin || hasPermission('customers',       'can_view')
-  const canProduction = isAdmin || hasPermission('production',      'can_view')
-  const canStock      = isAdmin || hasPermission('stock',           'can_view')
-  const canWorkers    = isAdmin || hasPermission('workers_payroll', 'can_view')
-  const canLoans      = isAdmin || hasPermission('loans',           'can_view')
-  const canReports    = isAdmin || hasPermission('reports',         'can_view')
-  const canBhatti     = isAdmin || hasPermission('bhatti',          'can_view')
-  const canTrips      = isAdmin || hasPermission('trips',           'can_view')
-  const canOutside    = isAdmin || hasPermission('outside_labour',  'can_view')
-  const canAssets     = isAdmin || hasPermission('assets',          'can_view')
+  const canCashbook   = hasPermission('cashbook',        'can_view')
+  const canSuppliers  = hasPermission('suppliers',       'can_view')
+  const canCustomers  = hasPermission('customers',       'can_view')
+  const canProduction = hasPermission('production',      'can_view')
+  const canStock      = hasPermission('stock',           'can_view')
+  const canWorkers    = hasPermission('workers_payroll', 'can_view')
+  const canLoans      = hasPermission('loans',           'can_view')
+  const canReports    = hasPermission('reports',         'can_view')
+  const canBhatti     = hasPermission('bhatti',          'can_view')
+  const canTrips      = hasPermission('trips',           'can_view')
+  const canOutside    = hasPermission('outside_labour',  'can_view')
+  const canAssets     = hasPermission('assets',          'can_view')
 
   const cashBal  = cashAccts.filter(a => a.type === 'cash').reduce((s, a) => s + a.balance, 0)
   const bankBal  = cashAccts.filter(a => a.type === 'bank').reduce((s, a) => s + a.balance, 0)
@@ -443,7 +440,7 @@ export default function Dashboard() {
       <div className="px-4 py-4 space-y-5 pb-8">
 
         {/* ── Financial Overview ────────────────────────────────────────── */}
-        {isAdmin && (
+        {isSuperAdmin && (
           <section>
             <SectionHeader id="finance" label="আর্থিক সারসংক্ষেপ" icon="💰" />
             {openSections.has('finance') && (
@@ -517,8 +514,8 @@ export default function Dashboard() {
           const cards = [
             canCashbook && { label: 'আজকের বিক্রয়', value: loading ? <SkeletonAmtGray /> : formatBDT(dash?.today_sales ?? 0), accent: 'text-teal-700', onClick: () => navigate('/ledger/cashbook') },
             canProduction && { label: 'আজকের উৎপাদন', value: loading ? <SkeletonAmtGray /> : `${(dash?.today_production_kg ?? 0).toLocaleString('en-IN', { maximumFractionDigits: 0 })} KG`, accent: 'text-indigo-700', onClick: () => navigate('/stock/production') },
-            canCashbook && isAdmin && { label: 'আজকের আদায়', value: loading ? <SkeletonAmtGray /> : formatBDT(dash?.today_collections ?? 0), accent: 'text-green-700', onClick: () => navigate('/ledger/cashbook') },
-            canCashbook && isAdmin && { label: 'আজকের খরচ', value: loading ? <SkeletonAmtGray /> : formatBDT(dash?.today_expenses ?? 0), accent: 'text-red-700', onClick: () => navigate('/ledger/cashbook') },
+            canCashbook && isSuperAdmin && { label: 'আজকের আদায়', value: loading ? <SkeletonAmtGray /> : formatBDT(dash?.today_collections ?? 0), accent: 'text-green-700', onClick: () => navigate('/ledger/cashbook') },
+            canCashbook && isSuperAdmin && { label: 'আজকের খরচ', value: loading ? <SkeletonAmtGray /> : formatBDT(dash?.today_expenses ?? 0), accent: 'text-red-700', onClick: () => navigate('/ledger/cashbook') },
             canBhatti && { label: 'ভাটিতে মাল', value: loading ? <SkeletonAmtGray /> : `${(dash?.kg_at_bhatti ?? 0).toLocaleString('en-IN', { maximumFractionDigits: 0 })} KG`, accent: 'text-purple-700', onClick: () => navigate('/stock/products') },
             canStock && { label: 'তারের স্টক', value: loading ? <SkeletonAmtGray /> : `${(dash?.total_wire_kg ?? 0).toLocaleString('en-IN', { maximumFractionDigits: 0 })} KG`, accent: 'text-orange-700', onClick: () => navigate('/stock/products') },
           ].filter(Boolean) as { label: string; value: React.ReactNode; accent: string; onClick: () => void }[]
@@ -613,12 +610,12 @@ export default function Dashboard() {
               ] as NavGroup['rows'],
             },
             {
-              id: 'reports', icon: '📊', label: 'রিপোর্ট ও মিটিং', iconBg: 'bg-purple-50', cond: canReports || isAdmin,
+              id: 'reports', icon: '📊', label: 'রিপোর্ট ও মিটিং', iconBg: 'bg-purple-50', cond: canReports || isSuperAdmin,
               rows: [
                 canReports && { icon: '📊', label: 'P&L রিপোর্ট',       sub: 'লাভ-ক্ষতি',          path: '/reports/pl',              iconBg: 'bg-purple-100' },
                 canReports && { icon: '🏭', label: 'উৎপাদন রিপোর্ট',   sub: 'মাসিক উৎপাদন',      path: '/reports/production',       iconBg: 'bg-indigo-100' },
                 canReports && { icon: '👷', label: 'পেরোল রিপোর্ট',    sub: 'মজুরি সারসংক্ষেপ',   path: '/reports/payroll',          iconBg: 'bg-blue-100' },
-                isAdmin    && { icon: '📅', label: 'মাসিক মিটিং রিপোর্ট', sub: 'ব্যবস্থাপনা সভা', path: '/reports/monthly-meeting',  iconBg: 'bg-green-100' },
+                isSuperAdmin    && { icon: '📅', label: 'মাসিক মিটিং রিপোর্ট', sub: 'ব্যবস্থাপনা সভা', path: '/reports/monthly-meeting',  iconBg: 'bg-green-100' },
                 canCashbook && { icon: '📒', label: 'ক্যাশবুক রিপোর্ট', sub: 'বিস্তারিত প্রিন্ট', path: '/ledger/cashbook-report',   iconBg: 'bg-gray-100' },
                 canAssets  && { icon: '🏗️', label: 'সম্পদ রেজিস্টার',  sub: 'মেশিন ও সম্পদ',      path: '/reports/assets',           iconBg: 'bg-amber-100' },
               ].filter(Boolean) as NavGroup['rows'],

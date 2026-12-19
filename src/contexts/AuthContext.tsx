@@ -30,6 +30,8 @@ interface AuthContextValue {
   signOut: () => Promise<void>
   hasPermission: (module: string, action?: keyof Omit<UserPermission, 'module'>) => boolean
   hasAnyPermission: (module: string) => boolean
+  /** True only for super_admin — use for exclusive super-admin UI/actions. */
+  isSuperAdmin: boolean
   // Granular grant-based access
   grants: string[]
   hasGrant: (key: string) => boolean
@@ -133,18 +135,30 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setPreviewGrants([])
   }
 
+  /**
+   * hasPermission — DENY-by-default permission check.
+   * - super_admin: always granted.
+   * - admin/staff: requires an explicit row in the permissions table with the
+   *   requested action set to true.
+   * - admin role does NOT auto-bypass; it must have explicit grants like staff.
+   */
   function hasPermission(module: string, action: keyof Omit<UserPermission, 'module'> = 'can_view'): boolean {
-    if (profile?.role === 'super_admin' || profile?.role === 'admin') return true
+    if (profile?.role === 'super_admin') return true
     const perm = permissions.find(p => p.module === module)
     if (!perm) return false
-    return perm[action]
+    return perm[action] === true
   }
 
+  /**
+   * hasAnyPermission — returns true if the user has ANY access to the module.
+   * Used for nav visibility: a user can see the nav item if they can at least view.
+   */
   function hasAnyPermission(module: string): boolean {
-    if (profile?.role === 'super_admin' || profile?.role === 'admin') return true
+    if (profile?.role === 'super_admin') return true
     const perm = permissions.find(p => p.module === module)
     if (!perm) return false
-    return perm.can_view || perm.can_create || perm.can_edit || perm.can_delete || perm.can_backdate || perm.can_export
+    return perm.can_view === true || perm.can_create === true || perm.can_edit === true ||
+           perm.can_delete === true || perm.can_backdate === true || perm.can_export === true
   }
 
   /**
@@ -152,16 +166,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
    * - super_admin always returns true.
    * - When a super_admin is previewing another user, evaluates against
    *   that user's grants and role instead of the super_admin's own grants.
+   * - admin role does NOT auto-bypass.
    */
   function hasGrant(key: string): boolean {
     // When previewing, evaluate as the previewed user
     if (previewingAs !== null && profile?.role === 'super_admin') {
-      if (previewProfile?.role === 'super_admin' || previewProfile?.role === 'admin') return true
+      if (previewProfile?.role === 'super_admin') return true
       return previewGrants.includes(key)
     }
-    // Normal evaluation
+    // Normal evaluation: only super_admin auto-passes
     if (profile?.role === 'super_admin') return true
-    if (profile?.role === 'admin') return true
     return grants.includes(key)
   }
 
@@ -196,6 +210,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         signOut,
         hasPermission,
         hasAnyPermission,
+        isSuperAdmin: profile?.role === 'super_admin',
         grants,
         hasGrant,
         previewingAs,

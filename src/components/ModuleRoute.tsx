@@ -10,12 +10,12 @@ interface Props {
 
 /**
  * Guards a route so that only users with the required module permission can access it.
- * Super Admin and Admin always pass. Staff must have hasAnyPermission for at least one
- * of the listed modules. Unauthenticated / inactive users are handled by ProtectedRoute
- * (which wraps this in App.tsx).
+ * Super Admin always passes. Admin and Staff must have hasAnyPermission for at least one
+ * of the listed modules — admin role does NOT auto-bypass.
+ * Unauthenticated / inactive users are handled by ProtectedRoute (wraps this in App.tsx).
  */
 export default function ModuleRoute({ modules, children }: Props) {
-  const { profile, loading, hasAnyPermission } = useAuth()
+  const { isSuperAdmin, loading, hasAnyPermission } = useAuth()
 
   if (loading) {
     return (
@@ -25,10 +25,8 @@ export default function ModuleRoute({ modules, children }: Props) {
     )
   }
 
-  // Super admin and admin bypass module checks
-  if (profile?.role === 'super_admin' || profile?.role === 'admin') {
-    return <>{children}</>
-  }
+  // Only super_admin bypasses module checks
+  if (isSuperAdmin) return <>{children}</>
 
   const moduleList = Array.isArray(modules) ? modules : [modules]
   const allowed = moduleList.some(m => hasAnyPermission(m))

@@ -2,7 +2,7 @@ import { useNavigate, useLocation } from 'react-router'
 import { useState, useEffect, useCallback, type ReactNode } from 'react'
 import { useAuth } from '../../contexts/AuthContext'
 import { useTheme } from '../../contexts/ThemeContext'
-import SuperAdminDesktopLayout from './SuperAdminDesktopLayout'
+import DesktopLayout from './DesktopLayout'
 import NotificationCenter from '../NotificationCenter'
 import GlobalSearch from '../GlobalSearch'
 
@@ -204,19 +204,19 @@ export default function MobileLayout({ children }: Props) {
   // Close drawer on route change
   useEffect(() => { setDrawerOpen(false) }, [pathname])
 
-  const isAdmin = profile?.role === 'super_admin' || profile?.role === 'admin'
+  const { isSuperAdmin } = useAuth()
 
   function tabVisible(path: string): boolean {
-    if (isAdmin) return true
     if (path === '/dashboard') return true
     const modules = TAB_MODULES[path] ?? []
+    if (modules.length === 0) return true  // tasks tab, always visible
     return modules.some(m => hasAnyPermission(m))
   }
 
   function linkVisible(link: NavLink): boolean {
-    if (link.adminOnly) return isAdmin
-    if (!link.module) return true          // always visible (dashboard, tasks)
-    return isAdmin || hasAnyPermission(link.module)
+    if (link.adminOnly) return isSuperAdmin   // admin-only links → super_admin only
+    if (!link.module) return true             // always visible (dashboard, tasks)
+    return hasAnyPermission(link.module)
   }
 
   function isActive(path: string) {
@@ -229,16 +229,16 @@ export default function MobileLayout({ children }: Props) {
     navigate('/login', { replace: true })
   }
 
-  // Desktop: super_admin gets sidebar layout
-  if (profile?.role === 'super_admin' && isWide) {
-    return <SuperAdminDesktopLayout>{children}</SuperAdminDesktopLayout>
+  // Desktop (≥1024px): ALL roles get the full-width sidebar layout
+  if (isWide) {
+    return <DesktopLayout>{children}</DesktopLayout>
   }
 
   const displayName = profile?.full_name ?? profile?.email ?? ''
 
   return (
-    <div className={`min-h-screen flex justify-center ${isDark ? 'bg-gray-900' : 'bg-gray-300'}`}>
-      <div className={`w-full max-w-[430px] min-h-screen relative flex flex-col shadow-2xl ${isDark ? 'bg-gray-800' : 'bg-gray-50'}`}>
+    <div className={`min-h-screen ${isDark ? 'bg-gray-900' : 'bg-gray-50'}`}>
+      <div className="w-full min-h-screen relative flex flex-col">
 
         {/* Scrollable content */}
         <div className="flex-1 pb-nav overflow-y-auto scroll-smooth">
@@ -246,7 +246,7 @@ export default function MobileLayout({ children }: Props) {
         </div>
 
         {/* Bottom nav */}
-        <nav className={`fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-[430px] z-50 nav-safe shadow-[0_-1px_12px_rgba(0,0,0,0.08)] border-t ${isDark ? 'bg-gray-900 border-gray-700' : 'bg-white border-gray-200'}`}>
+        <nav className={`fixed bottom-0 left-0 right-0 w-full z-50 nav-safe shadow-[0_-1px_12px_rgba(0,0,0,0.08)] border-t ${isDark ? 'bg-gray-900 border-gray-700' : 'bg-white border-gray-200'}`}>
           <div className="flex h-[58px]">
             {TABS.filter(tab => tabVisible(tab.path)).map(tab => {
               const active = isActive(tab.path)
@@ -400,7 +400,7 @@ export default function MobileLayout({ children }: Props) {
                     <p className="text-white text-xs font-semibold truncate">{displayName}</p>
                     <p className="text-green-400 text-[10px] truncate">{profile?.email}</p>
                     <p className="text-green-500 text-[10px] mt-0.5 capitalize">
-                      {profile?.role === 'super_admin' ? 'সুপার অ্যাডমিন' : profile?.role === 'admin' ? 'অ্যাডমিন' : 'স্টাফ'}
+                      {profile?.role === 'admin' ? 'অ্যাডমিন' : profile?.role === 'staff' ? 'স্টাফ' : 'ব্যবহারকারী'}
                     </p>
                   </div>
                 </div>
