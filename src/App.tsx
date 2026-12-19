@@ -34,6 +34,8 @@ import AssetRegister from './pages/reports/AssetRegister'
 import PLReport from './pages/reports/PLReport'
 import ProductionReport from './pages/reports/ProductionReport'
 import PayrollReport from './pages/reports/PayrollReport'
+import CashbookReport from './pages/entry/CashbookReport'
+import MonthlyMeetingReport from './pages/reports/MonthlyMeetingReport'
 import BooksClosedAdmin from './pages/admin/BooksClosedAdmin'
 import PendingRatesAdmin from './pages/admin/PendingRatesAdmin'
 import TransactionsAdmin from './pages/admin/TransactionsAdmin'
@@ -126,6 +128,7 @@ export default function App() {
           <Route path="/entry/outside-labour"    element={<ProtectedRoute><ModuleRoute modules="outside_labour"><OutsideLabourForm /></ModuleRoute></ProtectedRoute>} />
           <Route path="/entry/trip"              element={<ProtectedRoute><ModuleRoute modules="trips"><TripForm /></ModuleRoute></ProtectedRoute>} />
           <Route path="/ledger/cashbook"         element={<ProtectedRoute><ModuleRoute modules="cashbook"><CashbookList /></ModuleRoute></ProtectedRoute>} />
+          <Route path="/ledger/cashbook-report"  element={<ProtectedRoute><ModuleRoute modules="cashbook"><CashbookReport /></ModuleRoute></ProtectedRoute>} />
           <Route path="/ledger/suppliers"        element={<ProtectedRoute><ModuleRoute modules="suppliers"><SupplierList /></ModuleRoute></ProtectedRoute>} />
           <Route path="/ledger/supplier/:id"       element={<ProtectedRoute><ModuleRoute modules="suppliers"><SupplierDetail /></ModuleRoute></ProtectedRoute>} />
           <Route path="/ledger/supplier/:id/print" element={<ProtectedRoute><ModuleRoute modules="suppliers"><SupplierPrint /></ModuleRoute></ProtectedRoute>} />
@@ -141,6 +144,7 @@ export default function App() {
           <Route path="/stock/production"        element={<ProtectedRoute><ModuleRoute modules={['production','stock']}><ProductionLog /></ModuleRoute></ProtectedRoute>} />
           <Route path="/reports/assets"          element={<ProtectedRoute><ModuleRoute modules="assets"><AssetRegister /></ModuleRoute></ProtectedRoute>} />
           <Route path="/reports/pl"              element={<ProtectedRoute><ModuleRoute modules="reports"><PLReport /></ModuleRoute></ProtectedRoute>} />
+          <Route path="/reports/monthly-meeting" element={<ProtectedRoute><ModuleRoute modules={['reports','cashbook']}><MonthlyMeetingReport /></ModuleRoute></ProtectedRoute>} />
           <Route path="/reports/production"      element={<ProtectedRoute><ModuleRoute modules={['reports','production']}><ProductionReport /></ModuleRoute></ProtectedRoute>} />
           <Route path="/reports/payroll"         element={<ProtectedRoute><ModuleRoute modules={['reports','workers_payroll']}><PayrollReport /></ModuleRoute></ProtectedRoute>} />
           <Route path="/payroll/wage-bill"       element={<ProtectedRoute><ModuleRoute modules="workers_payroll"><WageBill /></ModuleRoute></ProtectedRoute>} />

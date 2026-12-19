@@ -7,6 +7,54 @@ import { formatBDT } from '../../utils/formatBDT'
 import MobileLayout from '../../components/layout/MobileLayout'
 import { exportToExcel } from '../../utils/exportUtils'
 
+// ── Date preset helpers (Asia/Dhaka) ─────────────────────────────────────────
+function dhakaToday(): string {
+  return new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Dhaka' })
+}
+function dhakaDaysAgo(n: number): string {
+  const d = new Date()
+  d.setDate(d.getDate() - n)
+  return d.toLocaleDateString('en-CA', { timeZone: 'Asia/Dhaka' })
+}
+function dhakaWeekStart(): string {
+  // Saturday = start of week
+  const d = new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Dhaka' }))
+  const dow = d.getDay()  // 0=Sun
+  const offset = dow === 6 ? 0 : -(dow + 1)
+  d.setDate(d.getDate() + offset)
+  return d.toLocaleDateString('en-CA')
+}
+function dhakaMonthStart(offset = 0): string {
+  const d = new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Dhaka' }))
+  return new Date(d.getFullYear(), d.getMonth() + offset, 1).toLocaleDateString('en-CA')
+}
+function dhakaMonthEnd(offset = 0): string {
+  const d = new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Dhaka' }))
+  return new Date(d.getFullYear(), d.getMonth() + offset + 1, 0).toLocaleDateString('en-CA')
+}
+function dhakaYearStart(offset = 0): string {
+  const d = new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Dhaka' }))
+  return new Date(d.getFullYear() + offset, 0, 1).toLocaleDateString('en-CA')
+}
+function dhakaYearEnd(offset = 0): string {
+  const d = new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Dhaka' }))
+  return new Date(d.getFullYear() + offset, 11, 31).toLocaleDateString('en-CA')
+}
+
+const PRESETS = [
+  { key: 'today',    label: 'আজ',         from: () => dhakaToday(),      to: () => dhakaToday() },
+  { key: 'yesterday',label: 'গতকাল',      from: () => dhakaDaysAgo(1),   to: () => dhakaDaysAgo(1) },
+  { key: 'week',     label: 'এই সপ্তাহ',  from: dhakaWeekStart,          to: () => dhakaToday() },
+  { key: 'month',    label: 'এই মাস',     from: () => dhakaMonthStart(0), to: () => dhakaMonthEnd(0) },
+  { key: 'prevmonth',label: 'গত মাস',     from: () => dhakaMonthStart(-1), to: () => dhakaMonthEnd(-1) },
+  { key: 'year',     label: 'এই বছর',     from: () => dhakaYearStart(0),  to: () => dhakaYearEnd(0) },
+  { key: 'prevyear', label: 'গত বছর',     from: () => dhakaYearStart(-1), to: () => dhakaYearEnd(-1) },
+  { key: 'all',      label: 'সব',         from: () => '',                 to: () => '' },
+]
+
+const RECEIPT_TYPES_SET = new Set(['sale','customer_collection','customer_advance','other_receipt','other_income','opening_balance','loan_received'])
+const PAYMENT_TYPES_SET = new Set(['purchase','purchase_payment','supplier_advance','wage_payment','worker_advance','worker_bonus','worker_donation','outside_labour_advance','outside_labour_payment','expense','maintenance_expense','other_expense','loan_installment','other_payment','job_work_payment','sales_return'])
+
 interface TxnRow {
   id: string
   txn_no: string
@@ -74,8 +122,10 @@ export default function CashbookList() {
   const [loading, setLoading] = useState(true)
   const [search, setSearch] = useState('')
   const [filterType, setFilterType] = useState<'all' | 'receipt' | 'payment' | 'noncash'>('all')
-  const [dateFrom, setDateFrom] = useState('')
-  const [dateTo, setDateTo] = useState('')
+  const [dateFrom, setDateFrom] = useState(() => dhakaMonthStart(0))
+  const [dateTo, setDateTo]   = useState(() => dhakaMonthEnd(0))
+  const [activePreset, setActivePreset] = useState<string>('month')
+  const [openingBalance, setOpeningBalance] = useState<number | null>(null)
   const [deleteTarget, setDeleteTarget] = useState<TxnRow | null>(null)
   const [toast,        setToast]        = useState<{ msg: string; ok: boolean } | null>(null)
   const [expandedId,   setExpandedId]   = useState<string | null>(null)
@@ -96,9 +146,34 @@ export default function CashbookList() {
 
   const [fetchError, setFetchError] = useState<string | null>(null)
 
+  // Compute opening balance = sum of all cash movements before dateFrom
+  const fetchOpeningBalance = useCallback(async () => {
+    if (!dateFrom) { setOpeningBalance(0); return }
+    const { data } = await supabase
+      .from('transactions')
+      .select('amount_input, qty_in_kg, qty_out_kg, rate, discount, entry_type')
+      .eq('is_deleted', false)
+      .not('payment_account_id', 'is', null)
+      .lt('entry_date', dateFrom)
+    if (!data) { setOpeningBalance(0); return }
+    let bal = 0
+    for (const r of data as Record<string, number | null>[]) {
+      const qty = Math.max(Number(r.qty_in_kg ?? 0), Number(r.qty_out_kg ?? 0))
+      const rate = Number(r.rate ?? 0)
+      const discount = Number(r.discount ?? 0)
+      const amt = r.amount_input != null ? Number(r.amount_input) : (rate ? qty * rate : 0)
+      const net = amt - discount
+      const type = String(r.entry_type ?? '')
+      if (RECEIPT_TYPES_SET.has(type)) bal += net
+      else if (PAYMENT_TYPES_SET.has(type)) bal -= net
+    }
+    setOpeningBalance(bal)
+  }, [dateFrom])
+
   const fetchRows = useCallback(async () => {
     setLoading(true)
     setFetchError(null)
+    fetchOpeningBalance()
 
     // Query transactions directly with FK joins — avoids view permission issues
     let q = supabase
@@ -116,7 +191,7 @@ export default function CashbookList() {
       .eq('is_deleted', false)
       .order('entry_date', { ascending: false })
       .order('created_at', { ascending: false })
-      .limit(200)
+      .limit(2000)
 
     if (dateFrom) q = q.gte('entry_date', dateFrom)
     if (dateTo)   q = q.lte('entry_date', dateTo)
@@ -128,9 +203,6 @@ export default function CashbookList() {
       setLoading(false)
       return
     }
-
-    const RECEIPT_TYPES_SET = new Set(['sale','customer_collection','customer_advance','other_receipt','other_income','opening_balance','loan_received'])
-    const PAYMENT_TYPES_SET = new Set(['purchase','purchase_payment','supplier_advance','wage_payment','worker_advance','worker_bonus','worker_donation','outside_labour_advance','outside_labour_payment','expense','maintenance_expense','other_expense','loan_installment','other_payment','job_work_payment','sales_return'])
 
     const mapped = (data ?? []).map((r: Record<string, unknown>) => {
       const amtInput = r.amount_input as number | null
@@ -252,13 +324,10 @@ export default function CashbookList() {
   }
 
   // Filter
-  const RECEIPT_TYPES = new Set(['sale','customer_collection','customer_advance','other_receipt','other_income','opening_balance','loan_received'])
-  const PAYMENT_TYPES = new Set(['purchase','purchase_payment','supplier_advance','wage_payment','worker_advance','worker_bonus','worker_donation','outside_labour_advance','outside_labour_payment','expense','maintenance_expense','other_expense','loan_installment','other_payment','job_work_payment','sales_return'])
-
   const filtered = rows.filter(r => {
-    if (filterType === 'receipt' && !RECEIPT_TYPES.has(r.entry_type)) return false
-    if (filterType === 'payment' && !PAYMENT_TYPES.has(r.entry_type)) return false
-    if (filterType === 'noncash' && (RECEIPT_TYPES.has(r.entry_type) || PAYMENT_TYPES.has(r.entry_type))) return false
+    if (filterType === 'receipt' && !RECEIPT_TYPES_SET.has(r.entry_type)) return false
+    if (filterType === 'payment' && !PAYMENT_TYPES_SET.has(r.entry_type)) return false
+    if (filterType === 'noncash' && (RECEIPT_TYPES_SET.has(r.entry_type) || PAYMENT_TYPES_SET.has(r.entry_type))) return false
     if (search) {
       const s = search.toLowerCase()
       return (
@@ -309,34 +378,75 @@ export default function CashbookList() {
             <svg xmlns="http://www.w3.org/2000/svg" className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}><path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" /></svg>
           </button>
           <h1 className="text-base font-bold flex-1">ক্যাশবুক</h1>
-          <button onClick={handleExport} className="text-xs bg-white/20 text-white px-3 py-1.5 rounded-full active:bg-white/30">
-            ⬇ Excel
+          <button onClick={handleExport} className="text-xs bg-white/20 text-white px-2 py-1.5 rounded-full active:bg-white/30">
+            ⬇ XLS
           </button>
-          <button onClick={() => navigate('/entry')} className="bg-white text-blue-700 text-xs font-bold px-3 py-1.5 rounded-full press active:opacity-80">
+          <button
+            onClick={() => {
+              const params = new URLSearchParams()
+              if (dateFrom) params.set('from', dateFrom)
+              if (dateTo)   params.set('to', dateTo)
+              navigate(`/ledger/cashbook-report?${params}`)
+            }}
+            className="text-xs bg-white/20 text-white px-2 py-1.5 rounded-full active:bg-white/30"
+          >
+            🖨 প্রিন্ট
+          </button>
+          <button onClick={() => navigate('/entry')} className="bg-white text-blue-700 text-xs font-bold px-3 py-1.5 rounded-full active:opacity-80">
             + নতুন
           </button>
         </div>
-        {/* Summary row in header */}
-        {!loading && filtered.length > 0 && (
-          <div className="grid grid-cols-3 gap-2">
-            <div className="bg-white/15 rounded-xl px-2 py-1.5 text-xs text-center"><p className="text-blue-100 text-[10px]">আয়</p><p className="font-bold text-green-200">{formatBDT(totalIn)}</p></div>
-            <div className="bg-white/15 rounded-xl px-2 py-1.5 text-xs text-center"><p className="text-blue-100 text-[10px]">ব্যয়</p><p className="font-bold text-red-200">{formatBDT(totalOut)}</p></div>
-            <div className="bg-white/15 rounded-xl px-2 py-1.5 text-xs text-center"><p className="text-blue-100 text-[10px]">নিট</p><p className={`font-bold ${totalIn - totalOut >= 0 ? 'text-white' : 'text-red-200'}`}>{formatBDT(totalIn - totalOut)}</p></div>
+        {/* 4-column accounting summary */}
+        {!loading && (
+          <div className="grid grid-cols-4 gap-1.5">
+            <div className="bg-white/15 rounded-xl px-1.5 py-1.5 text-center">
+              <p className="text-blue-100 text-[9px] leading-tight">প্রারম্ভিক</p>
+              <p className={`font-bold text-[11px] ${(openingBalance ?? 0) < 0 ? 'text-red-200' : 'text-white'}`}>{openingBalance == null ? '…' : formatBDT(openingBalance)}</p>
+            </div>
+            <div className="bg-white/15 rounded-xl px-1.5 py-1.5 text-center">
+              <p className="text-blue-100 text-[9px] leading-tight">মোট জমা</p>
+              <p className="font-bold text-[11px] text-green-200">{formatBDT(totalIn)}</p>
+            </div>
+            <div className="bg-white/15 rounded-xl px-1.5 py-1.5 text-center">
+              <p className="text-blue-100 text-[9px] leading-tight">মোট পরিশোধ</p>
+              <p className="font-bold text-[11px] text-red-200">{formatBDT(totalOut)}</p>
+            </div>
+            <div className="bg-white/15 rounded-xl px-1.5 py-1.5 text-center">
+              <p className="text-blue-100 text-[9px] leading-tight">সমাপনী</p>
+              <p className={`font-bold text-[11px] ${(openingBalance ?? 0) + totalIn - totalOut < 0 ? 'text-red-200' : 'text-white'}`}>{openingBalance == null ? '…' : formatBDT((openingBalance) + totalIn - totalOut)}</p>
+            </div>
           </div>
         )}
       </div>
 
       {/* Filters */}
       <div className="bg-white border-b border-gray-100 px-4 py-3 space-y-2">
-        <input type="search" placeholder="খোঁজুন — TXN, পার্টি, পণ্য…" value={search} onChange={e => setSearch(e.target.value)}
-          className="w-full h-10 bg-gray-50 border border-gray-200 rounded-2xl px-4 text-sm focus:outline-none focus:ring-2 focus:ring-blue-400 focus:border-transparent" />
+        {/* Date presets */}
+        <div className="flex gap-1 overflow-x-auto scrollbar-none pb-0.5">
+          {PRESETS.map(p => (
+            <button key={p.key}
+              onClick={() => {
+                const f = p.from(); const t = p.to()
+                setDateFrom(f); setDateTo(t); setActivePreset(p.key)
+              }}
+              className={`flex-shrink-0 text-[11px] px-3 py-1.5 rounded-full font-semibold transition-colors ${
+                activePreset === p.key ? 'bg-blue-700 text-white' : 'bg-gray-100 text-gray-500 active:bg-gray-200'
+              }`}
+            >{p.label}</button>
+          ))}
+        </div>
+        {/* Custom date range */}
         <div className="flex gap-2">
-          <input type="date" value={dateFrom} onChange={e => setDateFrom(e.target.value)}
+          <input type="date" value={dateFrom}
+            onChange={e => { setDateFrom(e.target.value); setActivePreset('custom') }}
             className="flex-1 h-9 bg-gray-50 border border-gray-200 rounded-xl px-2 text-xs focus:outline-none focus:ring-2 focus:ring-blue-300" />
           <span className="text-gray-400 self-center text-xs">—</span>
-          <input type="date" value={dateTo} onChange={e => setDateTo(e.target.value)}
+          <input type="date" value={dateTo}
+            onChange={e => { setDateTo(e.target.value); setActivePreset('custom') }}
             className="flex-1 h-9 bg-gray-50 border border-gray-200 rounded-xl px-2 text-xs focus:outline-none focus:ring-2 focus:ring-blue-300" />
         </div>
+        <input type="search" placeholder="খোঁজুন — TXN, পার্টি, পণ্য…" value={search} onChange={e => setSearch(e.target.value)}
+          className="w-full h-9 bg-gray-50 border border-gray-200 rounded-xl px-4 text-sm focus:outline-none focus:ring-2 focus:ring-blue-400" />
         <div className="flex gap-1.5 overflow-x-auto scrollbar-none">
           {(['all','receipt','payment','noncash'] as const).map(f => (
             <button key={f} onClick={() => setFilterType(f)}
@@ -346,6 +456,14 @@ export default function CashbookList() {
               {f === 'all' ? 'সব' : f === 'receipt' ? '↓ রসিদ' : f === 'payment' ? '↑ পরিশোধ' : '⇄ নন-ক্যাশ'}
             </button>
           ))}
+          {isAdmin && (
+            <button
+              onClick={() => navigate('/reports/monthly-meeting')}
+              className="flex-shrink-0 text-xs px-3 py-1.5 rounded-full font-semibold bg-green-100 text-green-700 active:bg-green-200"
+            >
+              📊 মিটিং রিপোর্ট
+            </button>
+          )}
         </div>
       </div>
 
@@ -370,8 +488,8 @@ export default function CashbookList() {
         ) : (
           filtered.map(r => {
             const typeMeta = ENTRY_TYPE_MAP[r.entry_type as EntryType]
-            const isReceipt = RECEIPT_TYPES.has(r.entry_type)
-            const isNonCash = !isReceipt && !PAYMENT_TYPES.has(r.entry_type)
+            const isReceipt = RECEIPT_TYPES_SET.has(r.entry_type)
+            const isNonCash = !isReceipt && !PAYMENT_TYPES_SET.has(r.entry_type)
             const amount = isReceipt ? r.cash_in : isNonCash ? r.net : r.cash_out
 
             const isExpanded = expandedId === r.id
