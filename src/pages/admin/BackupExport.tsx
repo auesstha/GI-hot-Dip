@@ -1,11 +1,13 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router'
 import MobileLayout from '../../components/layout/MobileLayout'
+import { useAuth } from '../../contexts/AuthContext'
 import { supabase } from '../../supabase'
 import {
   exportFullBackup, exportToExcel, exportToCSV, exportImportTemplate,
   type SheetRow, type BackupSheetDef,
 } from '../../utils/exportUtils'
+import { exportWorkingAccounts, type WorkingAccountsOptions } from '../../utils/workingAccountsExport'
 
 // ── Sheet definitions ─────────────────────────────────────────────────────────
 
@@ -53,8 +55,41 @@ const VIEWS: ViewDef[] = [
 
 type Status = 'idle' | 'loading' | 'done' | 'error'
 
+const DATE_RANGES = [
+  { key: 'all',      label: 'সম্পূর্ণ ইতিহাস' },
+  { key: 'today',    label: 'আজ' },
+  { key: 'week',     label: 'চলতি সপ্তাহ' },
+  { key: 'month',    label: 'চলতি মাস' },
+  { key: 'custom',   label: 'নির্ধারিত তারিখ' },
+]
+
+function getDateRange(key: string): WorkingAccountsOptions {
+  const now = new Date()
+  const dhakaDate = now.toLocaleDateString('en-CA', { timeZone: 'Asia/Dhaka' })
+  if (key === 'today') return { dateFrom: dhakaDate, dateTo: dhakaDate }
+  if (key === 'week') {
+    // Saturday–Friday week
+    const d = new Date(now.toLocaleString('en-US', { timeZone: 'Asia/Dhaka' }))
+    const dow = d.getDay() // 0=Sun
+    const satOffset = dow === 6 ? 0 : -(dow + 1) // days back to Saturday
+    const sat = new Date(d); sat.setDate(d.getDate() + satOffset)
+    const fri = new Date(sat); fri.setDate(sat.getDate() + 6)
+    return { dateFrom: sat.toLocaleDateString('en-CA'), dateTo: fri.toLocaleDateString('en-CA') }
+  }
+  if (key === 'month') {
+    const d = new Date(now.toLocaleString('en-US', { timeZone: 'Asia/Dhaka' }))
+    const first = new Date(d.getFullYear(), d.getMonth(), 1).toLocaleDateString('en-CA')
+    const last  = new Date(d.getFullYear(), d.getMonth() + 1, 0).toLocaleDateString('en-CA')
+    return { dateFrom: first, dateTo: last }
+  }
+  return {}  // 'all'
+}
+
 export default function BackupExport() {
   const navigate = useNavigate()
+  const { profile } = useAuth()
+  const isSuperAdmin = profile?.role === 'super_admin'
+
   const [fullStatus,     setFullStatus]     = useState<Status>('idle')
   const [templateStatus, setTemplateStatus] = useState<Status>('idle')
   const [rowStatus,      setRowStatus]      = useState<Record<string, Status>>({})
@@ -63,7 +98,31 @@ export default function BackupExport() {
   const [log,            setLog]            = useState<string[]>([])
   const [viewErrors,     setViewErrors]     = useState<string[]>([])
 
+  // Working accounts state
+  const [waStatus,     setWaStatus]     = useState<Status>('idle')
+  const [waLog,        setWaLog]        = useState<string[]>([])
+  const [waRange,      setWaRange]      = useState<string>('all')
+  const [waDateFrom,   setWaDateFrom]   = useState<string>('')
+  const [waDateTo,     setWaDateTo]     = useState<string>('')
+
   function addLog(msg: string) { setLog(prev => [msg, ...prev.slice(0, 29)]) }
+  function addWaLog(msg: string) { setWaLog(prev => [msg, ...prev.slice(0, 49)]) }
+
+  async function handleWorkingAccounts() {
+    setWaStatus('loading'); setWaLog([])
+    try {
+      const opts: WorkingAccountsOptions = waRange === 'custom'
+        ? { dateFrom: waDateFrom || undefined, dateTo: waDateTo || undefined }
+        : getDateRange(waRange)
+      await exportWorkingAccounts(opts, addWaLog)
+      setWaStatus('done')
+      setTimeout(() => setWaStatus('idle'), 5000)
+    } catch (e) {
+      addWaLog(`❌ ব্যর্থ: ${(e as Error).message}`)
+      setWaStatus('error')
+      setTimeout(() => setWaStatus('idle'), 5000)
+    }
+  }
 
   async function fetchTable(def: RawTableDef): Promise<SheetRow[]> {
     let q = supabase.from(def.table).select('*')
@@ -159,13 +218,98 @@ export default function BackupExport() {
 
       <div className="px-4 py-4 space-y-5">
 
+        {/* ── Working Accounts Excel ── */}
+        {isSuperAdmin ? (
+          <div className="bg-gradient-to-br from-green-700 to-green-900 rounded-2xl p-5 text-white shadow-lg">
+            <div className="flex items-start gap-3 mb-4">
+              <span className="text-3xl">📒</span>
+              <div>
+                <p className="text-base font-bold">সম্পূর্ণ ব্যবহারযোগ্য হিসাব ব্যাকআপ</p>
+                <p className="text-xs text-green-200 mt-0.5">মানব-পাঠযোগ্য · সূত্র-ভিত্তিক · অফলাইন-কার্যকর Excel</p>
+                <p className="text-[10px] text-green-300 mt-1">UUID-এর বদলে নাম · চলমান ব্যালেন্স সূত্র · ২০টি হিসাব শিট</p>
+              </div>
+            </div>
+
+            {/* Date range picker */}
+            <div className="bg-white/10 rounded-xl p-3 mb-4 space-y-2">
+              <p className="text-xs font-semibold text-green-100 mb-2">সময়কাল নির্বাচন করুন</p>
+              <div className="grid grid-cols-3 gap-1.5">
+                {DATE_RANGES.map(r => (
+                  <button
+                    key={r.key}
+                    onClick={() => setWaRange(r.key)}
+                    className={`text-[11px] font-semibold py-1.5 rounded-lg transition-colors ${waRange === r.key ? 'bg-white text-green-800' : 'bg-white/20 text-green-100 active:bg-white/30'}`}
+                  >
+                    {r.label}
+                  </button>
+                ))}
+              </div>
+              {waRange === 'custom' && (
+                <div className="grid grid-cols-2 gap-2 mt-2">
+                  <div>
+                    <label className="text-[10px] text-green-200 block mb-1">শুরুর তারিখ</label>
+                    <input type="date" value={waDateFrom} onChange={e => setWaDateFrom(e.target.value)}
+                      className="w-full text-xs bg-white/20 text-white rounded-lg px-2 py-1.5 border border-white/30 focus:outline-none" />
+                  </div>
+                  <div>
+                    <label className="text-[10px] text-green-200 block mb-1">শেষের তারিখ</label>
+                    <input type="date" value={waDateTo} onChange={e => setWaDateTo(e.target.value)}
+                      className="w-full text-xs bg-white/20 text-white rounded-lg px-2 py-1.5 border border-white/30 focus:outline-none" />
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <button
+              onClick={handleWorkingAccounts}
+              disabled={waStatus === 'loading'}
+              className="w-full bg-white text-green-800 text-sm font-bold py-3 rounded-xl active:opacity-80 disabled:opacity-50 flex items-center justify-center"
+            >
+              {waStatus === 'loading' && <span className="w-4 h-4 border-2 border-green-700 border-t-transparent rounded-full animate-spin mr-2" />}
+              {waStatus === 'loading' ? 'তৈরি হচ্ছে…'
+                : waStatus === 'done'  ? '✓ ডাউনলোড সম্পন্ন'
+                : waStatus === 'error' ? '✗ ত্রুটি — আবার চেষ্টা করুন'
+                : '📥 ব্যবহারযোগ্য হিসাব ব্যাকআপ ডাউনলোড'}
+            </button>
+
+            {/* Working accounts progress log */}
+            {waLog.length > 0 && (
+              <div className="mt-3 bg-black/30 rounded-xl p-3 max-h-36 overflow-y-auto">
+                {waLog.map((line, i) => (
+                  <p key={i} className="text-[10px] text-green-200 font-mono leading-relaxed">{line}</p>
+                ))}
+              </div>
+            )}
+
+            <div className="mt-3 bg-white/10 rounded-xl p-3 space-y-1">
+              <p className="text-[10px] text-green-200 font-semibold">এই ব্যাকআপে থাকবে:</p>
+              {['নগদ বই + ব্যাংক বই (চলমান ব্যালেন্স সূত্র সহ)',
+                'ক্রয় ও বিক্রয় রেজিস্টার — সরবরাহকারী/ক্রেতার নাম সহ',
+                'সরবরাহকারী ও ক্রেতা লেজার',
+                'পণ্য ও কাঁচামাল মজুদ',
+                'উৎপাদন লগ, ভাট্টি, সাপ্তাহিক মজুরি',
+                'পরিবহন, বাইরের শ্রমিক, খরচ, ঋণ, সম্পদ',
+                'আমদানির জন্য মেটাডেটা শিট',
+              ].map((t, i) => <p key={i} className="text-[10px] text-green-100">✓ {t}</p>)}
+            </div>
+          </div>
+        ) : (
+          <div className="bg-green-50 border border-green-200 rounded-2xl p-4 flex items-center gap-3">
+            <span className="text-2xl">🔒</span>
+            <div>
+              <p className="text-sm font-bold text-green-800">ব্যবহারযোগ্য হিসাব ব্যাকআপ</p>
+              <p className="text-xs text-green-600 mt-0.5">শুধুমাত্র সুপার অ্যাডমিন ব্যবহার করতে পারবেন</p>
+            </div>
+          </div>
+        )}
+
         {/* Full backup card */}
         <div className="bg-gradient-to-br from-blue-700 to-blue-900 rounded-2xl p-5 text-white shadow-lg">
           <div className="flex items-start gap-3 mb-4">
             <span className="text-3xl">📦</span>
             <div>
-              <p className="text-base font-bold">সম্পূর্ণ ব্যাকআপ</p>
-              <p className="text-xs text-blue-200 mt-0.5">কাঁচা ডেটা + গণনা করা রিপোর্ট + নির্দেশনা শিট</p>
+              <p className="text-base font-bold">Raw ডেটা / সিস্টেম ব্যাকআপ</p>
+              <p className="text-xs text-blue-200 mt-0.5">কাঁচা ডেটা + গণনা করা ভিউ + পুনরুদ্ধারযোগ্য ফরম্যাট</p>
               {totalRecords !== null && <p className="text-xs text-blue-300 mt-0.5">মোট রেকর্ড: {totalRecords.toLocaleString()}</p>}
             </div>
           </div>
