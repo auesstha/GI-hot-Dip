@@ -223,7 +223,8 @@ export default function ImportWizard() {
         // Check which exist
         const vals = rows.slice(i, i + 50).map(r => r[uniqueHeader]).filter(Boolean)
         const { data: existing } = await supabase.from(tableDef.key).select(tableDef.uniqueKey).in(tableDef.uniqueKey, vals)
-        const existSet = new Set((existing ?? []).map((r: Record<string, unknown>) => r[tableDef.uniqueKey!] as string))
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const existSet = new Set((existing ?? []).map((r: any) => r[tableDef.uniqueKey!] as string))
         const newChunk = chunk.filter((_, j) => {
           const val = rows[i + j][uniqueHeader ?? '']
           return !existSet.has(val)
