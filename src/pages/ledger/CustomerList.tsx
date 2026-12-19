@@ -10,9 +10,10 @@ interface CustomerSummary {
   phone: string | null
   status: string
   credit_limit: number
+  balance: number
+  // derived / unavailable in current view — kept for compat
   total_debit: number
   total_credit: number
-  balance: number
   last_txn_date: string | null
   active_orders: number
 }
@@ -46,10 +47,22 @@ export default function CustomerList() {
     setError(null)
     const { data, error: fetchErr } = await supabase
       .from('v_customer_summary')
-      .select('party_id,party_name,phone,status,credit_limit,total_debit,total_credit,balance,last_txn_date,active_orders')
+      .select('party_id,party_name,phone,status,credit_limit,balance')
       .eq('status', 'active')
-    if (fetchErr) setError(fetchErr.message)
-    setRows((data ?? []) as CustomerSummary[])
+    if (fetchErr) { setError(fetchErr.message); setLoading(false); return }
+    // Normalize to CustomerSummary — columns not in view default to 0/null
+    setRows((data ?? []).map((r: Record<string, unknown>) => ({
+      party_id:     r.party_id as string,
+      party_name:   r.party_name as string,
+      phone:        r.phone as string | null,
+      status:       r.status as string,
+      credit_limit: Number(r.credit_limit ?? 0),
+      balance:      Number(r.balance ?? 0),
+      total_debit:  0,
+      total_credit: 0,
+      last_txn_date: null,
+      active_orders: 0,
+    })))
     setLoading(false)
   }, [])
 

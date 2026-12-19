@@ -681,7 +681,7 @@ export async function exportWorkingAccounts(
   const generatedAt = new Date().toLocaleString('bn-BD', { timeZone: 'Asia/Dhaka' })
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  async function fetchView<T = Record<string, any>>(view: string, label: string, extraFilter?: (q: ReturnType<typeof supabase.from>) => ReturnType<typeof supabase.from>): Promise<T[]> {
+  async function fetchView<T = Record<string, any>>(view: string, label: string, extraFilter?: (q: any) => any): Promise<T[]> {
     log(`📊 ${label}…`)
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     let q = supabase.from(view).select('*') as any
