@@ -10,17 +10,21 @@ interface DashboardData {
   bank_total: number
   today_date: string
   today_sales: number
+  today_collections: number
+  today_expenses: number
   today_production_kg: number
   pending_rate_count: number
+  pending_approval_count: number
   kg_at_bhatti: number
   wire_stock_value: number
   raw_stock_value: number
+  zinc_stock_value: number
   receivables_total: number
   payables_total: number
   net_position: number
   pl_net_profit_mtd: number
   integrity_issue_count: number
-  total_wire_kg: number   // sum of factory_stock + at_bhatti for all wire products
+  total_wire_kg: number
 }
 
 // ── Chevron icon ─────────────────────────────────────────────
@@ -116,21 +120,25 @@ export default function Dashboard() {
       if (data) {
         const d = data as Record<string, unknown>
         setDashData({
-          cash_in_hand:          Number(d.cash_in_hand          ?? 0),
-          bank_total:            Number(d.bank_balance          ?? d.bank_total          ?? 0),
-          today_date:            String(d.today_date            ?? ''),
-          today_sales:           Number(d.today_sales_amount    ?? d.today_sales         ?? 0),
-          today_production_kg:   Number(d.today_production_kg   ?? 0),
-          pending_rate_count:    Number(d.pending_rate_count    ?? 0),
-          kg_at_bhatti:          kgAtBhatti,
-          wire_stock_value:      Number(d.wire_stock_value      ?? 0),
-          raw_stock_value:       Number(d.raw_stock_value       ?? 0),
-          receivables_total:     receivables,
-          payables_total:        payables,
-          net_position:          Number(d.net_position          ?? 0),
-          pl_net_profit_mtd:     Number(d.monthly_profit        ?? d.pl_net_profit_mtd   ?? 0),
-          integrity_issue_count: Number(d.integrity_issue_count ?? 0),
-          total_wire_kg:         totalWireKg,
+          cash_in_hand:            Number(d.cash_in_hand            ?? 0),
+          bank_total:              Number(d.bank_balance            ?? d.bank_total              ?? 0),
+          today_date:              String(d.today_date              ?? ''),
+          today_sales:             Number(d.today_sales_amount      ?? d.today_sales             ?? 0),
+          today_collections:       Number(d.today_collections       ?? 0),
+          today_expenses:          Number(d.today_expenses          ?? 0),
+          today_production_kg:     Number(d.today_production_kg     ?? 0),
+          pending_rate_count:      Number(d.pending_rate_count      ?? 0),
+          pending_approval_count:  Number(d.pending_approval_count  ?? 0),
+          kg_at_bhatti:            kgAtBhatti,
+          wire_stock_value:        Number(d.wire_stock_value        ?? 0),
+          raw_stock_value:         Number(d.raw_stock_value         ?? 0),
+          zinc_stock_value:        Number(d.zinc_stock_value        ?? 0),
+          receivables_total:       receivables,
+          payables_total:          payables,
+          net_position:            Number(d.net_position            ?? 0),
+          pl_net_profit_mtd:       Number(d.monthly_profit          ?? d.pl_net_profit_mtd       ?? 0),
+          integrity_issue_count:   Number(d.integrity_issue_count   ?? 0),
+          total_wire_kg:           totalWireKg,
         })
       } else {
         // v_dashboard returned no rows — show zeros rather than stale data
@@ -228,6 +236,25 @@ export default function Dashboard() {
               <p className="text-[11px] text-orange-500">এখনই নিশ্চিত করুন</p>
             </div>
             <span className="bg-orange-500 text-white text-xs font-bold px-2 py-0.5 rounded-full">!</span>
+          </button>
+        </div>
+      )}
+
+      {/* ── Pending approvals alert (super_admin only) ──────── */}
+      {profile?.role === 'super_admin' && dashData && dashData.pending_approval_count > 0 && (
+        <div className="px-4 mt-1 z-10 relative">
+          <button
+            onClick={() => navigate('/admin/approvals')}
+            className="w-full bg-amber-50 border border-amber-200 rounded-2xl px-4 py-3 flex items-center gap-3 press shadow-sm"
+          >
+            <div className="w-8 h-8 bg-amber-100 rounded-xl flex items-center justify-center flex-shrink-0">
+              <span className="text-base">🔔</span>
+            </div>
+            <div className="flex-1 text-left">
+              <p className="text-xs font-bold text-amber-800">{dashData.pending_approval_count}টি এন্ট্রি অনুমোদনের অপেক্ষায়</p>
+              <p className="text-[11px] text-amber-600">অনুমোদন কেন্দ্রে যান</p>
+            </div>
+            <span className="bg-amber-500 text-white text-xs font-bold px-2 py-0.5 rounded-full">{dashData.pending_approval_count}</span>
           </button>
         </div>
       )}
@@ -385,6 +412,22 @@ export default function Dashboard() {
                   : <p className="text-base font-bold text-purple-700">
                       {(dashData?.kg_at_bhatti ?? 0).toLocaleString('en-IN', { maximumFractionDigits: 0 })} KG
                     </p>}
+              </button>
+            ),
+            isAdmin && hasAnyPermission('cashbook') && (
+              <button key="collections" onClick={() => navigate('/ledger/cashbook')}
+                className="bg-white rounded-2xl p-3.5 shadow-sm press border border-gray-100">
+                <p className="text-[11px] text-gray-400 mb-1">আজকের আদায়</p>
+                {loading ? <div className="h-5 w-20 bg-gray-100 rounded animate-pulse" />
+                  : <p className="text-base font-bold text-green-700">{formatBDT(dashData?.today_collections ?? 0)}</p>}
+              </button>
+            ),
+            isAdmin && hasAnyPermission('cashbook') && (
+              <button key="expenses" onClick={() => navigate('/ledger/cashbook')}
+                className="bg-white rounded-2xl p-3.5 shadow-sm press border border-gray-100">
+                <p className="text-[11px] text-gray-400 mb-1">আজকের খরচ</p>
+                {loading ? <div className="h-5 w-20 bg-gray-100 rounded animate-pulse" />
+                  : <p className="text-base font-bold text-red-700">{formatBDT(dashData?.today_expenses ?? 0)}</p>}
               </button>
             ),
           ].filter(Boolean)
