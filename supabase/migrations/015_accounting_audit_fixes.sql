@@ -335,13 +335,15 @@ SELECT
     pd.source_product_id,
     pd.source_product_name,
     pd.output_kg,
-    pd.lead_kg,
+    pd.lead_kg              AS zinc_kg,
+    false                   AS zinc_allocated,
     pd.bw_used_kg,
     pd.coating_used_kg,
-    0::numeric              AS zinc_kg,
-    NULL::uuid              AS zinc_material_id,
+    0::integer              AS bundle_count,
+    0::numeric              AS loose_kg,
+    0::numeric              AS scrap_kg,
     pd.note,
-    pd.created_by
+    'legacy'::text          AS source
 FROM v_production_derived pd
 
 UNION ALL
@@ -349,7 +351,7 @@ UNION ALL
 -- New batch system rows
 SELECT
     pb.entry_date,
-    NULL::uuid              AS log_id,
+    pi.id                   AS log_id,
     pb.id                   AS batch_id,
     pb.batch_no,
     pb.section,
@@ -359,13 +361,20 @@ SELECT
     NULL::uuid              AS source_product_id,
     NULL::text              AS source_product_name,
     pi.output_kg,
-    0::numeric              AS lead_kg,
-    pi.bw_consumed_kg       AS bw_used_kg,
-    0::numeric              AS coating_used_kg,
     COALESCE(pi.zinc_kg, 0) AS zinc_kg,
-    pi.zinc_material_id,
-    pi.notes                AS note,
-    pb.created_by
+    pi.zinc_allocated,
+    -- bw_used_kg = sum of all inputs for this item
+    COALESCE((
+        SELECT SUM(pii.consumed_kg)
+        FROM production_item_inputs pii
+        WHERE pii.item_id = pi.id
+    ), 0)                   AS bw_used_kg,
+    0::numeric              AS coating_used_kg,
+    pi.bundle_count,
+    pi.loose_kg,
+    pi.scrap_kg,
+    pi.note,
+    'batch'::text           AS source
 FROM production_items pi
 JOIN production_batches pb ON pb.id  = pi.batch_id
 JOIN products           pr ON pr.id  = pi.product_id
@@ -380,20 +389,18 @@ SELECT
     pd.product_id,
     pd.product_name,
     pd.product_type,
-    pd.source_product_id,
-    pd.source_product_name,
     SUM(pd.output_kg)                           AS total_output_kg,
     SUM(pd.bw_used_kg)                          AS total_bw_used_kg,
-    SUM(pd.lead_kg)                             AS total_lead_kg,
-    SUM(pd.coating_used_kg)                     AS total_coating_used_kg
+    SUM(pd.zinc_kg)                             AS total_zinc_kg,
+    SUM(pd.bundle_count)                        AS total_bundles,
+    SUM(pd.scrap_kg)                            AS total_scrap_kg
 FROM v_production_daily pd
 GROUP BY
     date_trunc('month', pd.entry_date)::date,
     pd.product_id,
     pd.product_name,
-    pd.product_type,
-    pd.source_product_id,
-    pd.source_product_name;
+    pd.product_type
+ORDER BY month DESC, pd.product_name;
 
 -- =============================================================================
 -- Recreate v_dashboard (dropped by CASCADE)
