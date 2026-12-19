@@ -126,7 +126,6 @@ export default function CashbookList() {
   const { profile, hasPermission, isSuperAdmin } = useAuth()
   const canEdit   = hasPermission('cashbook', 'can_edit')
   const canDelete = hasPermission('cashbook', 'can_delete')
-  const canExport = hasPermission('cashbook', 'can_export')
 
   const [rows, setRows] = useState<TxnRow[]>([])
   const [loading, setLoading] = useState(true)
@@ -149,26 +148,9 @@ export default function CashbookList() {
   const [productOptions, setProductOptions] = useState<ProductOption[]>([])
   const [productSaving, setProductSaving] = useState(false)
   const [editTarget, setEditTarget] = useState<TxnRow | null>(null)
-  const [historyTarget, setHistoryTarget] = useState<TxnRow | null>(null)
-  const [historyRows, setHistoryRows] = useState<Record<string, unknown>[]>([])
-  const [historyLoading, setHistoryLoading] = useState(false)
-
   function showToast(msg: string, ok: boolean) {
     setToast({ msg, ok })
     setTimeout(() => setToast(null), 3000)
-  }
-
-  async function openHistory(txn: TxnRow) {
-    setHistoryTarget(txn)
-    setHistoryLoading(true)
-    const { data } = await supabase
-      .from('audit_log')
-      .select('id, action, old_value, new_value, note, created_at, profiles(full_name)')
-      .eq('target_table', 'transactions')
-      .eq('target_id', txn.id)
-      .order('created_at', { ascending: false })
-    setHistoryRows((data ?? []) as Record<string, unknown>[])
-    setHistoryLoading(false)
   }
 
   const [fetchError, setFetchError] = useState<string | null>(null)
@@ -614,32 +596,11 @@ export default function CashbookList() {
                     {/* Actions */}
                     <div className="pt-2 space-y-2" onClick={e => e.stopPropagation()}>
                       {/* Primary actions — permission gated */}
-                      {(canEdit || canExport || isSuperAdmin) && (
-                        <div className="grid grid-cols-2 gap-2">
-                          {canEdit && (
-                          <button onClick={() => setEditTarget(r)}
-                            className="bg-blue-700 text-white text-xs font-semibold py-2 rounded-xl active:bg-blue-800">
-                            ✏️ সংশোধন করুন
-                          </button>
-                          )}
-                          {r.expense_item_id && (
-                            <button onClick={() => navigate(`/ledger/category/${r.expense_item_id}`)}
-                              className="bg-purple-600 text-white text-xs font-semibold py-2 rounded-xl active:bg-purple-700">
-                              📂 খাতের লেজার
-                            </button>
-                          )}
-                          <button onClick={() => openHistory(r)}
-                            className="border border-gray-300 text-gray-600 text-xs font-semibold py-2 rounded-xl active:bg-gray-50">
-                            🕐 পরিবর্তনের ইতিহাস
-                          </button>
-                          <button onClick={() => {
-                            const params = new URLSearchParams({ txn: r.id })
-                            navigate(`/ledger/cashbook-report?${params}`)
-                          }}
-                            className="border border-gray-300 text-gray-600 text-xs font-semibold py-2 rounded-xl active:bg-gray-50">
-                            🖨 ভাউচার প্রিন্ট
-                          </button>
-                        </div>
+                      {(canEdit || canDelete || isSuperAdmin) && canEdit && (
+                        <button onClick={() => setEditTarget(r)}
+                          className="w-full bg-blue-700 text-white text-xs font-semibold py-2 rounded-xl active:bg-blue-800">
+                          ✏️ সম্পাদনা করুন
+                        </button>
                       )}
                       {/* Rate pending */}
                       {r.rate_status === 'pending' && !isRateEdit && (
@@ -662,34 +623,6 @@ export default function CashbookList() {
                         </div>
                       )}
                     </div>
-
-                    {/* Change History inline panel */}
-                    {historyTarget?.id === r.id && (
-                      <div className="bg-gray-100 rounded-xl p-3 mt-2 space-y-2" onClick={e => e.stopPropagation()}>
-                        <div className="flex justify-between items-center">
-                          <p className="text-xs font-bold text-gray-700">পরিবর্তনের ইতিহাস</p>
-                          <button onClick={() => setHistoryTarget(null)} className="text-gray-400 text-xs">✕ বন্ধ</button>
-                        </div>
-                        {historyLoading ? (
-                          <div className="flex justify-center py-4"><div className="w-5 h-5 border-2 border-blue-600 border-t-transparent rounded-full animate-spin" /></div>
-                        ) : historyRows.length === 0 ? (
-                          <p className="text-xs text-gray-400 text-center py-2">কোনো পরিবর্তন নেই</p>
-                        ) : (
-                          historyRows.map((h, i) => (
-                            <div key={i} className="bg-white rounded-lg p-2 text-xs space-y-0.5">
-                              <div className="flex justify-between">
-                                <span className="font-semibold text-gray-700">{String(h.action ?? '')}</span>
-                                <span className="text-gray-400">{new Date(String(h.created_at)).toLocaleString('bn-BD')}</span>
-                              </div>
-                              {h.note != null && <p className="text-gray-500 italic">{String(h.note)}</p>}
-                              <p className="text-gray-400">
-                                {((h.profiles as { full_name?: string } | null)?.full_name) ?? 'অজানা'}
-                              </p>
-                            </div>
-                          ))
-                        )}
-                      </div>
-                    )}
 
                     {/* Product + qty edit — purchase entries, requires edit permission */}
                     {canEdit && r.entry_type === 'purchase' && productEditId !== r.id && (
