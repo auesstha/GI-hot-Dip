@@ -80,6 +80,7 @@ export default function ApprovalCenter() {
     setLoading(true)
     setError(null)
     try {
+      // Query without transaction_approvals join (table may not exist yet)
       const { data, error: err } = await supabase
         .from('transactions')
         .select(`
@@ -90,8 +91,8 @@ export default function ApprovalCenter() {
           qty_out_kg,
           rate,
           entry_date,
+          created_at,
           created_by,
-          transaction_approvals (submitted_at),
           profiles!transactions_created_by_fkey (full_name, email)
         `)
         .eq('status', 'pending_approval')
@@ -109,14 +110,23 @@ export default function ApprovalCenter() {
         rate: row.rate,
         entry_date: row.entry_date,
         created_by: row.created_by,
-        submitted_at: row.transaction_approvals?.[0]?.submitted_at ?? null,
+        submitted_at: row.created_at ?? null,
         creator_name: row.profiles?.full_name ?? null,
         creator_email: row.profiles?.email ?? null,
       }))
 
       setTxns(mapped)
     } catch (err) {
-      setError('লোড করতে সমস্যা হয়েছে: ' + (err instanceof Error ? err.message : String(err)))
+      const msg = err instanceof Error ? err.message
+        : (typeof err === 'object' && err !== null && 'message' in err)
+          ? String((err as { message: unknown }).message)
+          : JSON.stringify(err)
+      // If status column missing, migrations haven't been run yet
+      if (msg.includes('status') || msg.includes('column') || msg.includes('relation')) {
+        setError('ডেটাবেজ মাইগ্রেশন এখনও চালানো হয়নি। Supabase SQL Editor-এ 016–023 মাইগ্রেশন ফাইলগুলো চালান।')
+      } else {
+        setError('লোড করতে সমস্যা হয়েছে: ' + msg)
+      }
     } finally {
       setLoading(false)
     }
@@ -154,7 +164,7 @@ export default function ApprovalCenter() {
       setTxns(prev => prev.filter(t => t.id !== id))
       showToast('লেনদেন অনুমোদিত হয়েছে ✓', 'success')
     } catch (err) {
-      showToast('অনুমোদন করতে সমস্যা: ' + (err instanceof Error ? err.message : String(err)), 'error')
+      showToast('অনুমোদন করতে সমস্যা: ' + (err instanceof Error ? err.message : (typeof err === 'object' && err !== null && 'message' in err) ? String((err as {message:unknown}).message) : JSON.stringify(err)), 'error')
     } finally {
       setActionLoading(null)
     }
@@ -171,7 +181,7 @@ export default function ApprovalCenter() {
       setTxns(prev => prev.filter(t => t.id !== id))
       showToast('লেনদেন বাতিল করা হয়েছে', 'success')
     } catch (err) {
-      showToast('বাতিল করতে সমস্যা: ' + (err instanceof Error ? err.message : String(err)), 'error')
+      showToast('বাতিল করতে সমস্যা: ' + (err instanceof Error ? err.message : (typeof err === 'object' && err !== null && 'message' in err) ? String((err as {message:unknown}).message) : JSON.stringify(err)), 'error')
     } finally {
       setActionLoading(null)
     }
@@ -189,7 +199,7 @@ export default function ApprovalCenter() {
       setTxns(prev => prev.filter(t => t.id !== id))
       showToast('সংশোধনের জন্য ফেরত পাঠানো হয়েছে', 'success')
     } catch (err) {
-      showToast('সমস্যা হয়েছে: ' + (err instanceof Error ? err.message : String(err)), 'error')
+      showToast('সমস্যা হয়েছে: ' + (err instanceof Error ? err.message : (typeof err === 'object' && err !== null && 'message' in err) ? String((err as {message:unknown}).message) : JSON.stringify(err)), 'error')
     } finally {
       setActionLoading(null)
     }
