@@ -394,6 +394,22 @@ export default function CashbookForm() {
             {photoUrl            && <Row label="ডকুমেন্ট লিংক" value={photoUrl} />}
           </div>
 
+          {/* Negative balance warning for cash payments */}
+          {meta.category === 'payment' && paymentAccountId && cashBalance !== null && netAmount > 0 && (() => {
+            const projected = cashBalance - netAmount
+            if (projected < 0) {
+              return (
+                <div className="bg-orange-50 border border-orange-300 rounded-xl px-4 py-3 text-orange-800 text-sm">
+                  <p className="font-bold mb-1">⚠️ নগদ ঘাটতি সতর্কতা</p>
+                  <p>বর্তমান নগদ: <span className={cashBalance < 0 ? 'text-red-700 font-bold' : 'font-semibold'}>{formatBDT(cashBalance)}</span></p>
+                  <p>এই পরিশোধের পর: <span className="text-red-700 font-bold">{formatBDT(projected)}</span></p>
+                  <p className="mt-1 text-xs text-orange-700">অনুমোদিত ব্যবহারকারী হিসেবে আপনি এটি নিশ্চিত করতে পারবেন।</p>
+                </div>
+              )
+            }
+            return null
+          })()}
+
           {error && (
             <div className="bg-red-50 border border-red-200 rounded-xl px-4 py-3 text-red-700 text-sm">
               {error}
@@ -443,8 +459,8 @@ export default function CashbookForm() {
         <h1 className="text-lg font-bold flex-1">{meta.label}</h1>
         {/* Cash in hand pill */}
         {cashBalance !== null && (
-          <span className="bg-white/20 text-white text-xs font-semibold px-3 py-1 rounded-full">
-            হাতে নগদ: {formatBDT(cashBalance)}
+          <span className={`text-xs font-semibold px-3 py-1 rounded-full ${cashBalance < 0 ? 'bg-red-500/40 text-red-200' : 'bg-white/20 text-white'}`}>
+            নগদ: {formatBDT(cashBalance)}
           </span>
         )}
       </div>

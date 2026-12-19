@@ -190,7 +190,15 @@ export default function Dashboard() {
               <p className="text-xs text-green-200 mb-1">হাতে নগদ</p>
               {loading
                 ? <div className="h-5 w-24 bg-white/20 rounded animate-pulse" />
-                : <p className="text-lg font-bold">{formatBDT(dashData?.cash_in_hand ?? 0)}</p>}
+                : <>
+                    <p className={`text-lg font-bold ${(dashData?.cash_in_hand ?? 0) < 0 ? 'text-red-300' : ''}`}>
+                      {formatBDT(dashData?.cash_in_hand ?? 0)}
+                    </p>
+                    {(dashData?.cash_in_hand ?? 0) < 0 && (
+                      <p className="text-[10px] text-red-300 mt-0.5">নগদ ঘাটতি</p>
+                    )}
+                  </>
+              }
             </button>
             <button
               onClick={() => navigate('/ledger/cashbook')}

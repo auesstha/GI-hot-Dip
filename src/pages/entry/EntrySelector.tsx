@@ -84,9 +84,12 @@ export default function EntrySelector() {
         </div>
         {/* Cash balance chip */}
         {cashBalance !== null && (
-          <div className="bg-white/15 rounded-2xl px-4 py-2.5 flex items-center justify-between">
-            <span className="text-xs text-green-100">হাতে নগদ</span>
-            <span className="text-sm font-bold">{formatBDT(cashBalance)}</span>
+          <div className={`rounded-2xl px-4 py-2.5 flex items-center justify-between ${cashBalance < 0 ? 'bg-red-500/30' : 'bg-white/15'}`}>
+            <div>
+              <span className="text-xs text-green-100">হাতে নগদ</span>
+              {cashBalance < 0 && <p className="text-[10px] text-red-300">নগদ ঘাটতি</p>}
+            </div>
+            <span className={`text-sm font-bold ${cashBalance < 0 ? 'text-red-300' : ''}`}>{formatBDT(cashBalance)}</span>
           </div>
         )}
       </div>
