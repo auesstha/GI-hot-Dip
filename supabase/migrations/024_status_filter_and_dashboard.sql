@@ -692,3 +692,13 @@ $$;
 -- Add 'link' column to notifications if not exists
 ALTER TABLE notifications ADD COLUMN IF NOT EXISTS link text;
 ALTER TABLE notifications ADD COLUMN IF NOT EXISTS type text DEFAULT 'info';
+
+-- =============================================================================
+-- Re-grant SELECT on all recreated views (DROP wipes existing grants)
+-- =============================================================================
+GRANT SELECT ON v_cashbook            TO authenticated;
+GRANT SELECT ON v_cash_position       TO authenticated;
+GRANT SELECT ON v_supplier_ledger     TO authenticated;
+GRANT SELECT ON v_customer_ledger     TO authenticated;
+GRANT SELECT ON v_pending_approvals   TO authenticated;
+GRANT SELECT ON v_dashboard           TO authenticated;
