@@ -4,6 +4,7 @@ import {
   MODULES, ACTIONS, emptyPermissions, permissionsFromArray,
   type ProfileWithPerms, type PermissionsMap,
 } from './types'
+import GrantEditor from './GrantEditor'
 
 interface Props {
   user: ProfileWithPerms
@@ -19,6 +20,7 @@ export default function ApproveModal({ user, mode, currentAdminId, onClose, onSu
   const [role, setRole] = useState<'admin' | 'staff'>('staff')
   const [perms, setPerms] = useState<PermissionsMap>(emptyPermissions())
   const [saving, setSaving] = useState(false)
+  const [showGrantEditor, setShowGrantEditor] = useState(false)
 
   // Pre-fill when editing
   useEffect(() => {
@@ -173,6 +175,16 @@ export default function ApproveModal({ user, mode, currentAdminId, onClose, onSu
           </div>
         </div>
 
+        {/* Granular permissions toggle */}
+        <div className="px-4 mt-4 border-t border-gray-100 pt-4">
+          <button
+            onClick={() => setShowGrantEditor(true)}
+            className="w-full border-2 border-blue-200 text-blue-700 text-sm font-semibold rounded-xl py-2.5 active:bg-blue-50"
+          >
+            গ্র্যানুলার অনুমতি সম্পাদনা করুন →
+          </button>
+        </div>
+
         {/* Sticky save button */}
         <div className="px-4 py-4 border-t border-gray-100 flex-shrink-0 bg-white">
           <button
@@ -187,6 +199,16 @@ export default function ApproveModal({ user, mode, currentAdminId, onClose, onSu
           </button>
         </div>
       </div>
+      {showGrantEditor && (
+        <div className="fixed inset-0 z-60">
+          <GrantEditor
+            userId={user.id}
+            userName={user.full_name ?? user.email}
+            onClose={() => setShowGrantEditor(false)}
+            onSaved={() => setShowGrantEditor(false)}
+          />
+        </div>
+      )}
     </>
   )
 }

@@ -64,6 +64,7 @@ import OfflineScreen from './components/OfflineScreen'
 import InstallPrompt from './components/InstallPrompt'
 import HelpCenter from './pages/help/HelpCenter'
 import AuditLog from './pages/admin/AuditLog'
+import ApprovalCenter from './pages/admin/ApprovalCenter'
 import IntegrityCheck from './pages/admin/IntegrityCheck'
 import VersionHistory from './pages/admin/VersionHistory'
 import HelpDetail from './pages/help/HelpDetail'
@@ -153,6 +154,7 @@ export default function App() {
           <Route path="/ledger/bhatti/:id"       element={<ProtectedRoute><ModuleRoute modules="bhatti"><BhattiOwnerDetail /></ModuleRoute></ProtectedRoute>} />
 
           {/* Admin */}
+          <Route path="/admin/approvals"    element={<AdminRoute><ApprovalCenter /></AdminRoute>} />
           <Route path="/admin/loans"        element={<AdminRoute><LoanAdmin /></AdminRoute>} />
           <Route path="/admin/assets"       element={<AdminRoute><AssetAdmin /></AdminRoute>} />
           <Route path="/admin/users"        element={<AdminRoute><UserPanel /></AdminRoute>} />

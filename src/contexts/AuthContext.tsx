@@ -30,6 +30,15 @@ interface AuthContextValue {
   signOut: () => Promise<void>
   hasPermission: (module: string, action?: keyof Omit<UserPermission, 'module'>) => boolean
   hasAnyPermission: (module: string) => boolean
+  // Granular grant-based access
+  grants: string[]
+  hasGrant: (key: string) => boolean
+  // Preview-as-user (super_admin only)
+  previewingAs: string | null
+  previewProfile: Profile | null
+  previewGrants: string[]
+  startPreview: (userId: string) => Promise<void>
+  stopPreview: () => void
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null)
@@ -52,16 +61,35 @@ async function fetchPermissions(userId: string): Promise<UserPermission[]> {
   return (data ?? []) as UserPermission[]
 }
 
+async function fetchGrants(userId: string): Promise<string[]> {
+  const { data } = await supabase
+    .from('permission_grants')
+    .select('permission_key')
+    .eq('user_id', userId)
+  return (data ?? []).map((row: { permission_key: string }) => row.permission_key)
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null)
   const [profile, setProfile] = useState<Profile | null>(null)
   const [permissions, setPermissions] = useState<UserPermission[]>([])
+  const [grants, setGrants] = useState<string[]>([])
   const [loading, setLoading] = useState(true)
 
+  // Preview state — only meaningful when current user is super_admin
+  const [previewingAs, setPreviewingAs] = useState<string | null>(null)
+  const [previewProfile, setPreviewProfile] = useState<Profile | null>(null)
+  const [previewGrants, setPreviewGrants] = useState<string[]>([])
+
   async function loadUser(u: User) {
-    const [prof, perms] = await Promise.all([fetchProfile(u.id), fetchPermissions(u.id)])
+    const [prof, perms, grantKeys] = await Promise.all([
+      fetchProfile(u.id),
+      fetchPermissions(u.id),
+      fetchGrants(u.id),
+    ])
     setProfile(prof)
     setPermissions(perms)
+    setGrants(grantKeys)
   }
 
   useEffect(() => {
@@ -82,6 +110,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           setUser(null)
           setProfile(null)
           setPermissions([])
+          setGrants([])
+          setPreviewingAs(null)
+          setPreviewProfile(null)
+          setPreviewGrants([])
         }
         setLoading(false)
       }
@@ -95,6 +127,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(null)
     setProfile(null)
     setPermissions([])
+    setGrants([])
+    setPreviewingAs(null)
+    setPreviewProfile(null)
+    setPreviewGrants([])
   }
 
   function hasPermission(module: string, action: keyof Omit<UserPermission, 'module'> = 'can_view'): boolean {
@@ -111,8 +147,64 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return perm.can_view || perm.can_create || perm.can_edit || perm.can_delete || perm.can_backdate || perm.can_export
   }
 
+  /**
+   * Check a granular permission key (e.g. "cashbook.view_balance").
+   * - super_admin always returns true.
+   * - When a super_admin is previewing another user, evaluates against
+   *   that user's grants and role instead of the super_admin's own grants.
+   */
+  function hasGrant(key: string): boolean {
+    // When previewing, evaluate as the previewed user
+    if (previewingAs !== null && profile?.role === 'super_admin') {
+      if (previewProfile?.role === 'super_admin' || previewProfile?.role === 'admin') return true
+      return previewGrants.includes(key)
+    }
+    // Normal evaluation
+    if (profile?.role === 'super_admin') return true
+    if (profile?.role === 'admin') return true
+    return grants.includes(key)
+  }
+
+  /**
+   * Load another user's profile and grants for preview mode.
+   * Only works if the current user is super_admin.
+   */
+  async function startPreview(userId: string): Promise<void> {
+    if (profile?.role !== 'super_admin') return
+    const [prof, grantKeys] = await Promise.all([
+      fetchProfile(userId),
+      fetchGrants(userId),
+    ])
+    setPreviewingAs(userId)
+    setPreviewProfile(prof)
+    setPreviewGrants(grantKeys)
+  }
+
+  function stopPreview(): void {
+    setPreviewingAs(null)
+    setPreviewProfile(null)
+    setPreviewGrants([])
+  }
+
   return (
-    <AuthContext.Provider value={{ user, profile, permissions, loading, signOut, hasPermission, hasAnyPermission }}>
+    <AuthContext.Provider
+      value={{
+        user,
+        profile,
+        permissions,
+        loading,
+        signOut,
+        hasPermission,
+        hasAnyPermission,
+        grants,
+        hasGrant,
+        previewingAs,
+        previewProfile,
+        previewGrants,
+        startPreview,
+        stopPreview,
+      }}
+    >
       {children}
     </AuthContext.Provider>
   )
