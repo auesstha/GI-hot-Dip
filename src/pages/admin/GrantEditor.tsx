@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useCallback } from 'react'
+import { useState, useEffect, useMemo, useCallback, useRef } from 'react'
 import { supabase } from '../../supabase'
 import { PERMISSION_MODULES, PERMISSION_TEMPLATES } from '../../data/permissionKeys'
 import { MODULES, emptyPermissions, permissionsFromArray } from './types'
@@ -14,11 +14,17 @@ interface Props {
 }
 
 type ConfirmTemplate = { labelBn: string; keys: string[] } | null
+type FilterMode = 'all' | 'granted' | 'denied' | 'modified'
+type SaveStatus = 'idle' | 'saving' | 'saved' | 'error'
 
 const GROUP_ORDER = ['দেখা', 'এন্ট্রি', 'সম্পাদনা', 'আর্থিক', 'অনুমোদন', 'রিপোর্ট'] as const
 
 function toBn(n: number) {
   return String(n).replace(/[0-9]/g, d => '০১২৩৪৫৬৭৮৯'[+d])
+}
+
+function fmtTime(d: Date) {
+  return d.toLocaleTimeString('bn-BD', { hour: '2-digit', minute: '2-digit', hour12: true })
 }
 
 /** Map granular grant keys → module-level PermissionsMap for the approve_user_by_admin RPC */
@@ -48,12 +54,14 @@ export default function GrantEditor({
   const [expandedModules, setExpandedModules] = useState<Set<string>>(new Set())
   const [activeModule, setActiveModule] = useState<string>(PERMISSION_MODULES[0].key)
   const [search, setSearch] = useState('')
-  const [filterGranted, setFilterGranted] = useState<'all' | 'granted' | 'denied'>('all')
+  const [filterMode, setFilterMode] = useState<FilterMode>('all')
   const [loading, setLoading] = useState(true)
-  const [saving, setSaving] = useState(false)
+  const [saveStatus, setSaveStatus] = useState<SaveStatus>('idle')
+  const [saveError, setSaveError] = useState<string | null>(null)
+  const [lastSavedAt, setLastSavedAt] = useState<Date | null>(null)
   const [confirmTemplate, setConfirmTemplate] = useState<ConfirmTemplate>(null)
-  const [showReview, setShowReview] = useState(false)
   const [isWide, setIsWide] = useState(window.innerWidth >= 1024)
+  const originalRole = useRef<'admin' | 'staff'>(user.role === 'admin' ? 'admin' : 'staff')
 
   // Lock body scroll
   useEffect(() => {
@@ -67,12 +75,27 @@ export default function GrantEditor({
     return () => window.removeEventListener('resize', fn)
   }, [])
 
-  // Load existing grants
+  // Warn on page unload if unsaved changes
+  const hasChanges = useMemo(() => {
+    if (role !== originalRole.current) return true
+    if (selectedKeys.size !== originalKeys.size) return true
+    for (const k of selectedKeys) if (!originalKeys.has(k)) return true
+    return false
+  }, [selectedKeys, originalKeys, role])
+
+  useEffect(() => {
+    function onBeforeUnload(e: BeforeUnloadEvent) {
+      if (hasChanges) { e.preventDefault(); e.returnValue = '' }
+    }
+    window.addEventListener('beforeunload', onBeforeUnload)
+    return () => window.removeEventListener('beforeunload', onBeforeUnload)
+  }, [hasChanges])
+
+  // Load existing grants from permission_grants (authoritative source)
   useEffect(() => {
     async function load() {
       setLoading(true)
       let keys: string[] = []
-      // Try permission_grants table (granular)
       const { data, error } = await supabase
         .from('permission_grants')
         .select('permission_key')
@@ -80,7 +103,7 @@ export default function GrantEditor({
       if (!error && data) {
         keys = data.map((r: { permission_key: string }) => r.permission_key)
       } else if (user.permissions) {
-        // Fall back: derive from legacy permissions table
+        // Legacy fallback: derive from module-level permissions table
         const map = permissionsFromArray(user.permissions)
         for (const mod of PERMISSION_MODULES) {
           for (const perm of mod.permissions) {
@@ -98,12 +121,15 @@ export default function GrantEditor({
       const s = new Set<string>(keys)
       setSelectedKeys(s)
       setOriginalKeys(new Set(s))
+      originalRole.current = user.role === 'admin' ? 'admin' : 'staff'
       setLoading(false)
     }
     load()
   }, [user])
 
   const toggleKey = useCallback((key: string) => {
+    setSaveStatus('idle')
+    setSaveError(null)
     setSelectedKeys(prev => {
       const next = new Set(prev)
       if (next.has(key)) next.delete(key)
@@ -113,9 +139,15 @@ export default function GrantEditor({
   }, [])
 
   function selectAll() {
+    setSaveStatus('idle')
+    setSaveError(null)
     setSelectedKeys(new Set(PERMISSION_MODULES.flatMap(m => m.permissions.map(p => p.key))))
   }
-  function clearAll() { setSelectedKeys(new Set()) }
+  function clearAll() {
+    setSaveStatus('idle')
+    setSaveError(null)
+    setSelectedKeys(new Set())
+  }
 
   function toggleModuleExpand(key: string) {
     setExpandedModules(prev => {
@@ -127,6 +159,8 @@ export default function GrantEditor({
   }
 
   function applyTemplate(keys: string[]) {
+    setSaveStatus('idle')
+    setSaveError(null)
     setSelectedKeys(new Set(keys))
     setConfirmTemplate(null)
   }
@@ -138,32 +172,34 @@ export default function GrantEditor({
       permissions: mod.permissions.filter(p => {
         const matchSearch = !search.trim() ||
           p.labelBn.includes(search) || p.key.includes(search.toLowerCase())
+        const isGranted = selectedKeys.has(p.key)
+        const isModified = isGranted !== originalKeys.has(p.key)
         const matchFilter =
-          filterGranted === 'all' ||
-          (filterGranted === 'granted' && selectedKeys.has(p.key)) ||
-          (filterGranted === 'denied' && !selectedKeys.has(p.key))
+          filterMode === 'all' ||
+          (filterMode === 'granted'  && isGranted) ||
+          (filterMode === 'denied'   && !isGranted) ||
+          (filterMode === 'modified' && isModified)
         return matchSearch && matchFilter
       }),
     })).filter(mod => mod.permissions.length > 0)
-  }, [search, filterGranted, selectedKeys])
+  }, [search, filterMode, selectedKeys, originalKeys])
 
   // Stats
-  const totalKeys = PERMISSION_MODULES.reduce((acc, m) => acc + m.permissions.length, 0)
+  const totalKeys   = PERMISSION_MODULES.reduce((acc, m) => acc + m.permissions.length, 0)
   const grantedCount = selectedKeys.size
-
-  // Changes summary
-  const added = [...selectedKeys].filter(k => !originalKeys.has(k))
-  const removed = [...originalKeys].filter(k => !selectedKeys.has(k))
-  const hasChanges = added.length > 0 || removed.length > 0 || role !== (user.role === 'admin' ? 'admin' : 'staff')
+  const added   = useMemo(() => [...selectedKeys].filter(k => !originalKeys.has(k)), [selectedKeys, originalKeys])
+  const removed = useMemo(() => [...originalKeys].filter(k => !selectedKeys.has(k)), [selectedKeys, originalKeys])
 
   async function handleSave() {
-    setSaving(true)
+    if (!hasChanges && mode !== 'approve') return
+    setSaveStatus('saving')
+    setSaveError(null)
     try {
       const keysArray = Array.from(selectedKeys)
       const permMap = grantKeysToPermMap(selectedKeys)
       const permRows = MODULES.map(m => ({ module: m.key, ...permMap[m.key] }))
 
-      // 1. Update profile role + module-level permissions via RPC (SECURITY DEFINER)
+      // 1. Update profile role + module-level permissions via SECURITY DEFINER RPC
       const { error: rpcErr } = await supabase.rpc('approve_user_by_admin', {
         p_user_id: user.id,
         p_role: role,
@@ -173,16 +209,13 @@ export default function GrantEditor({
       if (rpcErr) throw new Error('ভূমিকা/অনুমতি আপডেট ব্যর্থ: ' + rpcErr.message)
 
       // 2. Atomically replace granular grants via SECURITY DEFINER RPC
-      //    This is the authoritative write — it deletes all existing grants for
-      //    the user and inserts exactly the selected keys. An empty array correctly
-      //    saves zero permissions (all denied).
       const { error: grantsErr } = await supabase.rpc('set_user_grants', {
         p_user_id: user.id,
         p_keys: keysArray,
       })
       if (grantsErr) throw new Error('গ্র্যান্ট সংরক্ষণ ব্যর্থ: ' + grantsErr.message)
 
-      // 3. Read-back verification — confirm DB matches what we submitted
+      // 3. Read-back verification
       const { data: savedGrants, error: readErr } = await supabase
         .from('permission_grants')
         .select('permission_key')
@@ -190,21 +223,27 @@ export default function GrantEditor({
       if (readErr) throw new Error('যাচাইকরণ পড়তে ব্যর্থ: ' + readErr.message)
 
       const savedSet = new Set((savedGrants ?? []).map((r: { permission_key: string }) => r.permission_key))
-      const mismatch = keysArray.some(k => !savedSet.has(k)) || savedSet.size !== keysArray.length
-      if (mismatch) {
-        throw new Error(`যাচাইকরণ ব্যর্থ: DB-তে ${savedSet.size}টি সংরক্ষিত, ${keysArray.length}টি প্রত্যাশিত`)
+      if (savedSet.size !== keysArray.length || keysArray.some(k => !savedSet.has(k))) {
+        throw new Error(`যাচাইকরণ ব্যর্থ: DB-তে ${savedSet.size}টি, প্রত্যাশিত ${keysArray.length}টি`)
       }
 
+      // 4. Commit local state so hasChanges resets
+      const committed = new Set<string>(keysArray)
+      setOriginalKeys(committed)
+      originalRole.current = role
+      setSaveStatus('saved')
+      setLastSavedAt(new Date())
       onSuccess(mode === 'approve' ? 'ব্যবহারকারী অনুমোদিত হয়েছেন ✓' : 'অনুমতি আপডেট হয়েছে ✓')
       onClose()
     } catch (err) {
-      onError((err instanceof Error ? err.message : JSON.stringify(err)))
-    } finally {
-      setSaving(false)
+      const msg = err instanceof Error ? err.message : JSON.stringify(err)
+      setSaveStatus('error')
+      setSaveError(msg)
+      onError(msg)
     }
   }
 
-  // ── Shared sub-components ───────────────────────────────────────────────
+  // ── Sub-components ───────────────────────────────────────────────────────
 
   function RoleSelector() {
     return (
@@ -215,13 +254,14 @@ export default function GrantEditor({
             role === r ? 'border-blue-700 bg-blue-50 text-blue-800' : 'border-gray-200 text-gray-600'
           }`}>
             <input type="radio" name="role" value={r} checked={role === r}
-              onChange={() => setRole(r)} className="accent-blue-700 w-3.5 h-3.5" />
+              onChange={() => { setRole(r); setSaveStatus('idle'); setSaveError(null) }}
+              className="accent-blue-700 w-3.5 h-3.5" />
             {r === 'admin' ? 'অ্যাডমিন' : 'স্টাফ'}
           </label>
         ))}
         <div className="ml-auto flex gap-3 text-xs font-medium self-center">
           <span className="text-green-700 bg-green-50 rounded-full px-2 py-0.5 border border-green-200">
-            {toBn(grantedCount)} দেওয়া
+            {toBn(grantedCount)} চালু
           </span>
           <span className="text-gray-500 bg-gray-100 rounded-full px-2 py-0.5">
             {toBn(totalKeys - grantedCount)} বন্ধ
@@ -242,13 +282,14 @@ export default function GrantEditor({
           className="flex-1 border border-gray-200 rounded-xl px-3 py-1.5 text-sm focus:outline-none focus:border-blue-400"
         />
         <select
-          value={filterGranted}
-          onChange={e => setFilterGranted(e.target.value as 'all' | 'granted' | 'denied')}
+          value={filterMode}
+          onChange={e => setFilterMode(e.target.value as FilterMode)}
           className="border border-gray-200 rounded-xl px-2 py-1.5 text-xs text-gray-600 focus:outline-none"
         >
           <option value="all">সব</option>
-          <option value="granted">দেওয়া</option>
+          <option value="granted">চালু</option>
           <option value="denied">বন্ধ</option>
+          <option value="modified">পরিবর্তিত {added.length + removed.length > 0 ? `(${toBn(added.length + removed.length)})` : ''}</option>
         </select>
       </div>
     )
@@ -292,6 +333,7 @@ export default function GrantEditor({
           <h3 className="text-sm font-bold text-gray-800">{mod.icon} {mod.labelBn}</h3>
           <button
             onClick={() => {
+              setSaveStatus('idle'); setSaveError(null)
               if (allChecked) {
                 setSelectedKeys(prev => {
                   const next = new Set(prev)
@@ -317,27 +359,38 @@ export default function GrantEditor({
           <div key={g} className="mb-4">
             <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-2">{g}</p>
             <div className="space-y-1.5">
-              {perms.map(p => (
-                <label
-                  key={p.key}
-                  className={`flex items-center gap-3 py-2.5 px-3 rounded-xl border cursor-pointer transition-colors ${
-                    selectedKeys.has(p.key)
-                      ? 'bg-blue-50 border-blue-200'
-                      : 'bg-white border-gray-100 hover:border-gray-200'
-                  }`}
-                >
-                  <input
-                    type="checkbox"
-                    checked={selectedKeys.has(p.key)}
-                    onChange={() => toggleKey(p.key)}
-                    className="w-4 h-4 accent-blue-700 cursor-pointer flex-shrink-0"
-                  />
-                  <span className="text-sm text-gray-700">{p.labelBn}</span>
-                  {selectedKeys.has(p.key) && (
-                    <span className="ml-auto text-[10px] text-blue-600 font-semibold">✓</span>
-                  )}
-                </label>
-              ))}
+              {perms.map(p => {
+                const isGranted  = selectedKeys.has(p.key)
+                const isModified = isGranted !== originalKeys.has(p.key)
+                return (
+                  <label
+                    key={p.key}
+                    className={`flex items-center gap-3 py-2.5 px-3 rounded-xl border cursor-pointer transition-colors ${
+                      isGranted
+                        ? 'bg-blue-50 border-blue-200'
+                        : 'bg-white border-gray-100 hover:border-gray-200'
+                    }`}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={isGranted}
+                      onChange={() => toggleKey(p.key)}
+                      className="w-4 h-4 accent-blue-700 cursor-pointer flex-shrink-0"
+                    />
+                    <span className="text-sm text-gray-700 flex-1">{p.labelBn}</span>
+                    {isModified && (
+                      <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded-full ${
+                        isGranted ? 'text-green-700 bg-green-100' : 'text-red-600 bg-red-50'
+                      }`}>
+                        {isGranted ? '+' : '−'}
+                      </span>
+                    )}
+                    {isGranted && !isModified && (
+                      <span className="ml-auto text-[10px] text-blue-600 font-semibold">✓</span>
+                    )}
+                  </label>
+                )
+              })}
             </div>
           </div>
         ))}
@@ -350,6 +403,7 @@ export default function GrantEditor({
       <div className="divide-y divide-gray-100">
         {filteredModules.map(mod => {
           const checkedCount = mod.permissions.filter(p => selectedKeys.has(p.key)).length
+          const modifiedCount = mod.permissions.filter(p => selectedKeys.has(p.key) !== originalKeys.has(p.key)).length
           const isExpanded = expandedModules.has(mod.key) || !!search.trim()
           const groups = GROUP_ORDER
             .map(g => ({ g, perms: mod.permissions.filter(p => p.group === g) }))
@@ -362,6 +416,11 @@ export default function GrantEditor({
               >
                 <span className="text-base">{mod.icon}</span>
                 <span className="flex-1 text-sm font-semibold text-gray-800 text-left">{mod.labelBn}</span>
+                {modifiedCount > 0 && (
+                  <span className="text-[10px] font-bold text-yellow-700 bg-yellow-100 rounded-full px-1.5 py-0.5">
+                    {toBn(modifiedCount)}✎
+                  </span>
+                )}
                 <span className={`text-xs font-medium px-2 py-0.5 rounded-full ${
                   checkedCount > 0 ? 'bg-blue-50 text-blue-700' : 'bg-gray-100 text-gray-500'
                 }`}>
@@ -378,16 +437,25 @@ export default function GrantEditor({
                     <div key={g} className="px-4 pt-2">
                       <p className="text-[10px] font-semibold text-gray-400 uppercase tracking-wide mb-1.5">{g}</p>
                       <div className="space-y-1">
-                        {perms.map(p => (
-                          <label key={p.key} className={`flex items-center gap-3 py-2 px-3 rounded-xl border cursor-pointer transition-colors ${
-                            selectedKeys.has(p.key) ? 'bg-blue-50 border-blue-200' : 'bg-white border-gray-100'
-                          }`}>
-                            <input type="checkbox" checked={selectedKeys.has(p.key)}
-                              onChange={() => toggleKey(p.key)}
-                              className="w-4 h-4 accent-blue-700 cursor-pointer flex-shrink-0" />
-                            <span className="text-sm text-gray-700">{p.labelBn}</span>
-                          </label>
-                        ))}
+                        {perms.map(p => {
+                          const isGranted  = selectedKeys.has(p.key)
+                          const isModified = isGranted !== originalKeys.has(p.key)
+                          return (
+                            <label key={p.key} className={`flex items-center gap-3 py-2 px-3 rounded-xl border cursor-pointer transition-colors ${
+                              isGranted ? 'bg-blue-50 border-blue-200' : 'bg-white border-gray-100'
+                            }`}>
+                              <input type="checkbox" checked={isGranted}
+                                onChange={() => toggleKey(p.key)}
+                                className="w-4 h-4 accent-blue-700 cursor-pointer flex-shrink-0" />
+                              <span className="text-sm text-gray-700 flex-1">{p.labelBn}</span>
+                              {isModified && (
+                                <span className={`text-[10px] font-bold px-1 rounded ${isGranted ? 'text-green-700' : 'text-red-500'}`}>
+                                  {isGranted ? '+' : '−'}
+                                </span>
+                              )}
+                            </label>
+                          )
+                        })}
                       </div>
                     </div>
                   ))}
@@ -400,76 +468,63 @@ export default function GrantEditor({
     )
   }
 
-  function ReviewPanel() {
+  // ── Save footer bar ──────────────────────────────────────────────────────
+
+  function SaveFooter() {
+    const canSave = (hasChanges || mode === 'approve') && saveStatus !== 'saving'
+
     return (
-      <div className="fixed inset-0 bg-black/60 z-70 flex items-end lg:items-center justify-center">
-        <div className="bg-white w-full max-w-lg rounded-t-2xl lg:rounded-2xl max-h-[80vh] flex flex-col shadow-2xl">
-          <div className="flex items-center gap-3 px-4 py-3 border-b border-gray-100">
-            <span className="text-base font-bold text-gray-800 flex-1">পরিবর্তন পর্যালোচনা</span>
-            <button onClick={() => setShowReview(false)} className="text-gray-400 hover:text-gray-600">✕</button>
+      <div className="flex-shrink-0 border-t border-gray-100 bg-white">
+        {/* Compact stats row */}
+        <div className="flex items-center gap-3 px-4 py-2 text-[11px] border-b border-gray-50 flex-wrap">
+          <span className="text-gray-400">মোট: <strong className="text-gray-600">{toBn(totalKeys)}</strong></span>
+          <span className="text-green-700">চালু: <strong>{toBn(grantedCount)}</strong></span>
+          <span className="text-gray-400">বন্ধ: <strong>{toBn(totalKeys - grantedCount)}</strong></span>
+          {added.length > 0 && (
+            <span className="text-green-700 font-semibold">+{toBn(added.length)} নতুন চালু</span>
+          )}
+          {removed.length > 0 && (
+            <span className="text-red-600 font-semibold">−{toBn(removed.length)} নতুন বন্ধ</span>
+          )}
+          {lastSavedAt && !hasChanges && (
+            <span className="ml-auto text-gray-400">সংরক্ষিত {fmtTime(lastSavedAt)}</span>
+          )}
+          {!hasChanges && mode !== 'approve' && !lastSavedAt && (
+            <span className="ml-auto text-gray-400 italic">কোনো পরিবর্তন নেই</span>
+          )}
+        </div>
+
+        {/* Error message */}
+        {saveStatus === 'error' && saveError && (
+          <div className="mx-4 my-2 px-3 py-2 bg-red-50 border border-red-200 rounded-xl text-xs text-red-700">
+            ⚠ {saveError}
           </div>
-          <div className="flex-1 overflow-y-auto p-4 space-y-4">
-            {added.length === 0 && removed.length === 0 && role === (user.role === 'admin' ? 'admin' : 'staff') ? (
-              <p className="text-sm text-gray-500 text-center py-4">কোনো পরিবর্তন নেই</p>
-            ) : (
+        )}
+
+        {/* Save button */}
+        <div className="px-4 py-3">
+          <button
+            onClick={handleSave}
+            disabled={!canSave}
+            className={`w-full h-11 rounded-xl text-sm font-semibold flex items-center justify-center gap-2 transition-colors ${
+              !canSave
+                ? 'bg-gray-100 text-gray-400 cursor-not-allowed'
+                : saveStatus === 'error'
+                  ? 'bg-red-600 text-white hover:bg-red-700'
+                  : 'bg-blue-700 text-white hover:bg-blue-800 active:bg-blue-900'
+            }`}
+          >
+            {saveStatus === 'saving' ? (
               <>
-                {role !== (user.role === 'admin' ? 'admin' : 'staff') && (
-                  <div className="p-3 bg-indigo-50 border border-indigo-200 rounded-xl text-sm text-indigo-700">
-                    ভূমিকা পরিবর্তন: <strong>{user.role === 'admin' ? 'অ্যাডমিন' : 'স্টাফ'}</strong> → <strong>{role === 'admin' ? 'অ্যাডমিন' : 'স্টাফ'}</strong>
-                  </div>
-                )}
-                {added.length > 0 && (
-                  <div>
-                    <p className="text-xs font-bold text-green-700 mb-2">+{toBn(added.length)} টি নতুন অনুমতি</p>
-                    <div className="space-y-1">
-                      {added.map(k => {
-                        const mod = PERMISSION_MODULES.find(m => m.permissions.some(p => p.key === k))
-                        const perm = mod?.permissions.find(p => p.key === k)
-                        return (
-                          <div key={k} className="flex items-center gap-2 text-xs py-1.5 px-2 bg-green-50 rounded-lg border border-green-100">
-                            <span className="text-green-600">+</span>
-                            <span className="text-gray-500">{mod?.labelBn} →</span>
-                            <span className="text-gray-800 font-medium">{perm?.labelBn}</span>
-                          </div>
-                        )
-                      })}
-                    </div>
-                  </div>
-                )}
-                {removed.length > 0 && (
-                  <div>
-                    <p className="text-xs font-bold text-red-600 mb-2">−{toBn(removed.length)} টি অনুমতি বাতিল</p>
-                    <div className="space-y-1">
-                      {removed.map(k => {
-                        const mod = PERMISSION_MODULES.find(m => m.permissions.some(p => p.key === k))
-                        const perm = mod?.permissions.find(p => p.key === k)
-                        return (
-                          <div key={k} className="flex items-center gap-2 text-xs py-1.5 px-2 bg-red-50 rounded-lg border border-red-100">
-                            <span className="text-red-500">−</span>
-                            <span className="text-gray-500">{mod?.labelBn} →</span>
-                            <span className="text-gray-800 font-medium">{perm?.labelBn}</span>
-                          </div>
-                        )
-                      })}
-                    </div>
-                  </div>
-                )}
+                <span className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                সংরক্ষণ হচ্ছে...
               </>
+            ) : saveStatus === 'error' ? (
+              'সংরক্ষণ হয়নি। আবার চেষ্টা করুন।'
+            ) : (
+              'সংরক্ষণ করুন'
             )}
-          </div>
-          <div className="p-4 border-t border-gray-100 flex gap-3">
-            <button onClick={() => setShowReview(false)}
-              className="flex-1 h-11 border-2 border-gray-200 rounded-xl text-sm font-semibold text-gray-600">
-              পরিবর্তন করুন
-            </button>
-            <button onClick={handleSave} disabled={saving}
-              className="flex-1 h-11 bg-blue-700 text-white rounded-xl text-sm font-semibold flex items-center justify-center gap-2 disabled:opacity-60">
-              {saving
-                ? <span className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                : 'সংরক্ষণ করুন'
-              }
-            </button>
-          </div>
+          </button>
         </div>
       </div>
     )
@@ -478,13 +533,20 @@ export default function GrantEditor({
   return (
     <>
       {/* Backdrop */}
-      <div className="fixed inset-0 bg-black/60 z-50" onClick={onClose} />
+      <div className="fixed inset-0 bg-black/60 z-50" />
 
       {/* Full-screen panel */}
       <div className="fixed inset-0 z-50 flex flex-col bg-white overflow-hidden">
+
         {/* Header */}
         <div className="flex items-center gap-3 px-4 py-3 border-b border-gray-100 bg-blue-700 flex-shrink-0">
-          <button onClick={onClose} className="text-white/80 hover:text-white p-1 -ml-1">
+          <button
+            onClick={() => {
+              if (hasChanges && !window.confirm('পরিবর্তন সংরক্ষণ করা হয়নি। বাতিল করবেন?')) return
+              onClose()
+            }}
+            className="text-white/80 hover:text-white p-1 -ml-1"
+          >
             <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
             </svg>
@@ -496,7 +558,7 @@ export default function GrantEditor({
             <p className="text-xs text-blue-200 truncate">{user.full_name ?? user.email}</p>
           </div>
           {hasChanges && (
-            <span className="text-xs bg-yellow-400 text-yellow-900 font-bold px-2 py-0.5 rounded-full flex-shrink-0">
+            <span className="text-xs bg-yellow-400 text-yellow-900 font-bold px-2 py-0.5 rounded-full flex-shrink-0 animate-pulse">
               পরিবর্তিত
             </span>
           )}
@@ -513,9 +575,9 @@ export default function GrantEditor({
 
         {/* Body */}
         {loading ? (
-          <div className="flex-1 flex items-center justify-center">
+          <div className="flex-1 flex items-center justify-center gap-3">
             <div className="w-7 h-7 border-3 border-blue-700 border-t-transparent rounded-full animate-spin" />
-            <span className="ml-3 text-sm text-gray-500">লোড হচ্ছে...</span>
+            <span className="text-sm text-gray-500">লোড হচ্ছে...</span>
           </div>
         ) : isWide ? (
           /* ── Desktop: sidebar + detail panel ── */
@@ -523,7 +585,8 @@ export default function GrantEditor({
             {/* Left nav */}
             <div className="w-[220px] border-r border-gray-100 overflow-y-auto flex-shrink-0 bg-gray-50">
               {PERMISSION_MODULES.map(mod => {
-                const checkedCount = mod.permissions.filter(p => selectedKeys.has(p.key)).length
+                const checkedCount  = mod.permissions.filter(p => selectedKeys.has(p.key)).length
+                const modifiedCount = mod.permissions.filter(p => selectedKeys.has(p.key) !== originalKeys.has(p.key)).length
                 const isActive = activeModule === mod.key
                 return (
                   <button
@@ -537,6 +600,11 @@ export default function GrantEditor({
                     <span className={`flex-1 text-xs font-medium ${isActive ? 'text-blue-800' : 'text-gray-700'}`}>
                       {mod.labelBn}
                     </span>
+                    {modifiedCount > 0 && (
+                      <span className="text-[9px] font-bold text-yellow-700 bg-yellow-100 rounded-full px-1 py-0.5">
+                        ✎
+                      </span>
+                    )}
                     {checkedCount > 0 && (
                       <span className="text-[10px] font-bold text-blue-600 bg-blue-100 rounded-full px-1.5 py-0.5">
                         {toBn(checkedCount)}
@@ -558,29 +626,8 @@ export default function GrantEditor({
           </div>
         )}
 
-        {/* Sticky footer */}
-        <div className="px-4 py-3 border-t border-gray-100 flex-shrink-0 bg-white flex gap-3">
-          <button
-            onClick={() => setShowReview(true)}
-            className={`flex-1 h-11 border-2 rounded-xl text-sm font-semibold transition-colors ${
-              hasChanges
-                ? 'border-yellow-400 text-yellow-700 bg-yellow-50 hover:bg-yellow-100'
-                : 'border-gray-200 text-gray-500'
-            }`}
-          >
-            {hasChanges ? `পর্যালোচনা (${toBn(added.length + removed.length)})` : 'পর্যালোচনা'}
-          </button>
-          <button
-            onClick={handleSave}
-            disabled={saving || loading}
-            className="flex-1 h-11 bg-blue-700 text-white text-sm font-semibold rounded-xl flex items-center justify-center gap-2 disabled:opacity-60"
-          >
-            {saving
-              ? <span className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
-              : 'সংরক্ষণ করুন'
-            }
-          </button>
-        </div>
+        {/* Sticky save footer */}
+        <SaveFooter />
       </div>
 
       {/* Template confirm dialog */}
@@ -607,9 +654,6 @@ export default function GrantEditor({
           </div>
         </>
       )}
-
-      {/* Review panel */}
-      {showReview && <ReviewPanel />}
     </>
   )
 }
