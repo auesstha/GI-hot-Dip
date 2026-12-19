@@ -293,19 +293,10 @@ export default function CashbookReport() {
   // ── Render ────────────────────────────────────────────────────────────────
   return (
     <>
-      {/* Print CSS */}
-      <style>{`
-        @media print {
-          .no-print { display: none !important; }
-          thead { display: table-header-group; }
-          tr { page-break-inside: avoid; }
-          table { border-collapse: collapse; width: 100%; }
-          body { margin: 0; }
-          @page { margin: 15mm; size: A4 landscape; }
-        }
-      `}</style>
+      {/* Override @page to landscape for this wide table */}
+      <style>{`@media print { @page { size: A4 landscape; margin: 10mm 8mm; } }`}</style>
 
-      {/* Controls bar — hidden on print */}
+      {/* Controls bar — hidden on print by index.css visibility isolation */}
       <div className="no-print sticky top-0 z-10 bg-white border-b border-gray-200 px-4 py-2 flex items-center gap-3 flex-wrap shadow-sm">
         <button
           onClick={() => navigate(-1)}
@@ -339,8 +330,8 @@ export default function CashbookReport() {
         </button>
       </div>
 
-      {/* Report body */}
-      <div className="p-6 bg-white min-h-screen font-sans text-gray-900 print:p-0">
+      {/* Report body — id="print-area" activates the visibility isolation in index.css */}
+      <div id="print-area" className="p-6 bg-white min-h-screen font-sans text-gray-900">
         {/* Company header */}
         <div className="text-center mb-4">
           <h1 className="text-xl font-bold tracking-wide">AMA METAL GI WIRE FACTORY</h1>

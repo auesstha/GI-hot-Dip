@@ -79,21 +79,32 @@ body {
     margin: 12mm 14mm 14mm 14mm;
   }
 
+  /* ── Reset PWA mobile constraints so the browser print engine can flow content ── */
+  html, body, #root {
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    overflow: visible !important;
+    overscroll-behavior: auto !important;
+    background-color: white !important;
+  }
+
   /* Hide everything on screen except the print area */
   body > #root,
   body > #root * {
     visibility: hidden;
   }
 
-  /* !! visibility: visible must beat body>#root * (specificity 0,1,1) so use !important !! */
+  /* visibility: visible beats body>#root * — use !important for safety */
   #print-area,
   #print-area * {
     visibility: visible !important;
   }
 
+  /* position: absolute (NOT fixed) — fixed only shows page 1 for long reports */
   #print-area {
     display: block !important;
-    position: fixed;
+    position: absolute;
     top: 0;
     left: 0;
     width: 100%;
@@ -103,7 +114,6 @@ body {
     font-size: 9pt;
     line-height: 1.4;
     overflow: visible !important;
-    z-index: 9999;
   }
 
   /* ── Company header ── */
