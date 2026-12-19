@@ -270,9 +270,9 @@ export default function MobileLayout({ children }: Props) {
                   className="flex-1 flex flex-col items-center justify-center gap-0.5 active:opacity-70 transition-opacity duration-100 relative">
                   <span className={`relative ${active ? 'text-blue-700' : 'text-gray-400'}`}>
                     <tab.Icon active={active} />
-                    {tab.path === '/tasks' && unreadCount > 0 && (
+                    {tab.path === '/tasks' && notifCount > 0 && (
                       <span className="absolute -top-1 -right-1.5 w-4 h-4 bg-red-500 text-white text-[9px] font-bold rounded-full flex items-center justify-center leading-none">
-                        {unreadCount > 9 ? '9+' : unreadCount}
+                        {notifCount > 9 ? '9+' : notifCount}
                       </span>
                     )}
                   </span>

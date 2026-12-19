@@ -146,24 +146,27 @@ export default function Dashboard() {
     setLoading(true)
     setLoadError(null)
     try {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      function q(builder: any): Promise<unknown> { return Promise.resolve(builder) }
+
       const queries: Promise<unknown>[] = [
-        supabase.from('v_dashboard').select('*').maybeSingle(),
-        supabase.from('v_cash_position').select('name,type,balance').order('type'),
-        supabase.from('v_pending_rates').select('id', { count: 'exact', head: true }),
-        supabase.from('v_supplier_summary').select('balance').gt('balance', 0),
-        supabase.from('v_customer_summary').select('balance').gt('balance', 0),
-        supabase.from('v_product_stock').select('factory_stock,at_bhatti').eq('status', 'active'),
+        q(supabase.from('v_dashboard').select('*').maybeSingle()),
+        q(supabase.from('v_cash_position').select('name,type,balance').order('type')),
+        q(supabase.from('v_pending_rates').select('id', { count: 'exact', head: true })),
+        q(supabase.from('v_supplier_summary').select('balance').gt('balance', 0)),
+        q(supabase.from('v_customer_summary').select('balance').gt('balance', 0)),
+        q(supabase.from('v_product_stock').select('factory_stock,at_bhatti').eq('status', 'active')),
       ]
 
       if (hasAnyPermission('customers')) {
-        queries.push(supabase.from('orders').select('id', { count: 'exact', head: true }).eq('status', 'pending'))
+        queries.push(q(supabase.from('orders').select('id', { count: 'exact', head: true }).eq('status', 'pending')))
       }
 
       if (profile?.id) {
-        queries.push(
+        queries.push(q(
           supabase.from('tasks').select('id', { count: 'exact', head: true })
             .eq('assigned_to', profile.id).eq('status', 'pending')
-        )
+        ))
       }
 
       const results = await Promise.allSettled(queries)
