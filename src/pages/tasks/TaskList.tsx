@@ -14,6 +14,10 @@ interface Task {
   assigned_profile: { full_name: string | null } | null
 }
 
+// Never expose super_admin identity to non-super-admin viewers
+// The join will return null for super_admin rows due to RLS; this is an extra frontend guard
+const AUTHORITY_LABEL = 'কর্তৃপক্ষ কর্তৃক নির্ধারিত'
+
 const FILTER_TABS = [
   { key: 'today',    label: 'আজ' },
   { key: 'active',   label: 'সক্রিয়' },
@@ -253,7 +257,9 @@ export default function TaskList() {
                       )}
                       <span className="text-[10px] text-gray-400">{formatDate(task.due_date)}{task.due_time ? ` ${task.due_time.slice(0,5)}` : ''}</span>
                       {isAdmin && task.assigned_profile && (
-                        <span className="text-[10px] text-gray-400">👤 {task.assigned_profile.full_name}</span>
+                        <span className="text-[10px] text-gray-400">
+                          👤 {task.assigned_profile.full_name ?? AUTHORITY_LABEL}
+                        </span>
                       )}
                     </div>
                   </div>

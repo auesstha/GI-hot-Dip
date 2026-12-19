@@ -61,7 +61,7 @@ export default function TaskNew() {
 
   useEffect(() => {
     if (isAdmin) {
-      supabase.from('profiles').select('id,full_name,email').eq('status', 'active')
+      supabase.from('profiles').select('id,full_name,email').eq('status', 'active').neq('role', 'super_admin')
         .then(({ data }) => setProfiles((data ?? []) as Profile[]))
     }
     supabase.from('parties').select('id,name,type,phone,address').eq('status', 'active').order('name')

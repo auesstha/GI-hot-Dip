@@ -42,6 +42,16 @@ interface StatusHistory {
   changer: { full_name: string | null } | null
 }
 
+// Mask super_admin identity — returns null when the join could not resolve the name
+// (RLS returns null for the super_admin profile join for non-super-admin viewers)
+// This is an additional frontend guard on top of RLS.
+const AUTHORITY_LABEL = 'কর্তৃপক্ষ'
+
+function maskName(name: string | null | undefined, email?: string | null): string {
+  if (!name && !email) return AUTHORITY_LABEL
+  return name ?? email ?? AUTHORITY_LABEL
+}
+
 export default function TaskDetail() {
   const { id } = useParams()
   const navigate = useNavigate()
@@ -377,11 +387,11 @@ export default function TaskDetail() {
           <div className="grid grid-cols-2 gap-3 text-sm">
             <div>
               <p className="text-xs text-gray-400">দায়িত্বপ্রাপ্ত</p>
-              <p className="font-semibold text-gray-700">{task.assigned_profile?.full_name ?? task.assigned_profile?.email ?? '—'}</p>
+              <p className="font-semibold text-gray-700">{maskName(task.assigned_profile?.full_name, task.assigned_profile?.email)}</p>
             </div>
             <div>
               <p className="text-xs text-gray-400">তৈরি করেছেন</p>
-              <p className="font-semibold text-gray-700">{task.creator?.full_name ?? task.creator?.email ?? '—'}</p>
+              <p className="font-semibold text-gray-700">{maskName(task.creator?.full_name, task.creator?.email)}</p>
             </div>
             {task.market_area && (
               <div>
@@ -442,7 +452,7 @@ export default function TaskDetail() {
               <p className="text-xs text-blue-600">পরবর্তী ফলো-আপ: {formatDate(result.next_followup_date)}</p>
             )}
             <p className="text-[10px] text-gray-300 mt-2">
-              {result.submitted_profile?.full_name ?? 'অজানা'} · {new Date(result.created_at).toLocaleDateString('bn-BD', { timeZone: 'Asia/Dhaka' })}
+              {maskName(result.submitted_profile?.full_name)} · {new Date(result.created_at).toLocaleDateString('bn-BD', { timeZone: 'Asia/Dhaka' })}
             </p>
           </div>
         )}
@@ -468,7 +478,7 @@ export default function TaskDetail() {
                     </div>
                     {h.note && <p className="text-gray-500 mt-0.5">{h.note}</p>}
                     <p className="text-gray-300 mt-0.5">
-                      {h.changer?.full_name ?? '—'} · {new Date(h.created_at).toLocaleString('bn-BD', { timeZone: 'Asia/Dhaka' })}
+                      {maskName(h.changer?.full_name)} · {new Date(h.created_at).toLocaleString('bn-BD', { timeZone: 'Asia/Dhaka' })}
                     </p>
                   </div>
                 ))}

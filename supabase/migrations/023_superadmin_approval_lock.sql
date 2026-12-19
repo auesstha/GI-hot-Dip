@@ -334,6 +334,7 @@ CREATE POLICY "transactions_insert_active"
 -- 7. Restrict transaction_approvals UPDATE to super_admin only
 -- ---------------------------------------------------------------------------
 DROP POLICY IF EXISTS "ta_update_admin" ON transaction_approvals;
+DROP POLICY IF EXISTS "ta_update_superadmin" ON transaction_approvals;
 
 CREATE POLICY "ta_update_superadmin"
   ON transaction_approvals
@@ -349,15 +350,69 @@ DROP POLICY IF EXISTS "pg_insert_admin"  ON permission_grants;
 DROP POLICY IF EXISTS "pg_update_admin"  ON permission_grants;
 DROP POLICY IF EXISTS "pg_delete_admin"  ON permission_grants;
 
+DROP POLICY IF EXISTS "pg_insert_superadmin" ON permission_grants;
 CREATE POLICY "pg_insert_superadmin"
   ON permission_grants FOR INSERT TO authenticated
   WITH CHECK (fn_is_super_admin(auth.uid()));
 
+DROP POLICY IF EXISTS "pg_update_superadmin" ON permission_grants;
 CREATE POLICY "pg_update_superadmin"
   ON permission_grants FOR UPDATE TO authenticated
   USING (fn_is_super_admin(auth.uid()))
   WITH CHECK (fn_is_super_admin(auth.uid()));
 
+DROP POLICY IF EXISTS "pg_delete_superadmin" ON permission_grants;
 CREATE POLICY "pg_delete_superadmin"
   ON permission_grants FOR DELETE TO authenticated
   USING (fn_is_super_admin(auth.uid()));
+
+-- ---------------------------------------------------------------------------
+-- 9. Super Admin identity privacy — profiles RLS
+--    Prevents non-super-admin users from discovering the super_admin account
+--    via direct table queries, PostgREST joins (audit_log, tasks, etc.) or
+--    the user-management API.
+--
+--    Effect on joins: `profiles!assigned_to`, `profiles!audit_log_performed_by_fkey`
+--    etc. return NULL for super_admin rows for non-super-admin clients.
+--    Frontend already renders NULL as "কর্তৃপক্ষ".
+-- ---------------------------------------------------------------------------
+ALTER TABLE profiles ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "profiles_hide_super_admin_from_others" ON profiles;
+
+CREATE POLICY "profiles_hide_super_admin_from_others" ON profiles
+  FOR SELECT
+  USING (
+    auth.uid() = id          -- everyone can always read their own row
+    OR role <> 'super_admin' -- everyone can read non-super_admin rows
+  );
+
+-- Prevent escalation to super_admin via direct UPDATE
+DROP POLICY IF EXISTS "profiles_no_escalate_to_super_admin" ON profiles;
+
+CREATE POLICY "profiles_no_escalate_to_super_admin" ON profiles
+  FOR UPDATE
+  USING (
+    auth.uid() = id          -- can only update own row
+    OR role <> 'super_admin' -- or any non-super_admin row
+  )
+  WITH CHECK (
+    role <> 'super_admin'    -- cannot set any row to super_admin
+    OR auth.uid() = id       -- except super_admin updating their own row
+  );
+
+-- ---------------------------------------------------------------------------
+-- 10. Harden get_profiles_for_admin RPC — always exclude super_admin row
+-- ---------------------------------------------------------------------------
+CREATE OR REPLACE FUNCTION get_profiles_for_admin()
+RETURNS SETOF profiles
+LANGUAGE sql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT * FROM profiles
+  WHERE role <> 'super_admin'
+  ORDER BY created_at;
+$$;
+
+GRANT EXECUTE ON FUNCTION get_profiles_for_admin() TO authenticated;

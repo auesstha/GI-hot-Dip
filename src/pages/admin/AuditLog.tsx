@@ -120,6 +120,10 @@ export default function AuditLog() {
     return null
   }
 
+  // For admin viewers (not super_admin), super_admin identity must be masked.
+  // The RLS policy on profiles will return null for the join; this masks remaining metadata.
+  const isSuperAdminViewer = profile?.role === 'super_admin'
+
   const fetchRows = useCallback(async (resetPage = false) => {
     setLoading(true)
     const offset = resetPage ? 0 : page * PAGE_SIZE
@@ -153,14 +157,17 @@ export default function AuditLog() {
         new_value:      r.new_value as Record<string, unknown> | null,
         note:           r.note as string | null,
         created_at:     r.created_at as string,
+        // If RLS returned null for the profiles join AND this is an admin (not super_admin),
+        // it means the action was performed by super_admin — mask identity.
         performer_name: p?.full_name ?? null,
-        performer_email:p?.email ?? null,
+        performer_email: isSuperAdminViewer ? (p?.email ?? null) : null,
       }
     }).filter(r =>
       !search ||
       r.action.includes(search) ||
-      (r.performer_name ?? '').toLowerCase().includes(search.toLowerCase()) ||
-      (r.performer_email ?? '').toLowerCase().includes(search.toLowerCase()) ||
+      // Only super_admin may search by performer identity
+      (isSuperAdminViewer && (r.performer_name ?? '').toLowerCase().includes(search.toLowerCase())) ||
+      (isSuperAdminViewer && (r.performer_email ?? '').toLowerCase().includes(search.toLowerCase())) ||
       (r.note ?? '').toLowerCase().includes(search.toLowerCase())
     )
 
@@ -283,7 +290,9 @@ export default function AuditLog() {
                           )}
                         </div>
                         <p className="text-xs text-gray-700 font-medium">
-                          {row.performer_name ?? row.performer_email ?? 'সিস্টেম'}
+                          {row.performer_name
+                            ?? (isSuperAdminViewer ? row.performer_email : null)
+                            ?? (row.performer_name === null && !isSuperAdminViewer ? 'কর্তৃপক্ষ' : 'সিস্টেম')}
                         </p>
                         {row.note && (
                           <p className="text-xs text-gray-400 mt-0.5 truncate">{row.note}</p>

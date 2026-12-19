@@ -37,9 +37,9 @@ export default function UserPanel() {
       console.error('get_profiles_for_admin error:', error)
       // Fallback to direct query
       const [pendRes, actRes, inactRes] = await Promise.all([
-        supabase.from('profiles').select('*').eq('status', 'pending').order('created_at'),
+        supabase.from('profiles').select('*').eq('status', 'pending').neq('role', 'super_admin').order('created_at'),
         supabase.from('profiles').select('*, permissions(*)').eq('status', 'active').neq('role', 'super_admin').order('full_name'),
-        supabase.from('profiles').select('*').in('status', ['inactive', 'deleted']).order('updated_at', { ascending: false }),
+        supabase.from('profiles').select('*').in('status', ['inactive', 'deleted']).neq('role', 'super_admin').order('updated_at', { ascending: false }),
       ])
       setPending((pendRes.data ?? []) as ProfileWithPerms[])
       setActive((actRes.data ?? []) as ProfileWithPerms[])
@@ -56,11 +56,11 @@ export default function UserPanel() {
           ;(permsMap[perm.user_id] as unknown[]).push(perm)
         }
       }
-      setPending(all.filter(p => p.status === 'pending'))
+      setPending(all.filter(p => p.status === 'pending' && p.role !== 'super_admin'))
       setActive(all.filter(p => p.status === 'active' && p.role !== 'super_admin').map(p => ({
         ...p, permissions: permsMap[p.id] ?? []
       })))
-      setInactive(all.filter(p => p.status === 'inactive' || p.status === 'deleted'))
+      setInactive(all.filter(p => (p.status === 'inactive' || p.status === 'deleted') && p.role !== 'super_admin'))
     }
     setLoading(false)
   }, [])
