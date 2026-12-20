@@ -39,7 +39,7 @@ export default function UserPanel() {
       const [pendRes, actRes, inactRes] = await Promise.all([
         supabase.from('profiles').select('*').eq('status', 'pending').neq('role', 'super_admin').order('created_at'),
         supabase.from('profiles').select('*, permissions(*)').eq('status', 'active').neq('role', 'super_admin').order('full_name'),
-        supabase.from('profiles').select('*').in('status', ['inactive', 'deleted']).neq('role', 'super_admin').order('updated_at', { ascending: false }),
+        supabase.from('profiles').select('*').in('status', ['inactive', 'suspended', 'archived', 'deleted']).neq('role', 'super_admin').order('updated_at', { ascending: false }),
       ])
       setPending((pendRes.data ?? []) as ProfileWithPerms[])
       setActive((actRes.data ?? []) as ProfileWithPerms[])
@@ -60,7 +60,7 @@ export default function UserPanel() {
       setActive(all.filter(p => p.status === 'active' && p.role !== 'super_admin').map(p => ({
         ...p, permissions: permsMap[p.id] ?? []
       })))
-      setInactive(all.filter(p => (p.status === 'inactive' || p.status === 'deleted') && p.role !== 'super_admin'))
+      setInactive(all.filter(p => (['inactive', 'suspended', 'archived', 'deleted'].includes(p.status)) && p.role !== 'super_admin'))
     }
     setLoading(false)
   }, [])
@@ -100,7 +100,37 @@ export default function UserPanel() {
       new_value: { status: 'inactive' },
       note: `${user.full_name ?? user.email} নিষ্ক্রিয় করা হয়েছে`,
     })
-    showToast('নিষ্ক্রিয় করা হয়েছে।', 'success')
+    showToast('ব্যবহারকারীর অ্যাক্সেস বন্ধ করা হয়েছে। প্রতিষ্ঠানের সকল ডেটা অক্ষত রয়েছে।', 'success')
+    fetchAll()
+  }
+
+  async function handleSuspend(user: ProfileWithPerms) {
+    const { error } = await supabase.from('profiles').update({ status: 'suspended' }).eq('id', user.id)
+    if (error) { showToast('সাময়িক বন্ধ করা ব্যর্থ হয়েছে।', 'error'); return }
+    await supabase.from('audit_log').insert({
+      performed_by: currentProfile!.id,
+      action: 'suspend_user',
+      target_table: 'profiles',
+      target_id: user.id,
+      new_value: { status: 'suspended' },
+      note: `${user.full_name ?? user.email} সাময়িক বন্ধ করা হয়েছে`,
+    })
+    showToast('ব্যবহারকারীর অ্যাক্সেস বন্ধ করা হয়েছে। প্রতিষ্ঠানের সকল ডেটা অক্ষত রয়েছে।', 'success')
+    fetchAll()
+  }
+
+  async function handleArchive(user: ProfileWithPerms) {
+    const { error } = await supabase.from('profiles').update({ status: 'archived' }).eq('id', user.id)
+    if (error) { showToast('আর্কাইভ করা ব্যর্থ হয়েছে।', 'error'); return }
+    await supabase.from('audit_log').insert({
+      performed_by: currentProfile!.id,
+      action: 'archive_user',
+      target_table: 'profiles',
+      target_id: user.id,
+      new_value: { status: 'archived' },
+      note: `${user.full_name ?? user.email} আর্কাইভ করা হয়েছে`,
+    })
+    showToast('ব্যবহারকারীর অ্যাক্সেস বন্ধ করা হয়েছে। প্রতিষ্ঠানের সকল ডেটা অক্ষত রয়েছে।', 'success')
     fetchAll()
   }
 
@@ -117,6 +147,10 @@ export default function UserPanel() {
     })
     showToast('পুনরায় সক্রিয় করা হয়েছে ✓', 'success')
     fetchAll()
+  }
+
+  function handleViewHistory(user: ProfileWithPerms) {
+    navigate(`/admin/audit-log?user=${user.id}`)
   }
 
   const tabs: { key: Tab; label: string; count: number; color: string }[] = [
@@ -206,7 +240,10 @@ export default function UserPanel() {
               onEdit={u2 => { setModalUser(u2); setModalMode('edit') }}
               onReject={handleReject}
               onDeactivate={handleDeactivate}
+              onSuspend={handleSuspend}
+              onArchive={handleArchive}
               onReactivate={handleReactivate}
+              onViewHistory={handleViewHistory}
             />
           ))
         )}

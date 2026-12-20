@@ -7,7 +7,7 @@ export interface Profile {
   email: string
   full_name: string | null
   role: 'super_admin' | 'admin' | 'staff' | null
-  status: 'pending' | 'active' | 'inactive' | 'deleted'
+  status: 'pending' | 'active' | 'inactive' | 'suspended' | 'archived' | 'deleted'
   created_at: string
   updated_at: string
 }
