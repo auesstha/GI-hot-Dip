@@ -100,7 +100,7 @@ const NAV_SECTIONS: NavSection[] = [
       { label: 'ঋণ ব্যবস্থাপনা',    path: '/admin/loans',   icon: '💳', superAdminOnly: true },
       { label: 'সম্পদ ব্যবস্থাপনা', path: '/admin/assets',  icon: '🏭', superAdminOnly: true },
       { label: 'ব্যাকআপ',           path: '/admin/backup',  icon: '📥', superAdminOnly: true },
-      { label: 'নির্দেশিকা',         path: '/help',          icon: '📖' },
+      { label: 'নির্দেশিকা',         path: '/help',          icon: '📖', superAdminOnly: true },
     ],
   },
 ]
