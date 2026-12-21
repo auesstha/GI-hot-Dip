@@ -68,6 +68,7 @@ import OfflineScreen from './components/OfflineScreen'
 import InstallPrompt from './components/InstallPrompt'
 import HelpCenter from './pages/help/HelpCenter'
 import ConsumptionStandards from './pages/admin/ConsumptionStandards'
+import DocumentCenter from './pages/admin/DocumentCenter'
 import AuditLog from './pages/admin/AuditLog'
 import ApprovalCenter from './pages/admin/ApprovalCenter'
 import IntegrityCheck from './pages/admin/IntegrityCheck'
@@ -192,6 +193,7 @@ export default function App() {
           <Route path="/admin/master/accounts"    element={<AdminRoute><AccountMaster /></AdminRoute>} />
           <Route path="/admin/master/cost-centers" element={<AdminRoute><CostCenterMaster /></AdminRoute>} />
           <Route path="/admin/consumption-standards" element={<AdminRoute><ConsumptionStandards /></AdminRoute>} />
+          <Route path="/admin/documents"            element={<AdminRoute><DocumentCenter /></AdminRoute>} />
 
           <Route path="/orders"           element={<ProtectedRoute><ModuleRoute modules="customers"><OrderList /></ModuleRoute></ProtectedRoute>} />
           <Route path="/orders/new"      element={<ProtectedRoute><ModuleRoute modules="customers"><OrderNew /></ModuleRoute></ProtectedRoute>} />

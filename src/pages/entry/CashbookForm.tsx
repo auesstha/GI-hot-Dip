@@ -6,6 +6,8 @@ import { useAuth } from '../../contexts/AuthContext'
 import { useOnline } from '../../hooks/useOnline'
 import { formatBDT } from '../../utils/formatBDT'
 import { ENTRY_TYPE_MAP, type EntryType } from './entryTypes'
+import EvidenceAttachment, { type EvidenceItem } from '../../components/evidence/EvidenceAttachment'
+import { saveEvidence } from '../../hooks/useEvidence'
 
 type SaveMode = 'standard' | 'save_new' | 'save_similar'
 
@@ -128,6 +130,9 @@ export default function CashbookForm() {
 
   // ── Paid amount (purchase types only) ───────────────────────────────────
   const [paidAmount,      setPaidAmount]      = useState('')
+
+  // ── Evidence links ───────────────────────────────────────────────────────
+  const [evidenceItems,   setEvidenceItems]   = useState<EvidenceItem[]>([])
 
   // ── Extra costs (purchase types only) ───────────────────────────────────
   interface ExtraCost { _key: string; desc: string; amount: string }
@@ -342,6 +347,7 @@ export default function CashbookForm() {
     setPhotoUrl(''); setRateSuggestion(null)
     setPaidAmount('')
     setShowExtraCosts(false); setExtraCosts([{ _key: '0', desc: '', amount: '' }])
+    setEvidenceItems([])
     setSuccess(false); setSavedTxnNo(null); setShowConfirm(false)
     submittingRef.current = false
   }
@@ -354,6 +360,7 @@ export default function CashbookForm() {
     setPhotoUrl(''); setRateSuggestion(null)
     setPaidAmount('')
     setShowExtraCosts(false); setExtraCosts([{ _key: '0', desc: '', amount: '' }])
+    setEvidenceItems([])
     setSuccess(false); setSavedTxnNo(null); setShowConfirm(false)
     submittingRef.current = false
   }
@@ -463,6 +470,13 @@ export default function CashbookForm() {
             status:             isSuperAdmin ? 'posted' : 'pending_approval',
           })
         }
+      }
+
+      // ── Save evidence links (non-blocking: failure doesn't rollback transaction) ──
+      if (evidenceItems.length > 0) {
+        saveEvidence('cashbook', inserted.id, evidenceItems.map(e => ({
+          url: e.url, title: e.title, category: e.category,
+        })), profile.id).catch(console.error)
       }
 
       setSavedTxnNo((inserted as { txn_no: string }).txn_no ?? null)
@@ -1064,6 +1078,9 @@ export default function CashbookForm() {
             </p>
           </FieldGroup>
         )}
+
+        {/* ── Evidence links ── */}
+        <EvidenceAttachment items={evidenceItems} onChange={setEvidenceItems} />
 
         {/* ── Error ── */}
         {error && (

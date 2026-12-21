@@ -3,6 +3,8 @@ import { useNavigate } from 'react-router'
 import { supabase } from '../../supabase'
 import { useAuth } from '../../contexts/AuthContext'
 import { useOnline } from '../../hooks/useOnline'
+import EvidenceAttachment, { type EvidenceItem } from '../../components/evidence/EvidenceAttachment'
+import { saveEvidence } from '../../hooks/useEvidence'
 
 interface Product { id: string; code: string; name: string; type: string; size: string }
 interface Material { id: string; name: string; unit: string }
@@ -134,6 +136,7 @@ export default function ProductionEntryBatch() {
   const [error,   setError]   = useState<string | null>(null)
   const [success, setSuccess] = useState(false)
   const [expandedKey, setExpandedKey] = useState<string | null>(null)
+  const [batchEvidence, setBatchEvidence] = useState<EvidenceItem[]>([])
 
   // Load master data
   useEffect(() => {
@@ -347,6 +350,13 @@ export default function ProductionEntryBatch() {
             validInputs.map(inp => ({ item_id: dbItem.id, product_id: inp.productId, consumed_kg: parseFloat(inp.consumedKg) })))
           if (inpErr) throw inpErr
         }
+      }
+
+      // Save batch-level evidence (non-blocking)
+      if (batchEvidence.length > 0) {
+        saveEvidence('production', batchId, batchEvidence.map(e => ({
+          url: e.url, title: e.title, category: e.category,
+        })), profile!.id).catch(console.error)
       }
 
       setSuccess(true)
@@ -815,6 +825,9 @@ export default function ProductionEntryBatch() {
             </div>
           </div>
         )}
+
+        {/* Evidence links */}
+        <EvidenceAttachment items={batchEvidence} onChange={setBatchEvidence} />
 
         {error && (
           <div className="bg-red-50 border border-red-200 rounded-xl px-4 py-3 text-red-700 text-sm">{error}</div>
