@@ -152,3 +152,40 @@ GROUP BY acc.id, acc.name, acc.type, acc.status;
 
 GRANT SELECT ON v_cashbook       TO authenticated;
 GRANT SELECT ON v_cash_position  TO authenticated;
+
+-- =============================================================================
+-- soft_delete_transaction RPC
+-- SECURITY DEFINER so it bypasses RLS UPDATE restrictions while still
+-- enforcing the admin-only rule and writing to audit_log.
+-- =============================================================================
+
+CREATE OR REPLACE FUNCTION soft_delete_transaction(p_txn_id uuid)
+RETURNS void
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_txn_no text;
+BEGIN
+  IF NOT fn_is_admin(auth.uid()) THEN
+    RAISE EXCEPTION 'শুধুমাত্র অ্যাডমিন এন্ট্রি মুছতে পারবেন।';
+  END IF;
+  SELECT txn_no INTO v_txn_no FROM transactions WHERE id = p_txn_id;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'এন্ট্রি পাওয়া যায়নি: %', p_txn_id;
+  END IF;
+  UPDATE transactions
+     SET is_deleted = true,
+         deleted_by = auth.uid(),
+         deleted_at = now(),
+         updated_by = auth.uid(),
+         updated_at = now()
+   WHERE id = p_txn_id;
+  INSERT INTO audit_log (performed_by, action, target_table, target_id, new_value, note)
+  VALUES (auth.uid(), 'soft_delete_txn', 'transactions', p_txn_id,
+    jsonb_build_object('is_deleted', true), v_txn_no || ' মুছে ফেলা হয়েছে');
+END;
+$$;
+
+GRANT EXECUTE ON FUNCTION soft_delete_transaction(uuid) TO authenticated;
