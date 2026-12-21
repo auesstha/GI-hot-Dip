@@ -50,13 +50,14 @@ async function nextBillNo(date: string) {
   return prefix + String(seq).padStart(4, '0')
 }
 
-function isWireType(type: string) {
-  return ['gi_wire','black_wire','black_wire_pora','jhar_wire'].includes(type)
+// Bundle input only for GI/Jhar wire — black wire is purchased by KG, no bundle counting
+function isBundleType(type: string) {
+  return ['gi_wire','jhar_wire'].includes(type)
 }
 
 function lineQty(l: LineItem, product?: ProductOpt): number {
-  // For wire products: if bundles entered, use bundles × 50; else use qty directly
-  if (product && isWireType(product.type) && l.bundles) {
+  // For bundle-type products: if bundles entered, use bundles × 50; else use qty directly
+  if (product && isBundleType(product.type) && l.bundles) {
     return (parseFloat(l.bundles) || 0) * KG_PER_BUNDLE
   }
   return parseFloat(l.qty) || 0
@@ -172,7 +173,7 @@ export default function SmartPurchaseForm() {
     updateLine(uid, { bundles: val, qty: bundles > 0 ? String(bundles * KG_PER_BUNDLE) : '' })
   }
   function handleQtyChange(uid: number, val: string, product?: ProductOpt) {
-    if (product && isWireType(product.type)) {
+    if (product && isBundleType(product.type)) {
       const kg = parseFloat(val) || 0
       updateLine(uid, { qty: val, bundles: Math.floor(kg / KG_PER_BUNDLE) > 0 ? String(Math.floor(kg / KG_PER_BUNDLE)) : '' })
     } else {
@@ -245,7 +246,7 @@ export default function SmartPurchaseForm() {
           cost_center_id:     l.costCenterId || defaultCCId || null,
           description:        description || (challanNo ? `চালান: ${challanNo}` : null),
           reference:          billNo,
-          bundle_count:       prd && isWireType(prd.type) ? Math.floor(qty / KG_PER_BUNDLE) : 0,
+          bundle_count:       prd && isBundleType(prd.type) ? Math.floor(qty / KG_PER_BUNDLE) : 0,
           amount_input:       null,
         }
       })
@@ -349,7 +350,7 @@ export default function SmartPurchaseForm() {
               const prd  = products.find(p => p.id === l.productId)
               const qty  = lineQty(l, prd)
               const net  = lineNet(l, prd)
-              const bun  = prd && isWireType(prd.type) ? Math.floor(qty / KG_PER_BUNDLE) : 0
+              const bun  = prd && isBundleType(prd.type) ? Math.floor(qty / KG_PER_BUNDLE) : 0
               const lkgr = qty % KG_PER_BUNDLE
               const cc   = costCenters.find(c => c.id === (l.costCenterId || defaultCCId))
               return (
@@ -536,7 +537,7 @@ export default function SmartPurchaseForm() {
           <div className="space-y-3">
             {lines.map((line, idx) => {
               const prd      = products.find(p => p.id === line.productId)
-              const isWire   = prd ? isWireType(prd.type) : false
+              const isBundle = prd ? isBundleType(prd.type) : false
               const qty      = lineQty(line, prd)
               const net      = lineNet(line, prd)
               const stock    = stockMap[line.productId] ?? null
@@ -588,17 +589,17 @@ export default function SmartPurchaseForm() {
                       <span>📦 বর্তমান স্টক:</span>
                       {stock === null ? 'লোড হচ্ছে…' : (
                         <>
-                          <span>{isWire ? `${Math.floor(stock / KG_PER_BUNDLE)} বান্ডেল` : `${stock.toLocaleString()} ${prd?.unit ?? 'KG'}`}</span>
+                          <span>{isBundle ? `${Math.floor(stock / KG_PER_BUNDLE)} বান্ডেল` : `${stock.toLocaleString()} ${prd?.unit ?? 'KG'}`}</span>
                           {afterPurchase !== null && qty > 0 && (
-                            <span className="ml-auto text-green-700">→ ক্রয়ের পর: {isWire ? `${Math.floor(afterPurchase / KG_PER_BUNDLE)} বান্ডেল` : `${afterPurchase.toLocaleString()} ${prd?.unit ?? 'KG'}`}</span>
+                            <span className="ml-auto text-green-700">→ ক্রয়ের পর: {isBundle ? `${Math.floor(afterPurchase / KG_PER_BUNDLE)} বান্ডেল` : `${afterPurchase.toLocaleString()} ${prd?.unit ?? 'KG'}`}</span>
                           )}
                         </>
                       )}
                     </div>
                   )}
 
-                  {/* Qty inputs: bundles + KG for wire, plain qty for others */}
-                  {isWire ? (
+                  {/* Qty inputs: bundles + KG for GI/Jhar only; plain KG for black wire & others */}
+                  {isBundle ? (
                     <div className="grid grid-cols-2 gap-2 mb-2">
                       <div>
                         <label className="block text-xs text-gray-400 mb-1">বান্ডেল (×{KG_PER_BUNDLE} KG)</label>
@@ -617,7 +618,7 @@ export default function SmartPurchaseForm() {
                     </div>
                   ) : (
                     <div className="mb-2">
-                      <label className="block text-xs text-gray-400 mb-1">পরিমাণ ({prd?.unit ?? 'KG'})</label>
+                      <label className="block text-xs text-gray-400 mb-1">KG</label>
                       <input type="number" inputMode="decimal" placeholder="0"
                         value={line.qty}
                         onChange={e => updateLine(line.uid, { qty: e.target.value })}
@@ -667,7 +668,7 @@ export default function SmartPurchaseForm() {
                   {qty > 0 && (
                     <div className="mt-2 pt-2 border-t border-gray-100 flex justify-between items-center">
                       <span className="text-xs text-gray-500">
-                        {isWire && Math.floor(qty / KG_PER_BUNDLE) > 0
+                        {isBundle && Math.floor(qty / KG_PER_BUNDLE) > 0
                           ? `${Math.floor(qty / KG_PER_BUNDLE)} বান্ডেল${qty % KG_PER_BUNDLE > 0 ? ` + ${(qty % KG_PER_BUNDLE).toFixed(0)} KG` : ''}`
                           : `${qty.toLocaleString()} ${prd?.unit ?? 'KG'}`}
                         {!line.ratePending && line.rate && ` × ৳${line.rate}`}
