@@ -364,7 +364,11 @@ export default function SupplierDetail() {
                 confirmedBalance < 0 ? 'bg-green-500/30 border border-green-400/30' :
                 'bg-white/10'
               }`}>
-                <p className="text-xs text-orange-200 mb-1">বর্তমান বকেয়া</p>
+                <p className="text-xs text-orange-200 mb-1">
+                  {confirmedBalance < 0 ? 'বর্তমান অগ্রিম' :
+                   confirmedBalance > 0 ? 'বর্তমান বকেয়া' :
+                   'বর্তমান ব্যালেন্স'}
+                </p>
                 {hasPending && confirmedBalance === 0 ? (
                   <p className="text-2xl font-black text-amber-200">রেট নির্ধারণ বাকি ⏳</p>
                 ) : (
