@@ -27,7 +27,26 @@ ALTER TABLE daily_attendance
 -- ── 2. Extend workers table ─────────────────────────────────────────────────
 ALTER TABLE workers
     ADD COLUMN IF NOT EXISTS joining_date             date,
-    ADD COLUMN IF NOT EXISTS overtime_rate_multiplier numeric DEFAULT 1.5;
+    ADD COLUMN IF NOT EXISTS overtime_rate_multiplier numeric DEFAULT 1.0;
+
+-- Change default to 1.0 if column already existed with old 1.5 default
+ALTER TABLE workers
+    ALTER COLUMN overtime_rate_multiplier SET DEFAULT 1.0;
+
+-- Reset any workers still at the old system default (1.5 → 1.0)
+UPDATE workers
+SET overtime_rate_multiplier = 1.0
+WHERE overtime_rate_multiplier = 1.5;
+
+-- ── 2b. Add overtime_rate_multiplier to salary_history (per increment) ──────
+ALTER TABLE salary_history
+    ADD COLUMN IF NOT EXISTS overtime_rate_multiplier numeric NOT NULL DEFAULT 1.0;
+
+-- Backfill: copy worker's current multiplier into existing salary rows
+UPDATE salary_history sh
+SET overtime_rate_multiplier = COALESCE(w.overtime_rate_multiplier, 1.0)
+FROM workers w
+WHERE sh.worker_id = w.id;
 
 -- ── 3. Indexes ──────────────────────────────────────────────────────────────
 CREATE INDEX IF NOT EXISTS idx_daily_attendance_date
@@ -176,7 +195,7 @@ SELECT
     * (COALESCE(sh.salary, 0)
         / NULLIF(COALESCE(sh.work_days_per_week, 6), 0)
         / NULLIF(COALESCE(w.default_duty_minutes, 480) / 60.0, 0))
-    * COALESCE(w.overtime_rate_multiplier, 1.5)                AS overtime_wage,
+    * COALESCE(sh.overtime_rate_multiplier, 1.0)                AS overtime_wage,
 
     -- Bonus from attendance_weekly (if separate bonus recorded)
     COALESCE(aw.bonus, 0)                                      AS bonus,
@@ -190,7 +209,7 @@ SELECT
     * (COALESCE(sh.salary, 0)
         / NULLIF(COALESCE(sh.work_days_per_week, 6), 0)
         / NULLIF(COALESCE(w.default_duty_minutes, 480) / 60.0, 0))
-    * COALESCE(w.overtime_rate_multiplier, 1.5)
+    * COALESCE(sh.overtime_rate_multiplier, 1.0)
     + COALESCE(aw.bonus, 0)                                    AS gross_wage,
 
     -- Advance deductions (advance recoveries within this week)
@@ -206,7 +225,7 @@ SELECT
     * (COALESCE(sh.salary, 0)
         / NULLIF(COALESCE(sh.work_days_per_week, 6), 0)
         / NULLIF(COALESCE(w.default_duty_minutes, 480) / 60.0, 0))
-    * COALESCE(w.overtime_rate_multiplier, 1.5)
+    * COALESCE(sh.overtime_rate_multiplier, 1.0)
     + COALESCE(aw.bonus, 0)
     - COALESCE(py.advance_adjustment, 0)                       AS net_payable,
 
@@ -222,7 +241,7 @@ SELECT
     * (COALESCE(sh.salary, 0)
         / NULLIF(COALESCE(sh.work_days_per_week, 6), 0)
         / NULLIF(COALESCE(w.default_duty_minutes, 480) / 60.0, 0))
-    * COALESCE(w.overtime_rate_multiplier, 1.5)
+    * COALESCE(sh.overtime_rate_multiplier, 1.0)
     + COALESCE(aw.bonus, 0)
     - COALESCE(py.cash_paid, 0)                                AS outstanding,
 
@@ -241,7 +260,7 @@ SELECT
             * (COALESCE(sh.salary, 0)
                 / NULLIF(COALESCE(sh.work_days_per_week, 6), 0)
                 / NULLIF(COALESCE(w.default_duty_minutes, 480) / 60.0, 0))
-            * COALESCE(w.overtime_rate_multiplier, 1.5)
+            * COALESCE(sh.overtime_rate_multiplier, 1.0)
             + COALESCE(aw.bonus, 0)
         ) THEN 'paid'
         ELSE 'partial'
@@ -253,7 +272,8 @@ JOIN parties pa   ON pa.id = w.party_id
 
 -- Effective salary at week end
 LEFT JOIN LATERAL (
-    SELECT s.salary, s.work_days_per_week
+    SELECT s.salary, s.work_days_per_week,
+           COALESCE(s.overtime_rate_multiplier, 1.0) AS overtime_rate_multiplier
     FROM salary_history s
     WHERE s.worker_id = p.worker_id
       AND s.effective_from <= (p.week_start + interval '6 days')::date
