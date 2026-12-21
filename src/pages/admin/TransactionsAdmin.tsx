@@ -194,15 +194,28 @@ export default function TransactionsAdmin() {
   // ── Soft delete ──────────────────────────────────────────────────────────
 
   async function handleDelete(txn: TxnRow, reason: string) {
-    const { error } = await supabase
+    // Try SECURITY DEFINER RPC first; fall back to direct update
+    const rpcResult = await supabase.rpc('soft_delete_transaction', { p_txn_id: txn.id })
+    if (!rpcResult.error) {
+      showToast(`${txn.txn_no} মুছে ফেলা হয়েছে।`, true)
+      setDeleteTarget(null)
+      fetchRows()
+      return
+    }
+
+    const { data, error } = await supabase
       .from('transactions')
       .update({
         is_deleted: true,
         deleted_by: profile!.id,
         deleted_at: new Date().toISOString(),
+        updated_by: profile!.id,
+        updated_at: new Date().toISOString(),
       })
       .eq('id', txn.id)
-    if (error) { showToast('মুছতে ব্যর্থ।', false); return }
+      .select('id')
+    if (error) { showToast('মুছতে ব্যর্থ: ' + error.message, false); return }
+    if (!data || data.length === 0) { showToast('মুছতে ব্যর্থ — অনুমতি নেই।', false); return }
 
     await supabase.from('audit_log').insert({
       performed_by: profile!.id,

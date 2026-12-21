@@ -267,8 +267,24 @@ export default function CashbookList() {
   useEffect(() => { fetchRows() }, [fetchRows])
 
   async function handleSoftDelete(txn: TxnRow) {
-    const { error } = await supabase.rpc('soft_delete_transaction', { p_txn_id: txn.id })
+    // Try RPC first (SECURITY DEFINER — bypasses RLS); fall back to direct update
+    const rpcResult = await supabase.rpc('soft_delete_transaction', { p_txn_id: txn.id })
+    if (!rpcResult.error) {
+      showToast('এন্ট্রি মুছে ফেলা হয়েছে।', true)
+      setDeleteTarget(null)
+      fetchRows()
+      return
+    }
+
+    // Fallback: direct update (works when RLS update policy allows super_admin)
+    const { data, error } = await supabase
+      .from('transactions')
+      .update({ is_deleted: true, deleted_by: profile!.id, deleted_at: new Date().toISOString(), updated_by: profile!.id, updated_at: new Date().toISOString() })
+      .eq('id', txn.id)
+      .select('id')
     if (error) { console.error('soft_delete error:', error); showToast('মুছতে ব্যর্থ: ' + error.message, false); return }
+    if (!data || data.length === 0) { showToast('মুছতে ব্যর্থ — অনুমতি নেই।', false); return }
+
     await supabase.from('audit_log').insert({
       performed_by: profile!.id,
       action: 'soft_delete_txn',
