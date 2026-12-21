@@ -412,9 +412,9 @@ purchases AS (
         t.rate_status, t.description, t.created_at
     FROM transactions t
     LEFT JOIN products pr ON pr.id = t.product_id
-    WHERE t.entry_type = 'purchase'
+    WHERE t.entry_type IN ('purchase', 'material_purchase')
       AND t.is_deleted = false
-      AND (t.status IS NULL OR t.status = 'posted')
+      AND t.status NOT IN ('draft', 'cancelled')
 ),
 payments AS (
     SELECT party_id,
@@ -427,7 +427,7 @@ payments AS (
     FROM transactions t
     WHERE t.entry_type IN ('purchase_payment','supplier_advance','purchase_return')
       AND t.is_deleted = false
-      AND (t.status IS NULL OR t.status = 'posted')
+      AND t.status NOT IN ('draft', 'cancelled')
 ),
 discounts AS (
     SELECT party_id,
@@ -440,7 +440,7 @@ discounts AS (
     FROM transactions t
     WHERE t.entry_type = 'purchase_discount'
       AND t.is_deleted = false
-      AND (t.status IS NULL OR t.status = 'posted')
+      AND t.status NOT IN ('draft', 'cancelled')
 ),
 all_rows AS (
     SELECT * FROM purchases
@@ -475,8 +475,7 @@ SELECT
         OVER (PARTITION BY p.id ORDER BY r.entry_date, r.created_at ROWS UNBOUNDED PRECEDING)
     AS running_balance
 FROM parties p
-JOIN all_rows r ON r.party_id = p.id
-WHERE p.type = 'supplier';
+JOIN all_rows r ON r.party_id = p.id;
 
 -- ── 10. Update v_customer_ledger — add id alias (mirror 030 fix) ──────────────
 -- (sales_return is already included; just ensure id column is present)
@@ -567,8 +566,7 @@ SELECT
         OVER (PARTITION BY p.id ORDER BY r.entry_date, r.created_at ROWS UNBOUNDED PRECEDING)
     AS running_balance
 FROM parties p
-JOIN all_rows r ON r.party_id = p.id
-WHERE p.type = 'customer';
+JOIN all_rows r ON r.party_id = p.id;
 
 -- ── 11. RLS ───────────────────────────────────────────────────────────────────
 ALTER TABLE sales_returns         ENABLE ROW LEVEL SECURITY;
