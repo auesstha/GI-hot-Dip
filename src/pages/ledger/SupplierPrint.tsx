@@ -131,7 +131,7 @@ export default function SupplierPrint() {
     if (txnIds.length > 0) {
       const { data: txnData } = await supabase
         .from('transactions')
-        .select('id, qty_in_kg, rate, discount, bundle_count, reference, payment_accounts(name), products(name,code,size)')
+        .select('id, qty_in_kg, rate, discount, bundle_count, reference, payment_accounts(name), products(name,code,size), materials(name)')
         .in('id', txnIds)
         .limit(10000)
       if (txnData) {
@@ -141,7 +141,10 @@ export default function SupplierPrint() {
           bundle_count: number | null; reference: string | null;
           payment_accounts: { name: string } | null;
           products: { name: string; code: string; size: string | null } | null;
+          materials: { name: string } | null;
         }[]) {
+          // material_purchase rows store item in material_id → materials join
+          const itemName = d.products?.name ?? d.materials?.name ?? null
           map[d.id] = {
             qty_in_kg:       d.qty_in_kg,
             rate:            d.rate,
@@ -149,7 +152,7 @@ export default function SupplierPrint() {
             bundle_count:    d.bundle_count,
             reference:       d.reference,
             payment_account: d.payment_accounts?.name ?? null,
-            product_name:    d.products?.name ?? null,
+            product_name:    itemName,
             product_code:    d.products?.code ?? null,
             product_size:    d.products?.size ?? null,
           }
@@ -417,6 +420,13 @@ export default function SupplierPrint() {
                 // Linked sub-rows for purchase rows
                 const linkedCashPay = isPurchase ? cashPaymentById.get(r.id) : null
                 const linkedAutoAdv = isPurchase ? autoAdvanceByParentTxnNo.get(r.txn_no) : null
+                // Combined actual payment = cash payment + auto-advance (both cash outflows)
+                const linkedPaymentTotal = (linkedCashPay ? Number(linkedCashPay.credit ?? 0) : 0)
+                                         + (linkedAutoAdv ? Number(linkedAutoAdv.credit ?? 0) : 0)
+                // Effective closing balance after all linked sub-rows applied
+                const effectiveBal = isPurchase && linkedPaymentTotal > 0
+                  ? bal - linkedPaymentTotal
+                  : bal
 
                 if (!isOpening) serial++
 
@@ -424,10 +434,14 @@ export default function SupplierPrint() {
                 const showMonth = !isOpening && month !== prevMonth
                 if (!isOpening) prevMonth = month
 
-                // Build inline remarks for linked payments
+                // Build inline remarks: breakdown of purchase vs advance
                 const linkedParts: string[] = []
-                if (linkedCashPay) linkedParts.push(`নগদ পরিশোধ: ৳${fmt(linkedCashPay.credit)}`)
-                if (linkedAutoAdv) linkedParts.push(`অগ্রিম: ৳${fmt(linkedAutoAdv.credit)}`)
+                if (linkedCashPay && linkedAutoAdv)
+                  linkedParts.push(`ক্রয়: ৳${fmt(linkedCashPay.credit)} + অগ্রিম: ৳${fmt(linkedAutoAdv.credit)}`)
+                else if (linkedCashPay)
+                  linkedParts.push(`নগদ পরিশোধ: ৳${fmt(linkedCashPay.credit)}`)
+                else if (linkedAutoAdv)
+                  linkedParts.push(`অগ্রিম: ৳${fmt(linkedAutoAdv.credit)}`)
                 const linkedRemark = linkedParts.length > 0 ? linkedParts.join(' | ') : null
 
                 return [
@@ -459,13 +473,21 @@ export default function SupplierPrint() {
                         : isDebit ? fmt(r.debit) : '—'}
                     </td>
                     <td style={{ textAlign: 'right' }}>
-                      {!isDebit && Number(r.credit) > 0 ? fmt(r.credit) : '—'}
+                      {/* Payment column: show linked actual payment for grouped purchase rows */}
+                      {isPurchase && linkedPaymentTotal > 0
+                        ? <strong>{fmt(linkedPaymentTotal)}</strong>
+                        : !isDebit && Number(r.credit) > 0 ? fmt(r.credit) : '—'}
                     </td>
                     <td style={{ textAlign: 'right' }}>
                       {disc != null && disc > 0 ? fmt(disc) : '—'}
                     </td>
-                    <td style={{ textAlign: 'right', fontWeight: 700 }}>
-                      {isPurchase && isPending ? <span className="pending-badge">অনির্ধারিত</span> : fmt(Math.abs(bal))}
+                    <td style={{ textAlign: 'right', fontWeight: 700,
+                      color: effectiveBal < 0 ? '#059669' : effectiveBal > 0 ? '#dc2626' : '#1a1a1a' }}>
+                      {isPurchase && isPending
+                        ? <span className="pending-badge">অনির্ধারিত</span>
+                        : effectiveBal < 0
+                          ? `${fmt(Math.abs(effectiveBal))} অগ্রিম`
+                          : fmt(Math.abs(effectiveBal))}
                     </td>
                     <td style={{ fontSize: '6.5pt' }}>
                       {isPurchase && isPending

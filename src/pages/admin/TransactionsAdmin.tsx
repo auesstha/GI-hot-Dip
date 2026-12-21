@@ -194,38 +194,23 @@ export default function TransactionsAdmin() {
   // ── Soft delete ──────────────────────────────────────────────────────────
 
   async function handleDelete(txn: TxnRow, reason: string) {
-    // Try SECURITY DEFINER RPC first; fall back to direct update
-    const rpcResult = await supabase.rpc('soft_delete_transaction', { p_txn_id: txn.id })
-    if (!rpcResult.error) {
-      showToast(`${txn.txn_no} মুছে ফেলা হয়েছে।`, true)
-      setDeleteTarget(null)
-      fetchRows()
+    const { error } = await supabase.rpc('soft_delete_transaction', { p_txn_id: txn.id })
+    if (error) {
+      console.error('soft_delete_transaction RPC error:', error)
+      showToast('মুছতে ব্যর্থ: ' + error.message, false)
       return
     }
 
-    const { data, error } = await supabase
-      .from('transactions')
-      .update({
-        is_deleted: true,
-        deleted_by: profile!.id,
-        deleted_at: new Date().toISOString(),
-        updated_by: profile!.id,
-        updated_at: new Date().toISOString(),
+    // RPC already writes primary audit_log entry; add reason as supplementary note
+    if (reason) {
+      await supabase.from('audit_log').insert({
+        performed_by: profile!.id,
+        action: 'soft_delete_reason',
+        target_table: 'transactions',
+        target_id: txn.id,
+        note: `${txn.txn_no} — কারণ: ${reason}`,
       })
-      .eq('id', txn.id)
-      .select('id')
-    if (error) { showToast('মুছতে ব্যর্থ: ' + error.message, false); return }
-    if (!data || data.length === 0) { showToast('মুছতে ব্যর্থ — অনুমতি নেই।', false); return }
-
-    await supabase.from('audit_log').insert({
-      performed_by: profile!.id,
-      action: 'soft_delete_txn',
-      target_table: 'transactions',
-      target_id: txn.id,
-      old_value: { is_deleted: false },
-      new_value: { is_deleted: true },
-      note: reason ? `${txn.txn_no} — ${reason}` : txn.txn_no,
-    })
+    }
 
     showToast(`${txn.txn_no} মুছে ফেলা হয়েছে।`, true)
     setDeleteTarget(null)

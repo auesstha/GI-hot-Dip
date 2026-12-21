@@ -121,11 +121,18 @@ function Detail({ label, value, bold, highlight }: { label: string; value: strin
     </div>
   )
 }
+// Auto-generated supplier advance rows linked to a parent purchase.
+// These are accounting entries, not independent cash payments — suppress from main list.
+function isAutoAdvanceSubRow(r: TxnRow): boolean {
+  return r.entry_type === 'supplier_advance' && /Auto:.*এর বিপরীতে/.test(r.description ?? '')
+}
+
 export default function CashbookList() {
   const navigate = useNavigate()
   const { profile, hasPermission, isSuperAdmin } = useAuth()
   const canEdit   = hasPermission('cashbook', 'can_edit')
-  const canDelete = hasPermission('cashbook', 'can_delete')
+  // Delete is exclusively super_admin — never shown to admin or staff
+  const canDelete = isSuperAdmin
 
   const [rows, setRows] = useState<TxnRow[]>([])
   const [loading, setLoading] = useState(true)
@@ -267,32 +274,13 @@ export default function CashbookList() {
   useEffect(() => { fetchRows() }, [fetchRows])
 
   async function handleSoftDelete(txn: TxnRow) {
-    // Try RPC first (SECURITY DEFINER — bypasses RLS); fall back to direct update
-    const rpcResult = await supabase.rpc('soft_delete_transaction', { p_txn_id: txn.id })
-    if (!rpcResult.error) {
-      showToast('এন্ট্রি মুছে ফেলা হয়েছে।', true)
-      setDeleteTarget(null)
-      fetchRows()
+    // Exclusively via SECURITY DEFINER RPC — bypasses RLS, enforces super_admin-only at DB level
+    const { error } = await supabase.rpc('soft_delete_transaction', { p_txn_id: txn.id })
+    if (error) {
+      console.error('soft_delete_transaction RPC error:', error)
+      showToast('মুছতে ব্যর্থ: ' + error.message, false)
       return
     }
-
-    // Fallback: direct update (works when RLS update policy allows super_admin)
-    const { data, error } = await supabase
-      .from('transactions')
-      .update({ is_deleted: true, deleted_by: profile!.id, deleted_at: new Date().toISOString(), updated_by: profile!.id, updated_at: new Date().toISOString() })
-      .eq('id', txn.id)
-      .select('id')
-    if (error) { console.error('soft_delete error:', error); showToast('মুছতে ব্যর্থ: ' + error.message, false); return }
-    if (!data || data.length === 0) { showToast('মুছতে ব্যর্থ — অনুমতি নেই।', false); return }
-
-    await supabase.from('audit_log').insert({
-      performed_by: profile!.id,
-      action: 'soft_delete_txn',
-      target_table: 'transactions',
-      target_id: txn.id,
-      new_value: { is_deleted: true },
-      note: `${txn.txn_no} মুছে ফেলা হয়েছে`,
-    })
     showToast('এন্ট্রি মুছে ফেলা হয়েছে।', true)
     setDeleteTarget(null)
     fetchRows()
@@ -354,8 +342,18 @@ export default function CashbookList() {
     fetchRows()
   }
 
-  // Filter
+  // Build auto-advance grouping: parent TXN no → auto-advance sub-row
+  const autoAdvanceByParentTxnNo = new Map<string, TxnRow>()
+  rows.forEach(r => {
+    if (isAutoAdvanceSubRow(r)) {
+      const m = r.description?.match(/\(([A-Z]+-\d{8}-\d{4})\s+এর\s+বিপরীতে\)/)
+      if (m) autoAdvanceByParentTxnNo.set(m[1], r)
+    }
+  })
+
+  // Filter — suppress auto-advance sub-rows from main list
   const filtered = rows.filter(r => {
+    if (isAutoAdvanceSubRow(r)) return false
     if (filterType === 'receipt' && !RECEIPT_TYPES_SET.has(r.entry_type)) return false
     if (filterType === 'payment' && !PAYMENT_TYPES_SET.has(r.entry_type)) return false
     if (filterType === 'noncash' && (RECEIPT_TYPES_SET.has(r.entry_type) || PAYMENT_TYPES_SET.has(r.entry_type))) return false
@@ -372,8 +370,8 @@ export default function CashbookList() {
     return true
   })
 
-  const totalIn = filtered.reduce((s, r) => s + r.cash_in, 0)
-  const totalOut = filtered.reduce((s, r) => s + r.cash_out, 0)
+  const totalIn  = rows.reduce((s, r) => s + r.cash_in, 0)
+  const totalOut = rows.reduce((s, r) => s + r.cash_out, 0)
 
   function handleExport() {
     const exportRows = filtered.map(r => ({
@@ -521,7 +519,10 @@ export default function CashbookList() {
             const typeMeta = ENTRY_TYPE_MAP[r.entry_type as EntryType]
             const isReceipt = RECEIPT_TYPES_SET.has(r.entry_type)
             const isNonCash = !isReceipt && !PAYMENT_TYPES_SET.has(r.entry_type)
-            const amount = isReceipt ? r.cash_in : isNonCash ? r.net : r.cash_out
+            // If this purchase has a linked auto-advance, show the combined actual payment amount
+            const linkedAutoAdv = autoAdvanceByParentTxnNo.get(r.txn_no)
+            const baseAmount = isReceipt ? r.cash_in : isNonCash ? r.net : r.cash_out
+            const amount = linkedAutoAdv ? baseAmount + linkedAutoAdv.cash_out : baseAmount
 
             const isExpanded = expandedId === r.id
             const isRateEdit = rateEditId === r.id
