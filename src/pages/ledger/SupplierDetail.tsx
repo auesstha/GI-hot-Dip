@@ -225,17 +225,46 @@ export default function SupplierDetail() {
     balanceLabel = 'পরিশোধিত'; balanceColor = 'text-orange-200'
   }
 
-  // ── Running balance + filter ────────────────────────────────────────────────
+  // ── Running balance ──────────────────────────────────────────────────────────
 
   let running = 0
   const rowsWithBalance = rows.map(r => {
-    // For pending rows, running balance stays unchanged (they add 0 to debit in view)
     running += Number(r.debit ?? 0) - Number(r.credit ?? 0)
     return { ...r, running_balance: running }
   })
 
+  // ── Grouping: link auto-generated sub-rows to their parent purchase ───────────
+  // cash_purchase_payment rows share the same id as their parent purchase row.
+  // Auto supplier_advance rows reference parent via description "(TXN-... এর বিপরীতে)".
+
+  const cashPaymentById = new Map<string, typeof rowsWithBalance[0]>()
+  const autoAdvanceByParentTxnNo = new Map<string, typeof rowsWithBalance[0]>()
+
+  rowsWithBalance.forEach(r => {
+    if (r.entry_type === 'cash_purchase_payment') {
+      cashPaymentById.set(r.id, r)
+    }
+    if (r.entry_type === 'supplier_advance' && r.description) {
+      const m = r.description.match(/\(([A-Z]+-\d{8}-\d{4})\s+এর\s+বিপরীতে\)/)
+      if (m) autoAdvanceByParentTxnNo.set(m[1], r)
+    }
+  })
+
+  function isGroupedSubRow(r: typeof rowsWithBalance[0]): boolean {
+    if (r.entry_type === 'cash_purchase_payment') return true
+    if (r.entry_type === 'supplier_advance' && r.description) {
+      return /Auto:.*এর বিপরীতে/.test(r.description)
+    }
+    return false
+  }
+
+  // Logical transaction count (excludes sub-rows that are grouped inside parent cards)
+  const logicalTxnCount = rowsWithBalance.filter(r => !isGroupedSubRow(r)).length
+
+  // ── Filter ────────────────────────────────────────────────────────────────────
+
   const filtered = rowsWithBalance.filter(r => {
-    if (filter === 'all')             return true
+    if (filter === 'all')             return !isGroupedSubRow(r)
     if (filter === 'purchase')        return r.entry_type === 'purchase' || r.entry_type === 'material_purchase'
     if (filter === 'payment')         return ['purchase_payment', 'cash_purchase_payment', 'supplier_advance', 'purchase_discount', 'purchase_return'].includes(r.entry_type)
     if (filter === 'pending')         return r.rate_status === 'pending'
@@ -409,7 +438,7 @@ export default function SupplierDetail() {
 
               {/* Meta row */}
               <div className="flex items-center justify-between text-[10px] text-orange-300 px-1">
-                <span>{rows.length}টি লেনদেন</span>
+                <span>{logicalTxnCount}টি লেনদেন</span>
                 {firstDate && lastDate && (
                   <span>{fmtDate(firstDate)} – {fmtDate(lastDate)}</span>
                 )}
@@ -473,9 +502,14 @@ export default function SupplierDetail() {
               const det      = details[r.id]
               const qty      = det?.qty_in_kg ?? det?.qty_out_kg ?? null
               const rate     = det?.rate ?? null
-              const isPending = r.rate_status === 'pending'
-              const isPurchase = r.entry_type === 'purchase'
+              const isPending  = r.rate_status === 'pending'
+              const isPurchase = r.entry_type === 'purchase' || r.entry_type === 'material_purchase'
               const gross    = qty != null && rate != null ? qty * rate : null
+
+              // Linked sub-rows for this purchase (shown inline)
+              const linkedCashPay   = isPurchase ? cashPaymentById.get(r.id) : null
+              const linkedAutoAdv   = isPurchase ? autoAdvanceByParentTxnNo.get(r.txn_no) : null
+              const linkedCashPayDet = linkedCashPay ? details[linkedCashPay.id] : null
               const discount = det?.discount ?? null
               const net      = gross != null ? gross - (discount ?? 0) : null
               const isDebit  = Number(r.debit) > 0
@@ -622,6 +656,39 @@ export default function SupplierDetail() {
                         </div>
                       )}
 
+                      {/* ── Inline linked allocation rows (cash payment + auto advance) ── */}
+                      {filter === 'all' && (linkedCashPay || linkedAutoAdv) && (
+                        <div className="border border-dashed border-gray-200 rounded-xl overflow-hidden">
+                          <p className="text-[9px] text-gray-400 font-semibold uppercase tracking-wide px-3 pt-2 pb-1">পেমেন্ট বিবরণ</p>
+                          {linkedCashPay && (
+                            <div className="px-3 pb-2 flex items-center justify-between gap-2">
+                              <div className="flex items-center gap-1.5">
+                                <span className="text-xs">💵</span>
+                                <div>
+                                  <p className="text-xs font-semibold text-green-700">নগদ পরিশোধ</p>
+                                  {linkedCashPayDet?.payment_account && (
+                                    <p className="text-[10px] text-gray-400">{linkedCashPayDet.payment_account}</p>
+                                  )}
+                                </div>
+                              </div>
+                              <span className="text-sm font-black text-green-700">{formatBDT(linkedCashPay.credit)}</span>
+                            </div>
+                          )}
+                          {linkedAutoAdv && (
+                            <div className="px-3 pb-2 flex items-center justify-between gap-2 border-t border-dashed border-gray-100 pt-2">
+                              <div className="flex items-center gap-1.5">
+                                <span className="text-xs">💰</span>
+                                <div>
+                                  <p className="text-xs font-semibold text-blue-700">অতিরিক্ত অগ্রিম</p>
+                                  <p className="text-[10px] text-gray-400">{linkedAutoAdv.txn_no}</p>
+                                </div>
+                              </div>
+                              <span className="text-sm font-black text-blue-700">{formatBDT(linkedAutoAdv.credit)}</span>
+                            </div>
+                          )}
+                        </div>
+                      )}
+
                       {/* Rate finalization button (super admin only, pending purchases) */}
                       {isSuperAdmin && isPurchase && isPending && (
                         <button
@@ -634,7 +701,7 @@ export default function SupplierDetail() {
                       )}
 
                       {/* Rate correction button (super admin, confirmed purchases) */}
-                      {isSuperAdmin && isPurchase && !isPending && (
+                      {isSuperAdmin && isPurchase && !isPending && r.rate_status !== 'confirmed' && (
                         <button
                           onClick={() => openRateModal(r, true)}
                           className="w-full bg-gray-100 text-gray-500 text-xs font-semibold py-2 rounded-xl active:bg-gray-200 flex items-center justify-center gap-1.5"
