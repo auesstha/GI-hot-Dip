@@ -267,11 +267,8 @@ export default function CashbookList() {
   useEffect(() => { fetchRows() }, [fetchRows])
 
   async function handleSoftDelete(txn: TxnRow) {
-    const { error } = await supabase
-      .from('transactions')
-      .update({ is_deleted: true, deleted_by: profile!.id, deleted_at: new Date().toISOString() })
-      .eq('id', txn.id)
-    if (error) { showToast('মুছতে ব্যর্থ।', false); return }
+    const { error } = await supabase.rpc('soft_delete_transaction', { p_txn_id: txn.id })
+    if (error) { console.error('soft_delete error:', error); showToast('মুছতে ব্যর্থ: ' + error.message, false); return }
     await supabase.from('audit_log').insert({
       performed_by: profile!.id,
       action: 'soft_delete_txn',
