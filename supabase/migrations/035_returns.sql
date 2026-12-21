@@ -493,7 +493,7 @@ sales AS (
     LEFT JOIN products pr ON pr.id = t.product_id
     WHERE t.entry_type = 'sale'
       AND t.is_deleted = false
-      AND (t.status IS NULL OR t.status = 'posted')
+      AND t.status NOT IN ('draft', 'cancelled')
 ),
 collections AS (
     SELECT party_id,
@@ -505,7 +505,7 @@ collections AS (
     FROM transactions t
     WHERE t.entry_type IN ('customer_collection','customer_advance')
       AND t.is_deleted = false
-      AND (t.status IS NULL OR t.status = 'posted')
+      AND t.status NOT IN ('draft', 'cancelled')
 ),
 discounts AS (
     SELECT party_id,
@@ -517,7 +517,7 @@ discounts AS (
     FROM transactions t
     WHERE t.entry_type = 'sales_discount'
       AND t.is_deleted = false
-      AND (t.status IS NULL OR t.status = 'posted')
+      AND t.status NOT IN ('draft', 'cancelled')
 ),
 returns AS (
     SELECT party_id,
@@ -530,7 +530,7 @@ returns AS (
     LEFT JOIN products pr ON pr.id = t.product_id
     WHERE t.entry_type = 'sales_return'
       AND t.is_deleted = false
-      AND (t.status IS NULL OR t.status = 'posted')
+      AND t.status NOT IN ('draft', 'cancelled')
 ),
 all_rows AS (
     SELECT * FROM sales
