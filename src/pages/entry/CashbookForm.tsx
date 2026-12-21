@@ -41,7 +41,7 @@ function todayDhaka(): string {
 
 // Which entry types use qty_in_kg vs qty_out_kg
 const QTY_IN_TYPES = new Set<EntryType>([
-  'purchase', 'sales_return', 'job_work_return',
+  'purchase', 'material_purchase', 'sales_return', 'job_work_return',
 ])
 const QTY_OUT_TYPES = new Set<EntryType>([
   'sale', 'material_issue', 'job_work_issue',

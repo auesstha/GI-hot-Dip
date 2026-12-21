@@ -234,26 +234,6 @@ export default function ProductionEntryBatch() {
       }
     }
 
-    // Stock check
-    const consumed = totalConsumedByProduct()
-    const zincConsumed = totalZincByMaterial()
-    for (const [pid, need] of Object.entries(consumed)) {
-      const avail = stock[pid] ?? 0
-      if (need > avail) {
-        const pName = rawMaterials.find(p => p.id === pid)?.name ?? pid
-        setError(`অপর্যাপ্ত স্টক: ${pName} — প্রয়োজন ${fmt(need)} KG, আছে ${fmt(avail)} KG`)
-        return
-      }
-    }
-    for (const [mid, need] of Object.entries(zincConsumed)) {
-      const avail = matStock[mid] ?? 0
-      if (need > avail) {
-        const mName = zincMaterials.find(m => m.id === mid)?.name ?? mid
-        setError(`অপর্যাপ্ত স্টক: ${mName} — প্রয়োজন ${fmt(need)} KG, আছে ${fmt(avail)} KG`)
-        return
-      }
-    }
-
     setSaving(true)
     try {
       // 1. Insert production batch

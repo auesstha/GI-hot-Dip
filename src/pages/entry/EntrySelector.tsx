@@ -48,6 +48,7 @@ const ENTRY_MODULE: Record<EntryKey, string> = {
   outside_labour_advance:      'outside_labour',
   // Production & stock
   production:                  'production',
+  material_purchase:           'stock',
   material_issue:              'stock',
   physical_count:              'stock',
   job_work_issue:              'production',
@@ -107,6 +108,7 @@ const ALL_ENTRIES: EntryItem[] = [
   { key: 'outside_labour_advance', label: 'বাইরের শ্রম অগ্রিম',        labelEn: 'External Labour Advance', aliases: ['outside labour advance'],               path: '/entry/cashbook?type=outside_labour_advance', icon: '⏫', module: 'outside_labour' },
   // E: উৎপাদন ও স্টক
   { key: 'production',           label: 'উৎপাদন',                      labelEn: 'Production',            aliases: ['production','উৎপাদন','manufacture'],        path: '/entry/production',                        icon: '🏭', module: 'production', color: 'bg-teal-700', textColor: 'text-white' },
+  { key: 'material_purchase',    label: 'কাঁচামাল ক্রয়',               labelEn: 'Material Purchase',     aliases: ['zinc','জিঙ্ক','সীসা','lead','material','কাঁচামাল','purchase','ক্রয়'], path: '/entry/cashbook?type=material_purchase', icon: '🧪', module: 'stock' },
   { key: 'material_issue',       label: 'কাঁচামাল ইস্যু',              labelEn: 'Raw Material Issue',    aliases: ['material','কাঁচামাল','issue','ইস্যু'],       path: '/entry/cashbook?type=material_issue',      icon: '📦', module: 'stock' },
   { key: 'physical_count',       label: 'ফিজিক্যাল স্টক গণনা',         labelEn: 'Physical Count',        aliases: ['stock','count','গণনা','physical'],           path: '/entry/physical-count',                    icon: '🔢', module: 'stock' },
   { key: 'job_work_issue',       label: 'জব ওয়ার্ক ইস্যু',            labelEn: 'Job Work Issue',        aliases: ['job work','জব ওয়ার্ক','issue'],             path: '/entry/cashbook?type=job_work_issue',      icon: '📤', module: 'production' },
@@ -184,7 +186,7 @@ const ACCORDION_CATS: AccordionCat[] = [
     label: 'উৎপাদন ও স্টক',
     icon: '🏭',
     iconBg: 'bg-teal-100',
-    keys: ['production','material_issue','physical_count','job_work_issue','job_work_return'],
+    keys: ['production','material_purchase','material_issue','physical_count','job_work_issue','job_work_return'],
   },
   {
     id: 'finance',

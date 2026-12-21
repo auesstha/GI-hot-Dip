@@ -4,7 +4,7 @@ export type EntryType =
   | 'other_receipt' | 'other_income' | 'opening_balance' | 'loan_received'
   | 'investor_capital_receipt'
   // Payment
-  | 'purchase' | 'purchase_payment' | 'supplier_advance'
+  | 'purchase' | 'material_purchase' | 'purchase_payment' | 'supplier_advance'
   | 'wage_payment' | 'worker_advance' | 'worker_bonus' | 'worker_donation'
   | 'outside_labour_advance' | 'outside_labour_payment'
   | 'expense' | 'maintenance_expense' | 'other_expense'
@@ -43,7 +43,8 @@ export const ENTRY_TYPES: EntryTypeMeta[] = [
   { key: 'other_receipt',       label: 'অন্যান্য রসিদ',         category: 'receipt',  needsAccount: true },
   { key: 'opening_balance',     label: 'প্রারম্ভিক ব্যালেন্স',  category: 'receipt',  needsAccount: true },
   // ── PAYMENTS ────────────────────────────────────────────────
-  { key: 'purchase',            label: 'ক্রয়',                 category: 'payment',  needsParty: 'supplier', needsProduct: true,  needsQty: true,  needsRate: true,  needsAccount: true, accountOptional: true,  rateCanBePending: true },
+  { key: 'purchase',            label: 'ক্রয়',                 category: 'payment',  needsParty: 'supplier', needsProduct: true,   needsQty: true,  needsRate: true,  needsAccount: true, accountOptional: true,  rateCanBePending: true },
+  { key: 'material_purchase',   label: 'কাঁচামাল ক্রয়',        category: 'payment',  needsParty: 'supplier', needsMaterial: true,  needsQty: true,  needsRate: true,  needsAccount: true, accountOptional: true },
   { key: 'purchase_payment',    label: 'সরবরাহকারী পরিশোধ',    category: 'payment',  needsParty: 'supplier', needsAccount: true },
   { key: 'supplier_advance',    label: 'সরবরাহকারী অগ্রিম',    category: 'payment',  needsParty: 'supplier', needsAccount: true },
   { key: 'wage_payment',        label: 'মজুরি প্রদান',          category: 'payment',  needsParty: 'worker',   needsAccount: true },
