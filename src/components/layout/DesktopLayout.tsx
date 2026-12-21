@@ -97,6 +97,7 @@ const NAV_SECTIONS: NavSection[] = [
     links: [
       { label: 'ব্যবহারকারী',       path: '/admin/users',   icon: '👥', superAdminOnly: true },
       { label: 'মাস্টার ডেটা',      path: '/admin/master',  icon: '🗂',  superAdminOnly: true },
+      { label: 'খরচের মান',          path: '/admin/consumption-standards', icon: '⚗️', superAdminOnly: true },
       { label: 'ঋণ ব্যবস্থাপনা',    path: '/admin/loans',   icon: '💳', superAdminOnly: true },
       { label: 'সম্পদ ব্যবস্থাপনা', path: '/admin/assets',  icon: '🏭', superAdminOnly: true },
       { label: 'ব্যাকআপ',           path: '/admin/backup',  icon: '📥', superAdminOnly: true },

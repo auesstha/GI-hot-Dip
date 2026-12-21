@@ -4,51 +4,107 @@ import { supabase } from '../../supabase'
 import { useAuth } from '../../contexts/AuthContext'
 import { useOnline } from '../../hooks/useOnline'
 
-interface Product {
-  id: string; code: string; name: string; type: string
-}
-interface Material {
-  id: string; name: string; unit: string
-}
-interface StockMap {
-  [productId: string]: number
+interface Product { id: string; code: string; name: string; type: string; size: string }
+interface Material { id: string; name: string; unit: string }
+interface StockMap { [id: string]: number }
+
+interface ConsumptionStandard {
+  id: string
+  wire_size: string
+  reference_output_kg: number
+  zinc_grams: number | null
+  lead_grams: number | null
+  lead_mode: string
+  scrap_rate_pct: number | null
+  version: number
+  status: string
 }
 
-interface RawInput {
-  _key: string
-  productId: string
-  consumedKg: string
-}
+interface RawInput { _key: string; productId: string; consumedKg: string }
+
 interface ProductionItem {
   _key: string
   productId: string
-  outputKg: string
-  zincKg: string
-  zincMaterialId: string
-  bundleCount: string
+  // Output
+  hontor: string            // hontor count
+  hontorWeight: string      // KG per hontor (default 50)
   looseKg: string
+  outputKg: string          // final output — auto = hontor×weight+loose, or manual override
+  outputMode: 'auto' | 'manual'
+  // Zinc
+  zincKg: string            // final posted value (blank = use auto)
+  zincMode: 'auto' | 'manual'
+  zincAutoKg: number        // standard-based calculation
+  zincMaterialId: string
+  // Lead
+  leadKg: string
+  leadMode: 'auto' | 'manual'
+  leadAutoKg: number
+  leadMaterialId: string
+  // Raw material inputs
+  inputs: RawInput[]
+  // Standard reference
+  standardId: string
+  standardVersion: number
+  standard: ConsumptionStandard | null
+  // Other
+  bundleCount: string
   scrapKg: string
   note: string
-  inputs: RawInput[]
 }
 
 function todayDhaka(): string {
   return new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Dhaka' })
 }
-function uid(): string {
-  return Math.random().toString(36).slice(2)
-}
-function fmt(n: number): string {
-  return n.toLocaleString('en-IN', { maximumFractionDigits: 2 })
-}
+function uid(): string { return Math.random().toString(36).slice(2) }
+function fmt(n: number): string { return n.toLocaleString('en-IN', { maximumFractionDigits: 3 }) }
 function batchNo(date: string): string {
   return `PB-${date.replace(/-/g, '')}-${Date.now().toString(36).toUpperCase()}`
 }
 
 function newItem(): ProductionItem {
-  return { _key: uid(), productId: '', outputKg: '', zincKg: '', zincMaterialId: '',
-    bundleCount: '', looseKg: '', scrapKg: '', note: '',
-    inputs: [{ _key: uid(), productId: '', consumedKg: '' }] }
+  return {
+    _key: uid(), productId: '',
+    hontor: '', hontorWeight: '50', looseKg: '', outputKg: '', outputMode: 'auto',
+    zincKg: '', zincMode: 'auto', zincAutoKg: 0, zincMaterialId: '',
+    leadKg: '', leadMode: 'auto', leadAutoKg: 0, leadMaterialId: '',
+    inputs: [{ _key: uid(), productId: '', consumedKg: '' }],
+    standardId: '', standardVersion: 0, standard: null,
+    bundleCount: '', scrapKg: '', note: '',
+  }
+}
+
+// Calculate output KG from hontor fields
+function calcOutput(item: ProductionItem): number {
+  if (item.outputMode === 'manual') return parseFloat(item.outputKg) || 0
+  const h = parseInt(item.hontor) || 0
+  const w = parseFloat(item.hontorWeight) || 50
+  const l = parseFloat(item.looseKg) || 0
+  return h * w + l
+}
+
+// Calculate auto zinc from standard
+function calcAutoZinc(outputKg: number, std: ConsumptionStandard | null): number {
+  if (!std || std.zinc_grams === null) return 0
+  return outputKg / std.reference_output_kg * std.zinc_grams / 1000
+}
+
+// Calculate auto lead from standard
+function calcAutoLead(outputKg: number, std: ConsumptionStandard | null): number {
+  if (!std || std.lead_grams === null) return 0
+  return outputKg / std.reference_output_kg * std.lead_grams / 1000
+}
+
+// Final zinc value (manual or auto)
+function finalZinc(item: ProductionItem): number {
+  if (item.zincMode === 'manual' && item.zincKg !== '') return parseFloat(item.zincKg) || 0
+  return item.zincAutoKg
+}
+
+// Final lead value
+function finalLead(item: ProductionItem): number {
+  if (item.leadMode === 'manual' && item.leadKg !== '') return parseFloat(item.leadKg) || 0
+  return item.leadAutoKg
 }
 
 export default function ProductionEntryBatch() {
@@ -57,24 +113,23 @@ export default function ProductionEntryBatch() {
   const online = useOnline()
   const isAdmin = profile?.role === 'super_admin' || profile?.role === 'admin'
 
-  // Header
   const [entryDate, setEntryDate] = useState(todayDhaka())
   const [section,   setSection]   = useState<'gi' | 'bhatti'>('gi')
   const [shift,     setShift]     = useState('')
   const [remarks,   setRemarks]   = useState('')
 
-  // Items
   const [items, setItems] = useState<ProductionItem[]>([newItem()])
 
   // Master data
   const [finishedGoods, setFinishedGoods] = useState<Product[]>([])
   const [rawMaterials,  setRawMaterials]  = useState<Product[]>([])
   const [zincMaterials, setZincMaterials] = useState<Material[]>([])
+  const [leadMaterials, setLeadMaterials] = useState<Material[]>([])
+  const [allStandards,  setAllStandards]  = useState<ConsumptionStandard[]>([])
   const [stock,         setStock]         = useState<StockMap>({})
   const [matStock,      setMatStock]      = useState<StockMap>({})
   const [closedUpTo,    setClosedUpTo]    = useState<string | null>(null)
 
-  // UI
   const [saving,  setSaving]  = useState(false)
   const [error,   setError]   = useState<string | null>(null)
   const [success, setSuccess] = useState(false)
@@ -83,45 +138,54 @@ export default function ProductionEntryBatch() {
   // Load master data
   useEffect(() => {
     async function load() {
-      const [{ data: prods }, { data: mats }, { data: bc }] = await Promise.all([
-        supabase.from('products').select('id,code,name,type').eq('status','active').order('name'),
+      const [{ data: prods }, { data: mats }, { data: bc }, { data: stds }] = await Promise.all([
+        supabase.from('products').select('id,code,name,type,size').eq('status','active').order('name'),
         supabase.from('materials').select('id,name,unit').eq('status','active').order('name'),
         supabase.from('books_closed').select('closed_up_to')
           .order('closed_up_to', { ascending: false }).limit(1).maybeSingle(),
+        supabase.from('consumption_standards')
+          .select('id,wire_size,reference_output_kg,zinc_grams,lead_grams,lead_mode,scrap_rate_pct,version,status')
+          .eq('status','approved')
+          .order('version', { ascending: false }),
       ])
       const all = (prods ?? []) as Product[]
       setFinishedGoods(all.filter(p => p.type === 'gi_wire' || p.type === 'jhar_wire'))
       setRawMaterials(all.filter(p => p.type === 'black_wire' || p.type === 'black_wire_pora'))
       const allMats = (mats ?? []) as Material[]
       setZincMaterials(allMats.filter(m =>
-        m.name.toLowerCase().includes('zinc') ||
-        m.name.toLowerCase().includes('জিঙ্ক') ||
-        m.name.toLowerCase().includes('lead') ||
-        m.name.toLowerCase().includes('সীসা')))
+        m.name.toLowerCase().includes('zinc') || m.name.toLowerCase().includes('জিঙ্ক')))
+      setLeadMaterials(allMats.filter(m =>
+        m.name.toLowerCase().includes('lead') || m.name.toLowerCase().includes('সীসা') ||
+        m.name.toLowerCase().includes('pb')))
       if (bc) setClosedUpTo((bc as { closed_up_to: string }).closed_up_to)
+      setAllStandards((stds ?? []) as ConsumptionStandard[])
     }
     load()
   }, [])
 
-  // Reload product stock whenever entry date changes
   const loadStock = useCallback(async () => {
     const [{ data: ps }, { data: ms }] = await Promise.all([
       supabase.from('v_product_stock').select('product_id,factory_stock'),
       supabase.from('v_material_stock').select('id,stock_qty'),
     ])
     const sm: StockMap = {}
-    ;(ps ?? []).forEach((r: { product_id: string; factory_stock: number }) => {
-      sm[r.product_id] = Number(r.factory_stock ?? 0)
-    })
+    ;(ps ?? []).forEach((r: { product_id: string; factory_stock: number }) => { sm[r.product_id] = Number(r.factory_stock ?? 0) })
     setStock(sm)
     const mm: StockMap = {}
-    ;(ms ?? []).forEach((r: { id: string; stock_qty: number }) => {
-      mm[r.id] = Number(r.stock_qty ?? 0)
-    })
+    ;(ms ?? []).forEach((r: { id: string; stock_qty: number }) => { mm[r.id] = Number(r.stock_qty ?? 0) })
     setMatStock(mm)
   }, [])
-
   useEffect(() => { loadStock() }, [loadStock])
+
+  // Find applicable standard for a product
+  function findStandard(productId: string): ConsumptionStandard | null {
+    const prod = finishedGoods.find(p => p.id === productId)
+    if (!prod) return null
+    const size = prod.size ?? ''
+    // Most specific: product_id match, then wire_size match
+    const byProduct = allStandards.find(s => s.wire_size === size)
+    return byProduct ?? null
+  }
 
   // ── Item mutators ────────────────────────────────────────────────────────────
   function addItem() {
@@ -129,37 +193,71 @@ export default function ProductionEntryBatch() {
     setItems(prev => [...prev, ni])
     setExpandedKey(ni._key)
   }
-  function removeItem(key: string) {
-    setItems(prev => prev.filter(i => i._key !== key))
-  }
+  function removeItem(key: string) { setItems(prev => prev.filter(i => i._key !== key)) }
   function duplicateItem(item: ProductionItem) {
-    const ni: ProductionItem = {
-      ...item, _key: uid(), outputKg: '', zincKg: '',
-      bundleCount: '', looseKg: '', scrapKg: '', note: '',
-      inputs: item.inputs.map(inp => ({ ...inp, _key: uid(), consumedKg: '' })),
-    }
+    const ni: ProductionItem = { ...item, _key: uid(), hontor: '', looseKg: '', outputKg: '',
+      zincKg: '', leadKg: '', bundleCount: '', scrapKg: '', note: '',
+      inputs: item.inputs.map(inp => ({ ...inp, _key: uid(), consumedKg: '' })) }
     setItems(prev => {
       const idx = prev.findIndex(i => i._key === item._key)
-      const next = [...prev]
-      next.splice(idx + 1, 0, ni)
-      return next
+      const next = [...prev]; next.splice(idx + 1, 0, ni); return next
     })
     setExpandedKey(ni._key)
   }
+
   function updateItem(key: string, patch: Partial<ProductionItem>) {
-    setItems(prev => prev.map(i => i._key === key ? { ...i, ...patch } : i))
+    setItems(prev => prev.map(i => {
+      if (i._key !== key) return i
+      const updated = { ...i, ...patch }
+      // Recalculate auto values when output or standard changes
+      const output = calcOutput(updated)
+      const std    = updated.standard
+      updated.zincAutoKg = calcAutoZinc(output, std)
+      updated.leadAutoKg = calcAutoLead(output, std)
+      return updated
+    }))
   }
+
+  function handleProductChange(key: string, productId: string) {
+    const std = productId ? findStandard(productId) : null
+    const patch: Partial<ProductionItem> = {
+      productId,
+      standard:       std,
+      standardId:     std?.id ?? '',
+      standardVersion: std?.version ?? 0,
+    }
+    updateItem(key, patch)
+  }
+
+  function handleHontorChange(key: string, hontor: string, weight?: string) {
+    setItems(prev => prev.map(i => {
+      if (i._key !== key) return i
+      const updated = { ...i, hontor, hontorWeight: weight ?? i.hontorWeight, outputMode: 'auto' as const }
+      const output = calcOutput(updated)
+      updated.zincAutoKg = calcAutoZinc(output, updated.standard)
+      updated.leadAutoKg = calcAutoLead(output, updated.standard)
+      return updated
+    }))
+  }
+
+  function handleOutputOverride(key: string, outputKg: string) {
+    setItems(prev => prev.map(i => {
+      if (i._key !== key) return i
+      const updated = { ...i, outputKg, outputMode: 'manual' as const }
+      const output = parseFloat(outputKg) || 0
+      updated.zincAutoKg = calcAutoZinc(output, updated.standard)
+      updated.leadAutoKg = calcAutoLead(output, updated.standard)
+      return updated
+    }))
+  }
+
   function addInput(itemKey: string) {
     setItems(prev => prev.map(i =>
-      i._key === itemKey
-        ? { ...i, inputs: [...i.inputs, { _key: uid(), productId: '', consumedKg: '' }] }
-        : i))
+      i._key === itemKey ? { ...i, inputs: [...i.inputs, { _key: uid(), productId: '', consumedKg: '' }] } : i))
   }
   function removeInput(itemKey: string, inputKey: string) {
     setItems(prev => prev.map(i =>
-      i._key === itemKey
-        ? { ...i, inputs: i.inputs.filter(inp => inp._key !== inputKey) }
-        : i))
+      i._key === itemKey ? { ...i, inputs: i.inputs.filter(inp => inp._key !== inputKey) } : i))
   }
   function updateInput(itemKey: string, inputKey: string, patch: Partial<RawInput>) {
     setItems(prev => prev.map(i =>
@@ -168,126 +266,85 @@ export default function ProductionEntryBatch() {
         : i))
   }
 
-  // ── Stock validation helpers ─────────────────────────────────────────────────
-  // Total consumed per product across ALL items (for cross-item validation)
-  function totalConsumedByProduct(): Record<string, number> {
-    const totals: Record<string, number> = {}
-    items.forEach(item => {
-      item.inputs.forEach(inp => {
-        if (inp.productId) {
-          totals[inp.productId] = (totals[inp.productId] ?? 0) + (parseFloat(inp.consumedKg) || 0)
-        }
-      })
-    })
-    return totals
-  }
-  function totalZincByMaterial(): Record<string, number> {
-    const totals: Record<string, number> = {}
-    items.forEach(item => {
-      if (item.zincMaterialId && parseFloat(item.zincKg) > 0) {
-        totals[item.zincMaterialId] = (totals[item.zincMaterialId] ?? 0) + (parseFloat(item.zincKg) || 0)
-      }
-    })
-    return totals
-  }
+  // ── Totals ────────────────────────────────────────────────────────────────────
+  const totalOutput  = items.reduce((s, i) => s + calcOutput(i), 0)
+  const totalInput   = items.reduce((s, i) => s + i.inputs.reduce((ss, inp) => ss + (parseFloat(inp.consumedKg) || 0), 0), 0)
+  const totalZinc    = items.reduce((s, i) => s + finalZinc(i), 0)
+  const totalLead    = items.reduce((s, i) => s + finalLead(i), 0)
+  const totalHontor  = items.reduce((s, i) => s + (parseInt(i.hontor) || 0), 0)
+  const totalBundles = items.reduce((s, i) => s + (parseInt(i.bundleCount) || 0), 0)
+  const totalNetGain = totalOutput - totalInput
+  const totalGainPct = totalInput > 0 ? (totalNetGain / totalInput) * 100 : 0
 
-  // ── Totals ───────────────────────────────────────────────────────────────────
-  const totalOutput   = items.reduce((s, i) => s + (parseFloat(i.outputKg) || 0), 0)
-  const totalInput    = items.reduce((s, i) =>
-    s + i.inputs.reduce((ss, inp) => ss + (parseFloat(inp.consumedKg) || 0), 0), 0)
-  const totalZinc     = items.reduce((s, i) => s + (parseFloat(i.zincKg) || 0), 0)
-  const totalNetGain  = totalOutput - totalInput
-  const totalGainPct  = totalInput > 0 ? (totalNetGain / totalInput) * 100 : 0
-  const totalBundles  = items.reduce((s, i) => s + (parseInt(i.bundleCount) || 0), 0)
-  const calcBundles   = Math.floor(totalOutput / 50)
-
-  // ── Validate & save ──────────────────────────────────────────────────────────
+  // ── Validate & save ───────────────────────────────────────────────────────────
   async function handleSave() {
-    if (!online)   { setError('ইন্টারনেট সংযোগ নেই।'); return }
+    if (!online) { setError('No internet connection.'); return }
     setError(null)
+    if (!entryDate) { setError('Enter date.'); return }
+    if (!isAdmin && entryDate !== todayDhaka()) { setError('Only today\'s date allowed.'); return }
+    if (closedUpTo && entryDate <= closedUpTo) { setError(`Books closed up to ${closedUpTo}`); return }
+    if (items.length === 0) { setError('Add at least one production item.'); return }
 
-    // Basic checks
-    if (!entryDate) { setError('তারিখ দিন।'); return }
-    if (!isAdmin && entryDate !== todayDhaka()) {
-      setError('আজকের তারিখ ছাড়া এন্ট্রি করা যাবে না।'); return
-    }
-    if (closedUpTo && entryDate <= closedUpTo) {
-      setError(`বই বন্ধ আছে (${closedUpTo} পর্যন্ত)`); return
-    }
-    if (items.length === 0) { setError('কমপক্ষে একটি উৎপাদন আইটেম যোগ করুন।'); return }
-
-    // Per-item checks
     for (let idx = 0; idx < items.length; idx++) {
-      const item = items[idx]
-      const n = idx + 1
-      if (!item.productId) { setError(`আইটেম ${n}: উৎপাদিত পণ্য নির্বাচন করুন।`); return }
-      if (!item.outputKg || parseFloat(item.outputKg) <= 0) {
-        setError(`আইটেম ${n}: উৎপাদন (KG) দিন।`); return
-      }
+      const item = items[idx]; const n = idx + 1
+      if (!item.productId) { setError(`Item ${n}: select product.`); return }
+      const output = calcOutput(item)
+      if (output <= 0) { setError(`Item ${n}: enter Hontor count or output KG.`); return }
       if (item.inputs.length === 0 || !item.inputs[0].productId) {
-        setError(`আইটেম ${n}: কমপক্ষে একটি কাঁচামাল নির্বাচন করুন।`); return
-      }
+        setError(`Item ${n}: select at least one raw material.`); return }
       for (const inp of item.inputs) {
         if (inp.productId && (!inp.consumedKg || parseFloat(inp.consumedKg) <= 0)) {
-          setError(`আইটেম ${n}: কাঁচামালের পরিমাণ (KG) দিন।`); return
-        }
+          setError(`Item ${n}: enter raw material quantity.`); return }
       }
     }
 
     setSaving(true)
     try {
-      // 1. Insert production batch
-      const { data: batch, error: bErr } = await supabase
-        .from('production_batches')
-        .insert({
-          batch_no:   batchNo(entryDate),
-          entry_date: entryDate,
-          section,
-          shift:      shift || null,
-          remarks:    remarks || null,
-          status:     'posted',
-          created_by: profile!.id,
-        })
-        .select('id')
-        .single()
+      const { data: batch, error: bErr } = await supabase.from('production_batches').insert({
+        batch_no: batchNo(entryDate), entry_date: entryDate, section, shift: shift || null,
+        remarks: remarks || null, status: 'posted', created_by: profile!.id,
+      }).select('id').single()
       if (bErr) throw bErr
-
       const batchId = batch.id
 
-      // 2. Insert items + inputs sequentially
       for (let seq = 0; seq < items.length; seq++) {
         const item = items[seq]
-        const { data: dbItem, error: iErr } = await supabase
-          .from('production_items')
-          .insert({
-            batch_id:         batchId,
-            seq:              seq + 1,
-            product_id:       item.productId,
-            output_kg:        parseFloat(item.outputKg),
-            zinc_kg:          parseFloat(item.zincKg) || 0,
-            zinc_material_id: item.zincMaterialId || null,
-            zinc_allocated:   false,
-            bundle_count:     parseInt(item.bundleCount) || 0,
-            loose_kg:         parseFloat(item.looseKg) || 0,
-            scrap_kg:         parseFloat(item.scrapKg) || 0,
-            note:             item.note || null,
-          })
-          .select('id')
-          .single()
+        const output   = calcOutput(item)
+        const zinc     = finalZinc(item)
+        const lead     = finalLead(item)
+        const hontorN  = parseInt(item.hontor) || 0
+        const hontorW  = parseFloat(item.hontorWeight) || 50
+
+        const { data: dbItem, error: iErr } = await supabase.from('production_items').insert({
+          batch_id:         batchId,
+          seq:              seq + 1,
+          product_id:       item.productId,
+          output_kg:        output,
+          hontor_count:     hontorN,
+          hontor_weight_kg: hontorW,
+          loose_kg:         parseFloat(item.looseKg) || 0,
+          zinc_kg:          zinc,
+          zinc_material_id: item.zincMaterialId || null,
+          zinc_allocated:   item.zincMode === 'auto',
+          zinc_mode:        item.zincMode,
+          zinc_auto_kg:     item.zincAutoKg,
+          lead_kg:          lead,
+          lead_material_id: item.leadMaterialId || null,
+          lead_mode:        item.leadMode === 'auto' ? 'auto' : 'manual',
+          lead_auto_kg:     item.leadAutoKg,
+          bundle_count:     parseInt(item.bundleCount) || 0,
+          scrap_kg:         parseFloat(item.scrapKg) || 0,
+          note:             item.note || null,
+          standard_id:      item.standardId || null,
+          standard_version: item.standardVersion || null,
+          bw_mode:          'manual',
+        }).select('id').single()
         if (iErr) throw iErr
 
-        const itemId = dbItem.id
-
-        // 3. Insert raw material inputs for this item
         const validInputs = item.inputs.filter(inp => inp.productId && parseFloat(inp.consumedKg) > 0)
         if (validInputs.length > 0) {
-          const { error: inpErr } = await supabase
-            .from('production_item_inputs')
-            .insert(validInputs.map(inp => ({
-              item_id:     itemId,
-              product_id:  inp.productId,
-              consumed_kg: parseFloat(inp.consumedKg),
-            })))
+          const { error: inpErr } = await supabase.from('production_item_inputs').insert(
+            validInputs.map(inp => ({ item_id: dbItem.id, product_id: inp.productId, consumed_kg: parseFloat(inp.consumedKg) })))
           if (inpErr) throw inpErr
         }
       }
@@ -295,42 +352,51 @@ export default function ProductionEntryBatch() {
       setSuccess(true)
       setTimeout(() => navigate('/stock/production'), 1500)
     } catch (e: unknown) {
-      const msg = (e as { message?: string })?.message ?? 'সংরক্ষণ ব্যর্থ হয়েছে।'
-      setError(msg)
+      setError((e as { message?: string })?.message ?? 'Save failed.')
     } finally {
       setSaving(false)
     }
   }
 
-  // ── Render helpers ───────────────────────────────────────────────────────────
-  const consumed = totalConsumedByProduct()
+  // ── Render item ───────────────────────────────────────────────────────────────
+  const consumed = (() => {
+    const totals: Record<string, number> = {}
+    items.forEach(item => item.inputs.forEach(inp => {
+      if (inp.productId) totals[inp.productId] = (totals[inp.productId] ?? 0) + (parseFloat(inp.consumedKg) || 0)
+    }))
+    return totals
+  })()
 
   function renderItem(item: ProductionItem, idx: number) {
     const isExpanded = expandedKey === item._key || items.length === 1
-    const output = parseFloat(item.outputKg) || 0
+    const output     = calcOutput(item)
+    const zinc       = finalZinc(item)
+    const lead       = finalLead(item)
     const inputTotal = item.inputs.reduce((s, inp) => s + (parseFloat(inp.consumedKg) || 0), 0)
     const netChange  = output - inputTotal
     const changePct  = inputTotal > 0 ? (netChange / inputTotal) * 100 : 0
     const isGain     = netChange >= 0
     const finProd    = finishedGoods.find(p => p.id === item.productId)
+    const std        = item.standard
+    const hontorN    = parseInt(item.hontor) || 0
+    const hontorW    = parseFloat(item.hontorWeight) || 50
 
     return (
       <div key={item._key} className="bg-white rounded-2xl border border-gray-200 shadow-sm overflow-hidden">
         {/* Item header */}
-        <div
-          className="flex items-center gap-2 px-3 py-3 cursor-pointer active:bg-gray-50"
-          onClick={() => setExpandedKey(isExpanded ? null : item._key)}
-        >
+        <div className="flex items-center gap-2 px-3 py-3 cursor-pointer active:bg-gray-50"
+          onClick={() => setExpandedKey(isExpanded ? null : item._key)}>
           <div className="w-7 h-7 bg-blue-100 text-blue-700 rounded-full flex items-center justify-center text-xs font-black flex-shrink-0">
             {idx + 1}
           </div>
           <div className="flex-1 min-w-0">
             <p className="text-sm font-semibold text-gray-800 truncate">
-              {finProd ? finProd.name : 'পণ্য নির্বাচন করুন'}
+              {finProd ? finProd.name : 'Select product'}
             </p>
             {output > 0 && (
               <p className="text-xs text-gray-400">
-                {fmt(output)} KG
+                {hontorN > 0 && `${hontorN} Hontor × ${hontorW}KG `}
+                {fmt(output)} KG output
                 {inputTotal > 0 && (
                   <span className={netChange >= 0 ? 'text-green-600 ml-1' : 'text-red-600 ml-1'}>
                     ({isGain ? '+' : ''}{fmt(changePct)}%)
@@ -340,14 +406,11 @@ export default function ProductionEntryBatch() {
             )}
           </div>
           <div className="flex gap-1">
-            <button
-              onClick={e => { e.stopPropagation(); duplicateItem(item) }}
-              className="w-7 h-7 bg-gray-100 rounded-full flex items-center justify-center text-gray-500 active:bg-gray-200 text-xs"
-              title="Duplicate">⧉</button>
+            <button onClick={e => { e.stopPropagation(); duplicateItem(item) }}
+              className="w-7 h-7 bg-gray-100 rounded-full flex items-center justify-center text-gray-500 text-xs">⧉</button>
             {items.length > 1 && (
-              <button
-                onClick={e => { e.stopPropagation(); removeItem(item._key) }}
-                className="w-7 h-7 bg-red-50 rounded-full flex items-center justify-center text-red-500 active:bg-red-100 text-xs">✕</button>
+              <button onClick={e => { e.stopPropagation(); removeItem(item._key) }}
+                className="w-7 h-7 bg-red-50 rounded-full flex items-center justify-center text-red-500 text-xs">✕</button>
             )}
             <svg className={`w-4 h-4 text-gray-400 transition-transform ${isExpanded ? 'rotate-180' : ''}`}
               fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
@@ -358,70 +421,135 @@ export default function ProductionEntryBatch() {
 
         {isExpanded && (
           <div className="border-t border-gray-100 px-3 pb-4 space-y-3 pt-3">
-            {/* Finished product */}
+
+            {/* Product */}
             <div>
-              <label className="text-[11px] font-semibold text-gray-500 mb-1 block">উৎপাদিত পণ্য *</label>
-              <select
-                value={item.productId}
-                onChange={e => updateItem(item._key, { productId: e.target.value })}
+              <label className="text-[11px] font-semibold text-gray-500 mb-1 block">Finished Product *</label>
+              <select value={item.productId}
+                onChange={e => handleProductChange(item._key, e.target.value)}
                 className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm bg-white focus:outline-none focus:border-blue-500">
                 <option value="">— GI Wire / Jhar Wire —</option>
                 {finishedGoods.map(p => (
                   <option key={p.id} value={p.id}>{p.name} ({p.code})</option>
                 ))}
               </select>
+              {/* Standard badge */}
+              {item.productId && (
+                std ? (
+                  <div className="mt-1 flex items-center gap-2 text-[10px]">
+                    <span className="bg-green-100 text-green-800 px-2 py-0.5 rounded-full font-semibold">
+                      Standard v{std.version} — Size {std.wire_size}
+                    </span>
+                    <span className="text-gray-400">
+                      Zinc: {std.zinc_grams !== null ? `${std.zinc_grams}g/${std.reference_output_kg}KG` : 'Not configured'}
+                    </span>
+                  </div>
+                ) : (
+                  <p className="mt-1 text-[10px] text-orange-600 font-semibold">
+                    ⚠ No approved standard — zinc/lead must be entered manually
+                  </p>
+                )
+              )}
             </div>
 
-            {/* Raw material inputs */}
-            <div>
-              <label className="text-[11px] font-semibold text-gray-500 mb-1 block">কাঁচামাল ইনপুট *</label>
-              <div className="space-y-2">
-                {item.inputs.map((inp, iIdx) => {
-                  const avail = inp.productId ? (stock[inp.productId] ?? 0) : null
-                  const totalForThis = inp.productId ? (consumed[inp.productId] ?? 0) : 0
-                  const remaining = avail !== null ? avail - totalForThis : null
-                  const insufficient = remaining !== null && remaining < 0
+            {/* ── Output Section ── */}
+            <div className="bg-blue-50 border border-blue-100 rounded-xl p-3 space-y-2">
+              <p className="text-[11px] font-bold text-blue-700">Production Output</p>
 
+              {/* Hontor */}
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="text-[11px] font-semibold text-gray-500 mb-1 block">Hontor (bundles)</label>
+                  <input type="number" inputMode="numeric" placeholder="0"
+                    value={item.hontor}
+                    onChange={e => handleHontorChange(item._key, e.target.value)}
+                    className="w-full border border-blue-200 rounded-lg px-2 py-1.5 text-sm bg-white focus:outline-none"/>
+                </div>
+                <div>
+                  <label className="text-[11px] font-semibold text-gray-500 mb-1 block">KG per Hontor</label>
+                  <input type="number" inputMode="decimal" placeholder="50"
+                    value={item.hontorWeight}
+                    onChange={e => handleHontorChange(item._key, item.hontor, e.target.value)}
+                    className="w-full border border-blue-200 rounded-lg px-2 py-1.5 text-sm bg-white focus:outline-none"/>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="text-[11px] font-semibold text-gray-500 mb-1 block">Loose KG</label>
+                  <input type="number" inputMode="decimal" placeholder="0"
+                    value={item.looseKg}
+                    onChange={e => updateItem(item._key, { looseKg: e.target.value })}
+                    className="w-full border border-blue-200 rounded-lg px-2 py-1.5 text-sm bg-white focus:outline-none"/>
+                </div>
+                <div>
+                  <label className="text-[11px] font-semibold text-gray-500 mb-1 block flex items-center gap-1">
+                    Output KG
+                    {item.outputMode === 'manual'
+                      ? <span className="text-orange-600 text-[9px] font-bold bg-orange-100 px-1 rounded">MANUAL</span>
+                      : <span className="text-blue-600 text-[9px] font-bold bg-blue-100 px-1 rounded">AUTO</span>}
+                  </label>
+                  <input type="number" inputMode="decimal"
+                    placeholder={item.outputMode === 'auto' ? String(hontorN * hontorW + (parseFloat(item.looseKg)||0)) : '0'}
+                    value={item.outputMode === 'manual' ? item.outputKg : (output > 0 ? String(output) : '')}
+                    onChange={e => handleOutputOverride(item._key, e.target.value)}
+                    className="w-full border border-blue-200 rounded-lg px-2 py-1.5 text-sm bg-white focus:outline-none"/>
+                </div>
+              </div>
+
+              {output > 0 && (
+                <div className="bg-white rounded-lg px-3 py-2 text-xs font-semibold text-blue-800 flex justify-between">
+                  <span>Total Output</span>
+                  <span>{fmt(output)} KG {hontorN > 0 && `(${hontorN} × ${hontorW} + ${parseFloat(item.looseKg)||0})`}</span>
+                </div>
+              )}
+              {item.outputMode === 'manual' && (
+                <button onClick={() => updateItem(item._key, { outputMode: 'auto', outputKg: '' })}
+                  className="text-[10px] text-blue-600 font-semibold">↺ Reset to Auto</button>
+              )}
+            </div>
+
+            {/* ── Raw material inputs ── */}
+            <div>
+              <label className="text-[11px] font-semibold text-gray-500 mb-1 block">Raw Material Input (BW) *</label>
+              <div className="space-y-2">
+                {item.inputs.map((inp) => {
+                  const avail       = inp.productId ? (stock[inp.productId] ?? 0) : null
+                  const totalForThis = inp.productId ? (consumed[inp.productId] ?? 0) : 0
+                  const remaining   = avail !== null ? avail - totalForThis : null
+                  const insufficient = remaining !== null && remaining < 0
                   return (
                     <div key={inp._key} className="bg-gray-50 rounded-xl p-2 space-y-2">
                       <div className="flex gap-2">
-                        <select
-                          value={inp.productId}
+                        <select value={inp.productId}
                           onChange={e => updateInput(item._key, inp._key, { productId: e.target.value })}
                           className="flex-1 border border-gray-200 rounded-lg px-2 py-1.5 text-xs bg-white focus:outline-none">
                           <option value="">— BW / Burnt Wire —</option>
-                          {rawMaterials.map(p => (
-                            <option key={p.id} value={p.id}>{p.name}</option>
-                          ))}
+                          {rawMaterials.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
                         </select>
                         {item.inputs.length > 1 && (
-                          <button
-                            onClick={() => removeInput(item._key, inp._key)}
+                          <button onClick={() => removeInput(item._key, inp._key)}
                             className="w-7 h-7 flex-shrink-0 bg-red-50 rounded-lg flex items-center justify-center text-red-500 text-xs">✕</button>
                         )}
                       </div>
                       {inp.productId && avail !== null && (
                         <p className={`text-[10px] ${insufficient ? 'text-red-600 font-semibold' : 'text-gray-400'}`}>
-                          আছে: {fmt(avail)} KG
-                          {totalForThis > 0 && ` → বাকি থাকবে: ${fmt(remaining!)} KG`}
-                          {insufficient && ' ⚠ অপর্যাপ্ত!'}
+                          Stock: {fmt(avail)} KG
+                          {totalForThis > 0 && ` → After: ${fmt(remaining!)} KG`}
+                          {insufficient && ' ⚠ Negative stock (allowed)'}
                         </p>
                       )}
                       <div className="relative">
-                        <input
-                          type="number" inputMode="decimal" placeholder="ব্যবহৃত KG"
+                        <input type="number" inputMode="decimal" placeholder="Consumed KG"
                           value={inp.consumedKg}
                           onChange={e => updateInput(item._key, inp._key, { consumedKg: e.target.value })}
                           className={`w-full border rounded-lg px-3 py-1.5 text-sm bg-white focus:outline-none ${
-                            insufficient ? 'border-red-400' : 'border-gray-200 focus:border-blue-500'
-                          }`} />
+                            insufficient ? 'border-red-300' : 'border-gray-200 focus:border-blue-500'}`}/>
                         <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-gray-400">KG</span>
                       </div>
-                      {iIdx === item.inputs.length - 1 && (
-                        <button
-                          onClick={() => addInput(item._key)}
-                          className="text-xs text-blue-600 font-semibold">
-                          + আরও কাঁচামাল যোগ করুন
+                      {inp._key === item.inputs[item.inputs.length - 1]._key && (
+                        <button onClick={() => addInput(item._key)} className="text-xs text-blue-600 font-semibold">
+                          + Add another raw material
                         </button>
                       )}
                     </div>
@@ -430,116 +558,151 @@ export default function ProductionEntryBatch() {
               </div>
             </div>
 
-            {/* Output KG */}
-            <div>
-              <label className="text-[11px] font-semibold text-gray-500 mb-1 block">উৎপাদন (KG) *</label>
+            {/* ── Zinc ── */}
+            <div className="bg-indigo-50 border border-indigo-100 rounded-xl p-3 space-y-2">
+              <div className="flex items-center justify-between">
+                <p className="text-[11px] font-bold text-indigo-700">Zinc</p>
+                <div className="flex gap-2">
+                  {item.zincMode === 'manual' && item.zincAutoKg > 0 && (
+                    <button onClick={() => updateItem(item._key, { zincMode: 'auto', zincKg: '' })}
+                      className="text-[10px] text-indigo-600 font-semibold">↺ Auto</button>
+                  )}
+                  <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${
+                    item.zincMode === 'auto' ? 'bg-indigo-100 text-indigo-700' : 'bg-orange-100 text-orange-700'}`}>
+                    {item.zincMode === 'auto' ? 'AUTO' : 'MANUAL'}
+                  </span>
+                </div>
+              </div>
+
+              {/* Auto calc display */}
+              {std && std.zinc_grams !== null && output > 0 && (
+                <p className="text-[10px] text-indigo-600">
+                  Standard: {fmt(item.zincAutoKg)} KG ({fmt(output)} ÷ {std.reference_output_kg} × {std.zinc_grams}g)
+                </p>
+              )}
+              {!std && (
+                <p className="text-[10px] text-orange-600">No approved standard — enter manually</p>
+              )}
+              {std && std.zinc_grams === null && (
+                <p className="text-[10px] text-orange-600">Zinc not configured for this size — enter manually</p>
+              )}
+
               <div className="relative">
-                <input
-                  type="number" inputMode="decimal" placeholder="০"
-                  value={item.outputKg}
-                  onChange={e => updateItem(item._key, { outputKg: e.target.value })}
-                  className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm bg-white focus:outline-none focus:border-blue-500" />
+                <input type="number" inputMode="decimal"
+                  placeholder={item.zincAutoKg > 0 ? `Auto: ${fmt(item.zincAutoKg)}` : 'Enter KG'}
+                  value={item.zincKg}
+                  onChange={e => updateItem(item._key, { zincKg: e.target.value, zincMode: 'manual' })}
+                  className="w-full border border-indigo-200 rounded-lg px-3 py-1.5 text-sm bg-white focus:outline-none"/>
                 <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-gray-400">KG</span>
               </div>
+              <p className="text-[10px] text-gray-500">
+                Final: <span className="font-bold text-indigo-700">{fmt(zinc)} KG</span>
+              </p>
+
+              <select value={item.zincMaterialId}
+                onChange={e => updateItem(item._key, { zincMaterialId: e.target.value })}
+                className="w-full border border-indigo-200 rounded-lg px-2 py-1.5 text-xs bg-white focus:outline-none">
+                <option value="">— Zinc material (optional) —</option>
+                {zincMaterials.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
+              </select>
+              {item.zincMaterialId && matStock[item.zincMaterialId] !== undefined && (
+                <p className="text-[10px] text-gray-400">
+                  Zinc stock: {fmt(matStock[item.zincMaterialId])} KG
+                  {zinc > 0 && ` → After: ${fmt(matStock[item.zincMaterialId] - zinc)} KG`}
+                </p>
+              )}
             </div>
 
-            {/* Weight change display */}
+            {/* ── Lead ── */}
+            <div className="bg-amber-50 border border-amber-100 rounded-xl p-3 space-y-2">
+              <div className="flex items-center justify-between">
+                <p className="text-[11px] font-bold text-amber-700">Lead / Sisa</p>
+                <div className="flex gap-2">
+                  {item.leadMode === 'manual' && item.leadAutoKg > 0 && (
+                    <button onClick={() => updateItem(item._key, { leadMode: 'auto', leadKg: '' })}
+                      className="text-[10px] text-amber-600 font-semibold">↺ Auto</button>
+                  )}
+                  <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${
+                    item.leadMode === 'auto' ? 'bg-amber-100 text-amber-700' : 'bg-orange-100 text-orange-700'}`}>
+                    {item.leadMode === 'auto' ? 'AUTO' : 'MANUAL'}
+                  </span>
+                </div>
+              </div>
+
+              {std && std.lead_grams !== null && output > 0 && (
+                <p className="text-[10px] text-amber-600">
+                  Standard: {fmt(item.leadAutoKg)} KG · Mode: {std.lead_mode === 'cost_only' ? 'Cost only' : 'Weight + Cost'}
+                </p>
+              )}
+
+              <div className="relative">
+                <input type="number" inputMode="decimal"
+                  placeholder={item.leadAutoKg > 0 ? `Auto: ${fmt(item.leadAutoKg)}` : 'Enter KG (0 if none)'}
+                  value={item.leadKg}
+                  onChange={e => updateItem(item._key, { leadKg: e.target.value, leadMode: 'manual' })}
+                  className="w-full border border-amber-200 rounded-lg px-3 py-1.5 text-sm bg-white focus:outline-none"/>
+                <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-gray-400">KG</span>
+              </div>
+              {lead > 0 && <p className="text-[10px] text-gray-500">Final: <span className="font-bold text-amber-700">{fmt(lead)} KG</span></p>}
+
+              <select value={item.leadMaterialId}
+                onChange={e => updateItem(item._key, { leadMaterialId: e.target.value })}
+                className="w-full border border-amber-200 rounded-lg px-2 py-1.5 text-xs bg-white focus:outline-none">
+                <option value="">— Lead material (optional) —</option>
+                {leadMaterials.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
+              </select>
+            </div>
+
+            {/* ── Weight change ── */}
             {output > 0 && inputTotal > 0 && (
               <div className={`rounded-xl px-3 py-2 text-xs space-y-1 ${
-                isGain ? 'bg-green-50 border border-green-200' : 'bg-red-50 border border-red-200'
-              }`}>
-                <div className="flex justify-between">
-                  <span className="text-gray-600">মোট ইনপুট</span>
-                  <span className="font-semibold">{fmt(inputTotal)} KG</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-gray-600">উৎপাদন</span>
-                  <span className="font-semibold">{fmt(output)} KG</span>
-                </div>
-                <div className={`flex justify-between font-bold border-t pt-1 ${
-                  isGain ? 'border-green-200 text-green-700' : 'border-red-200 text-red-700'
-                }`}>
-                  <span>নেট পরিবর্তন</span>
+                isGain ? 'bg-green-50 border border-green-200' : 'bg-red-50 border border-red-200'}`}>
+                <div className="flex justify-between"><span className="text-gray-600">Total input (BW)</span><span className="font-semibold">{fmt(inputTotal)} KG</span></div>
+                <div className="flex justify-between"><span className="text-gray-600">Output</span><span className="font-semibold">{fmt(output)} KG</span></div>
+                {zinc > 0 && <div className="flex justify-between"><span className="text-gray-600">Zinc</span><span className="font-semibold text-indigo-700">+{fmt(zinc)} KG</span></div>}
+                <div className={`flex justify-between font-bold border-t pt-1 ${isGain ? 'border-green-200 text-green-700' : 'border-red-200 text-red-700'}`}>
+                  <span>Net change</span>
                   <span>{isGain ? '+' : ''}{fmt(netChange)} KG ({isGain ? '+' : ''}{fmt(changePct)}%)</span>
                 </div>
               </div>
             )}
 
-            {/* Zinc */}
-            <div className="grid grid-cols-2 gap-2">
-              <div>
-                <label className="text-[11px] font-semibold text-gray-500 mb-1 block">জিঙ্ক/সীসা (KG)</label>
-                <input
-                  type="number" inputMode="decimal" placeholder="০"
-                  value={item.zincKg}
-                  onChange={e => updateItem(item._key, { zincKg: e.target.value })}
-                  className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm bg-white focus:outline-none focus:border-blue-500" />
-              </div>
-              <div>
-                <label className="text-[11px] font-semibold text-gray-500 mb-1 block">জিঙ্ক উপাদান</label>
-                <select
-                  value={item.zincMaterialId}
-                  onChange={e => updateItem(item._key, { zincMaterialId: e.target.value })}
-                  className="w-full border border-gray-200 rounded-xl px-3 py-2 text-xs bg-white focus:outline-none focus:border-blue-500">
-                  <option value="">— নির্বাচন —</option>
-                  {zincMaterials.map(m => (
-                    <option key={m.id} value={m.id}>{m.name}</option>
-                  ))}
-                </select>
-              </div>
-            </div>
-            {item.zincMaterialId && item.zincKg && parseFloat(item.zincKg) > 0 && (() => {
-              const avail = matStock[item.zincMaterialId] ?? 0
-              const totalZ = totalZincByMaterial()[item.zincMaterialId] ?? 0
-              const remaining = avail - totalZ
-              return (
-                <p className={`text-[10px] mt-1 ${remaining < 0 ? 'text-red-600 font-semibold' : 'text-gray-400'}`}>
-                  আছে: {fmt(avail)} KG → বাকি থাকবে: {fmt(remaining)} KG
-                  {remaining < 0 && ' ⚠ অপর্যাপ্ত!'}
-                </p>
-              )
-            })()}
-
-            {/* Bundle / loose / scrap */}
+            {/* ── Bundle / scrap ── */}
             <div className="grid grid-cols-3 gap-2">
               <div>
-                <label className="text-[11px] font-semibold text-gray-500 mb-1 block">বান্ডেল</label>
-                <input
-                  type="number" inputMode="numeric" placeholder="০"
+                <label className="text-[11px] font-semibold text-gray-500 mb-1 block">Bundles</label>
+                <input type="number" inputMode="numeric" placeholder="0"
                   value={item.bundleCount}
                   onChange={e => updateItem(item._key, { bundleCount: e.target.value })}
-                  className="w-full border border-gray-200 rounded-xl px-2 py-2 text-sm bg-white focus:outline-none" />
+                  className="w-full border border-gray-200 rounded-xl px-2 py-2 text-sm bg-white focus:outline-none"/>
               </div>
               <div>
-                <label className="text-[11px] font-semibold text-gray-500 mb-1 block">লুজ (KG)</label>
-                <input
-                  type="number" inputMode="decimal" placeholder="০"
-                  value={item.looseKg}
-                  onChange={e => updateItem(item._key, { looseKg: e.target.value })}
-                  className="w-full border border-gray-200 rounded-xl px-2 py-2 text-sm bg-white focus:outline-none" />
-              </div>
-              <div>
-                <label className="text-[11px] font-semibold text-gray-500 mb-1 block">স্ক্র্যাপ (KG)</label>
-                <input
-                  type="number" inputMode="decimal" placeholder="০"
+                <label className="text-[11px] font-semibold text-gray-500 mb-1 block">
+                  Scrap KG
+                  {std?.scrap_rate_pct === null && <span className="text-orange-500 ml-1">(no std)</span>}
+                </label>
+                <input type="number" inputMode="decimal" placeholder="0"
                   value={item.scrapKg}
                   onChange={e => updateItem(item._key, { scrapKg: e.target.value })}
-                  className="w-full border border-gray-200 rounded-xl px-2 py-2 text-sm bg-white focus:outline-none" />
+                  className="w-full border border-gray-200 rounded-xl px-2 py-2 text-sm bg-white focus:outline-none"/>
+              </div>
+              <div>
+                <label className="text-[11px] font-semibold text-gray-500 mb-1 block">Loose KG</label>
+                <p className="text-sm font-semibold text-gray-700 px-2 py-2">{fmt(parseFloat(item.looseKg)||0)}</p>
               </div>
             </div>
             {output > 0 && (
               <p className="text-[10px] text-gray-400">
-                হিসাব অনুযায়ী বান্ডেল: {Math.floor(output / 50)} বান্ডেল + {fmt(output % 50)} KG লুজ (1 বান্ডেল = 50 KG)
+                Calc: {Math.floor(output / (parseFloat(item.hontorWeight)||50))} bundles + {fmt(output % (parseFloat(item.hontorWeight)||50))} KG loose
               </p>
             )}
 
             {/* Note */}
             <div>
-              <label className="text-[11px] font-semibold text-gray-500 mb-1 block">নোট</label>
-              <textarea rows={2} placeholder="ঐচ্ছিক মন্তব্য..."
-                value={item.note}
+              <label className="text-[11px] font-semibold text-gray-500 mb-1 block">Note</label>
+              <textarea rows={2} placeholder="Optional remarks..." value={item.note}
                 onChange={e => updateItem(item._key, { note: e.target.value })}
-                className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm bg-white focus:outline-none resize-none" />
+                className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm bg-white focus:outline-none resize-none"/>
             </div>
           </div>
         )}
@@ -550,7 +713,7 @@ export default function ProductionEntryBatch() {
   return (
     <div className="min-h-screen bg-gray-50 pb-40">
       {!online && (
-        <div className="bg-red-600 text-white text-sm font-medium text-center py-2">ইন্টারনেট নেই</div>
+        <div className="bg-red-600 text-white text-sm font-medium text-center py-2">No internet</div>
       )}
 
       {/* Header */}
@@ -561,129 +724,114 @@ export default function ProductionEntryBatch() {
           </svg>
         </button>
         <div className="flex-1">
-          <h1 className="text-base font-bold">উৎপাদন এন্ট্রি</h1>
-          <p className="text-xs text-blue-200">{items.length}টি আইটেম</p>
+          <h1 className="text-base font-bold">Production Entry</h1>
+          <p className="text-xs text-blue-200">{items.length} item{items.length !== 1 ? 's' : ''} · {totalHontor > 0 ? `${totalHontor} Hontor · ` : ''}{fmt(totalOutput)} KG</p>
         </div>
       </div>
 
       {success && (
         <div className="mx-4 mt-4 bg-green-100 border border-green-300 rounded-xl px-4 py-3 text-green-800 text-sm font-semibold text-center">
-          উৎপাদন সংরক্ষিত হয়েছে ✓
+          Production saved ✓
         </div>
       )}
 
       <div className="px-4 py-4 space-y-4">
         {/* Batch header */}
         <div className="bg-white rounded-2xl border border-gray-200 shadow-sm px-4 py-4 space-y-3">
-          <p className="text-xs font-bold text-gray-500 uppercase tracking-wide">ব্যাচ তথ্য</p>
-
+          <p className="text-xs font-bold text-gray-500 uppercase tracking-wide">Batch Info</p>
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="text-[11px] font-semibold text-gray-500 mb-1 block">তারিখ *</label>
+              <label className="text-[11px] font-semibold text-gray-500 mb-1 block">Date *</label>
               <input type="date" value={entryDate} max={todayDhaka()}
-                onChange={e => setEntryDate(e.target.value)}
-                readOnly={!isAdmin}
-                className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm bg-white focus:outline-none focus:border-blue-500" />
-              {closedUpTo && <p className="text-[10px] text-orange-600 mt-1">বন্ধ: {closedUpTo}</p>}
+                onChange={e => setEntryDate(e.target.value)} readOnly={!isAdmin}
+                className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm bg-white focus:outline-none focus:border-blue-500"/>
+              {closedUpTo && <p className="text-[10px] text-orange-600 mt-1">Closed: {closedUpTo}</p>}
             </div>
             <div>
-              <label className="text-[11px] font-semibold text-gray-500 mb-1 block">সেকশন *</label>
-              <select value={section} onChange={e => setSection(e.target.value as 'gi' | 'bhatti')}
+              <label className="text-[11px] font-semibold text-gray-500 mb-1 block">Section *</label>
+              <select value={section} onChange={e => setSection(e.target.value as 'gi'|'bhatti')}
                 className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm bg-white focus:outline-none focus:border-blue-500">
-                <option value="gi">GI সেকশন</option>
-                <option value="bhatti">ভাট্টি সেকশন</option>
+                <option value="gi">GI Section</option>
+                <option value="bhatti">Bhatti Section</option>
               </select>
             </div>
           </div>
-
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="text-[11px] font-semibold text-gray-500 mb-1 block">শিফট (ঐচ্ছিক)</label>
+              <label className="text-[11px] font-semibold text-gray-500 mb-1 block">Shift</label>
               <select value={shift} onChange={e => setShift(e.target.value)}
                 className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm bg-white focus:outline-none">
-                <option value="">— নির্বাচন করুন —</option>
-                <option value="morning">সকাল</option>
-                <option value="afternoon">বিকাল</option>
-                <option value="night">রাত</option>
+                <option value="">— Optional —</option>
+                <option value="morning">Morning</option>
+                <option value="afternoon">Afternoon</option>
+                <option value="night">Night</option>
               </select>
             </div>
             <div>
-              <label className="text-[11px] font-semibold text-gray-500 mb-1 block">মন্তব্য (ঐচ্ছিক)</label>
-              <input type="text" placeholder="ব্যাচ মন্তব্য..."
-                value={remarks} onChange={e => setRemarks(e.target.value)}
-                className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm bg-white focus:outline-none" />
+              <label className="text-[11px] font-semibold text-gray-500 mb-1 block">Remarks</label>
+              <input type="text" placeholder="Optional..." value={remarks}
+                onChange={e => setRemarks(e.target.value)}
+                className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm bg-white focus:outline-none"/>
             </div>
           </div>
         </div>
 
-        {/* Production items */}
+        {/* Items */}
         <div className="space-y-3">
           <div className="flex items-center justify-between">
-            <p className="text-sm font-bold text-gray-700">উৎপাদন আইটেম</p>
+            <p className="text-sm font-bold text-gray-700">Production Items</p>
             <button onClick={addItem}
               className="bg-blue-700 text-white text-xs font-bold px-3 py-1.5 rounded-full active:bg-blue-800">
-              + আইটেম যোগ
+              + Add Item
             </button>
           </div>
           {items.map((item, idx) => renderItem(item, idx))}
         </div>
 
         {/* Summary */}
-        {items.length > 1 || totalOutput > 0 ? (
+        {(items.length > 1 || totalOutput > 0) && (
           <div className="bg-blue-900 text-white rounded-2xl px-4 py-4 space-y-2">
-            <p className="text-xs font-bold text-blue-200 uppercase tracking-wide">সারসংক্ষেপ</p>
+            <p className="text-xs font-bold text-blue-200 uppercase tracking-wide">Summary</p>
             <div className="grid grid-cols-2 gap-x-4 gap-y-1.5 text-sm">
-              <div className="flex justify-between">
-                <span className="text-blue-200">মোট ইনপুট</span>
-                <span className="font-bold">{fmt(totalInput)} KG</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-blue-200">মোট উৎপাদন</span>
-                <span className="font-bold">{fmt(totalOutput)} KG</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-blue-200">জিঙ্ক ব্যবহার</span>
-                <span className="font-bold">{fmt(totalZinc)} KG</span>
-              </div>
+              <div className="flex justify-between"><span className="text-blue-200">Total Hontor</span><span className="font-bold">{totalHontor}</span></div>
+              <div className="flex justify-between"><span className="text-blue-200">Total Output</span><span className="font-bold">{fmt(totalOutput)} KG</span></div>
+              <div className="flex justify-between"><span className="text-blue-200">BW Input</span><span className="font-bold">{fmt(totalInput)} KG</span></div>
+              <div className="flex justify-between"><span className="text-blue-200">Zinc</span><span className="font-bold">{fmt(totalZinc)} KG</span></div>
+              {totalLead > 0 && <div className="flex justify-between"><span className="text-blue-200">Lead</span><span className="font-bold">{fmt(totalLead)} KG</span></div>}
               <div className={`flex justify-between font-bold ${totalNetGain >= 0 ? 'text-green-300' : 'text-red-300'}`}>
-                <span>নেট পরিবর্তন</span>
+                <span>Net change</span>
                 <span>{totalNetGain >= 0 ? '+' : ''}{fmt(totalNetGain)} KG ({totalNetGain >= 0 ? '+' : ''}{fmt(totalGainPct)}%)</span>
               </div>
-              <div className="flex justify-between col-span-2 border-t border-blue-700 pt-1.5 mt-0.5">
-                <span className="text-blue-200">বান্ডেল (হিসাব)</span>
-                <span className="font-bold">{calcBundles} বান্ডেল + {fmt(totalOutput % 50)} KG</span>
+              <div className="flex justify-between col-span-2 border-t border-blue-700 pt-1.5">
+                <span className="text-blue-200">Bundles (calc)</span>
+                <span className="font-bold">{Math.floor(totalOutput/50)} bundles + {fmt(totalOutput%50)} KG</span>
               </div>
               {totalBundles > 0 && (
                 <div className="flex justify-between col-span-2">
-                  <span className="text-blue-200">বান্ডেল (প্রকৃত)</span>
-                  <span className="font-bold">{totalBundles} বান্ডেল</span>
+                  <span className="text-blue-200">Bundles (actual)</span>
+                  <span className="font-bold">{totalBundles}</span>
                 </div>
               )}
             </div>
           </div>
-        ) : null}
+        )}
 
         {error && (
           <div className="bg-red-50 border border-red-200 rounded-xl px-4 py-3 text-red-700 text-sm">{error}</div>
         )}
       </div>
 
-      {/* Fixed save button */}
+      {/* Footer */}
       <div className="fixed bottom-0 left-0 right-0 bg-white border-t border-gray-200 px-4 py-4 space-y-2">
         <div className="flex gap-2 text-xs text-gray-400 justify-center">
-          <span>{items.length} আইটেম</span>
-          <span>·</span>
-          <span>{fmt(totalOutput)} KG উৎপাদন</span>
-          <span>·</span>
-          <span>{fmt(totalInput)} KG ইনপুট</span>
+          <span>{items.length} items</span><span>·</span>
+          <span>{fmt(totalOutput)} KG output</span><span>·</span>
+          <span>{fmt(totalInput)} KG input</span>
         </div>
-        <button
-          onClick={handleSave}
-          disabled={saving || !online || success}
+        <button onClick={handleSave} disabled={saving || !online || success}
           className="w-full h-12 bg-blue-700 text-white text-base font-semibold rounded-xl flex items-center justify-center gap-2 disabled:opacity-60 active:bg-blue-800">
-          {saving
-            ? <span className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin" />
-            : success ? '✓ সংরক্ষিত' : `সব সংরক্ষণ করুন (${items.length}টি আইটেম)`}
+          {saving ? <span className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin"/>
+            : success ? '✓ Saved' : `Save All (${items.length} item${items.length !== 1 ? 's' : ''})`}
         </button>
       </div>
     </div>
