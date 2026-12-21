@@ -53,8 +53,8 @@ const PRESETS = [
   { key: 'all',      label: 'সব',         from: () => '',                 to: () => '' },
 ]
 
-const RECEIPT_TYPES_SET = new Set(['sale','customer_collection','customer_advance','other_receipt','other_income','opening_balance','loan_received'])
-const PAYMENT_TYPES_SET = new Set(['purchase','purchase_payment','supplier_advance','wage_payment','worker_advance','worker_bonus','worker_donation','outside_labour_advance','outside_labour_payment','expense','maintenance_expense','other_expense','loan_installment','other_payment','job_work_payment','sales_return'])
+const RECEIPT_TYPES_SET = new Set(['sale','customer_collection','customer_advance','other_receipt','other_income','opening_balance','loan_received','investor_capital_receipt','purchase_return'])
+const PAYMENT_TYPES_SET = new Set(['purchase','purchase_payment','supplier_advance','wage_payment','worker_advance','worker_bonus','worker_donation','outside_labour_advance','outside_labour_payment','expense','maintenance_expense','other_expense','loan_installment','other_payment','job_work_payment','sales_return','material_purchase','investor_capital_refund','investor_return_payment'])
 
 interface TxnRow {
   id: string
