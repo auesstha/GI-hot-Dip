@@ -38,12 +38,15 @@ interface PartyInfo {
 }
 
 const ENTRY_TYPE_BN: Record<string, string> = {
-  purchase:          'ক্রয়',
-  purchase_payment:  'পরিশোধ',
-  supplier_advance:  'অগ্রিম',
-  purchase_discount: 'ক্রয় ছাড়',
-  opening_balance:   'প্রারম্ভিক',
-  opening_due:       'প্রারম্ভিক',
+  purchase:              'ক্রয়',
+  material_purchase:     'কাঁচামাল ক্রয়',
+  purchase_payment:      'পরিশোধ',
+  cash_purchase_payment: 'নগদ পরিশোধ',
+  supplier_advance:      'অগ্রিম',
+  purchase_discount:     'ক্রয় ছাড়',
+  purchase_return:       'ক্রয় ফেরত',
+  opening_balance:       'প্রারম্ভিক',
+  opening_due:           'প্রারম্ভিক',
 }
 
 function fmt(n: number | null | undefined, dec = 0) {
@@ -166,14 +169,16 @@ export default function SupplierPrint() {
     return { ...r, running_balance: running }
   })
 
-  const purchaseRows  = rows.filter(r => r.entry_type === 'purchase')
+  const purchaseRows  = rows.filter(r => r.entry_type === 'purchase' || r.entry_type === 'material_purchase')
   const pendingRows   = purchaseRows.filter(r => r.rate_status === 'pending')
   const confirmedRows = purchaseRows.filter(r => r.rate_status !== 'pending')
 
-  const totalKg         = Object.values(details).reduce((s, d) => s + Number(d.qty_in_kg ?? 0), 0)
+  const totalKg         = purchaseRows.reduce((s, r) => s + Number(details[r.id]?.qty_in_kg ?? 0), 0)
   const confirmedDebit  = rows.filter(r => r.rate_status !== 'pending').reduce((s, r) => s + Number(r.debit ?? 0), 0)
   const totalCredit     = rows.reduce((s, r) => s + Number(r.credit ?? 0), 0)
-  const totalPayments   = rows.filter(r => r.entry_type === 'purchase_payment').reduce((s, r) => s + Number(r.credit ?? 0), 0)
+  const totalActualPayment = rows
+    .filter(r => ['purchase_payment', 'cash_purchase_payment', 'supplier_advance'].includes(r.entry_type))
+    .reduce((s, r) => s + Number(r.credit ?? 0), 0)
   const totalDiscounts  = rows.filter(r => r.entry_type === 'purchase_discount').reduce((s, r) => s + Number(r.credit ?? 0), 0)
   const confirmedBalance = confirmedDebit - totalCredit
   const confirmedPurchaseAmt = confirmedRows.reduce((s, r) => s + Number(r.debit ?? 0), 0)
@@ -181,6 +186,22 @@ export default function SupplierPrint() {
     const det = details[r.id]
     return s + Number(det?.qty_in_kg ?? 0)
   }, 0)
+
+  const cashPaymentById = new Map<string, typeof rowsWithBalance[0]>()
+  const autoAdvanceByParentTxnNo = new Map<string, typeof rowsWithBalance[0]>()
+  rowsWithBalance.forEach(r => {
+    if (r.entry_type === 'cash_purchase_payment') cashPaymentById.set(r.id, r)
+    if (r.entry_type === 'supplier_advance' && r.description) {
+      const m = r.description.match(/\(([A-Z]+-\d{8}-\d{4})\s+এর\s+বিপরীতে\)/)
+      if (m) autoAdvanceByParentTxnNo.set(m[1], r)
+    }
+  })
+  function isGroupedSubRow(r: typeof rowsWithBalance[0]): boolean {
+    if (r.entry_type === 'cash_purchase_payment') return true
+    if (r.entry_type === 'supplier_advance' && r.description) return /Auto:.*এর বিপরীতে/.test(r.description)
+    return false
+  }
+  const logicalTxnCount = rowsWithBalance.filter(r => !isGroupedSubRow(r) && r.entry_type !== 'opening_due' && r.entry_type !== 'opening_balance').length
 
   const datedRows = rows.filter(r => r.entry_type !== 'opening_balance' && r.entry_type !== 'opening_due')
   const firstDate = datedRows[0]?.entry_date ?? null
@@ -321,7 +342,7 @@ export default function SupplierPrint() {
           </div>
           <div className="meta-right">
             <div>মুদ্রণ তারিখ: {printDate}</div>
-            <div>মোট এন্ট্রি: {rows.length}টি</div>
+            <div>মোট এন্ট্রি: {logicalTxnCount}টি</div>
           </div>
         </div>
 
@@ -341,7 +362,7 @@ export default function SupplierPrint() {
           </div>
           <div className="summary-cell">
             <div className="sc-label">মোট পরিশোধ</div>
-            <div className="sc-value">৳ {fmt(totalPayments)}</div>
+            <div className="sc-value">৳ {fmt(totalActualPayment)}</div>
           </div>
           {pendingKg > 0 && (
             <div className="summary-cell pending" style={{ gridColumn: '1 / 3' }}>
@@ -350,7 +371,9 @@ export default function SupplierPrint() {
             </div>
           )}
           <div className="summary-cell highlight" style={{ gridColumn: pendingKg > 0 ? '3 / 5' : '3 / 5' }}>
-            <div className="sc-label">বর্তমান বকেয়া</div>
+            <div className="sc-label">
+              {confirmedBalance < 0 ? 'বর্তমান অগ্রিম' : confirmedBalance === 0 ? 'সম্পূর্ণ পরিশোধিত' : 'বর্তমান দেনা'}
+            </div>
             <div className="sc-value">৳ {fmt(Math.abs(confirmedBalance))}</div>
           </div>
         </div>
@@ -378,9 +401,12 @@ export default function SupplierPrint() {
               let serial = 0
               let prevMonth = ''
               return rowsWithBalance.map((r, idx) => {
+                // Skip grouped sub-rows — shown inline in parent purchase row
+                if (isGroupedSubRow(r)) return null
+
                 const isOpening  = r.entry_type === 'opening_balance' || r.entry_type === 'opening_due'
                 const isPending  = r.rate_status === 'pending'
-                const isPurchase = r.entry_type === 'purchase'
+                const isPurchase = r.entry_type === 'purchase' || r.entry_type === 'material_purchase'
                 const det        = details[r.id]
                 const qty        = det?.qty_in_kg ?? null
                 const rate       = det?.rate ?? null
@@ -388,11 +414,21 @@ export default function SupplierPrint() {
                 const isDebit    = Number(r.debit) > 0
                 const bal        = r.running_balance
 
+                // Linked sub-rows for purchase rows
+                const linkedCashPay = isPurchase ? cashPaymentById.get(r.id) : null
+                const linkedAutoAdv = isPurchase ? autoAdvanceByParentTxnNo.get(r.txn_no) : null
+
                 if (!isOpening) serial++
 
                 const month = r.entry_date ? new Date(r.entry_date).toLocaleDateString('bn-BD', { month: 'long', year: 'numeric' }) : ''
                 const showMonth = !isOpening && month !== prevMonth
                 if (!isOpening) prevMonth = month
+
+                // Build inline remarks for linked payments
+                const linkedParts: string[] = []
+                if (linkedCashPay) linkedParts.push(`নগদ পরিশোধ: ৳${fmt(linkedCashPay.credit)}`)
+                if (linkedAutoAdv) linkedParts.push(`অগ্রিম: ৳${fmt(linkedAutoAdv.credit)}`)
+                const linkedRemark = linkedParts.length > 0 ? linkedParts.join(' | ') : null
 
                 return [
                   showMonth && (
@@ -434,7 +470,9 @@ export default function SupplierPrint() {
                     <td style={{ fontSize: '6.5pt' }}>
                       {isPurchase && isPending
                         ? <><span className="pending-badge">রেট বাকি</span>{r.description ? ' ' + r.description : ''}</>
-                        : r.description || null}
+                        : linkedRemark
+                          ? <><span style={{ color: '#065f46' }}>{linkedRemark}</span>{r.description ? <><br />{r.description}</> : null}</>
+                          : r.description || null}
                     </td>
                   </tr>
                 ].filter(Boolean)
@@ -447,7 +485,7 @@ export default function SupplierPrint() {
               <td style={{ textAlign: 'right' }}>{fmt(totalKg, 1)}</td>
               <td />
               <td style={{ textAlign: 'right' }}>{fmt(confirmedPurchaseAmt)}</td>
-              <td style={{ textAlign: 'right' }}>{fmt(totalPayments)}</td>
+              <td style={{ textAlign: 'right' }}>{fmt(totalActualPayment)}</td>
               <td style={{ textAlign: 'right' }}>{totalDiscounts > 0 ? fmt(totalDiscounts) : '—'}</td>
               <td style={{ textAlign: 'right' }}>{fmt(Math.abs(confirmedBalance))}</td>
               <td />
@@ -465,7 +503,9 @@ export default function SupplierPrint() {
         {/* Closing balance */}
         <div className="closing">
           <div>
-            <div className="closing-label">বর্তমান বকেয়া</div>
+            <div className="closing-label">
+              {confirmedBalance < 0 ? 'বর্তমান অগ্রিম' : confirmedBalance === 0 ? 'সম্পূর্ণ পরিশোধিত' : 'বর্তমান দেনা'}
+            </div>
             {pendingKg > 0 && <div style={{ fontSize: '7.5pt', color: '#92400e', marginTop: 2 }}>রেট নির্ধারণ বাকি: {fmt(pendingKg, 1)} কেজি</div>}
             {confirmedBalance === 0 && pendingKg === 0 && <div style={{ fontSize: '7.5pt', color: '#059669' }}>✅ সম্পূর্ণ পরিশোধিত</div>}
             {confirmedBalance !== 0 && (

@@ -176,9 +176,10 @@ export default function SupplierDetail() {
   const pendingRows    = purchaseRows.filter(r => r.rate_status === 'pending')
   const confirmedRows  = purchaseRows.filter(r => r.rate_status !== 'pending')
 
-  const totalPayments  = rows.filter(r => r.entry_type === 'purchase_payment' || r.entry_type === 'cash_purchase_payment').reduce((s, r) => s + Number(r.credit ?? 0), 0)
   const totalDiscounts = rows.filter(r => r.entry_type === 'purchase_discount').reduce((s, r) => s + Number(r.credit ?? 0), 0)
-  const totalAdvance   = rows.filter(r => r.entry_type === 'supplier_advance').reduce((s, r) => s + Number(r.credit ?? 0), 0)
+  const totalActualPayment = rows
+    .filter(r => ['purchase_payment', 'cash_purchase_payment', 'supplier_advance'].includes(r.entry_type))
+    .reduce((s, r) => s + Number(r.credit ?? 0), 0)
   const totalCredit    = rows.reduce((s, r) => s + Number(r.credit ?? 0), 0)
 
   // Confirmed debit: exclude pending purchases (their debit is 0 in the view, so this is correct)
@@ -190,7 +191,7 @@ export default function SupplierDetail() {
   // The true payable balance based only on finalized amounts
   const confirmedBalance = confirmedDebit - totalCredit
 
-  const totalKg = Object.values(details).reduce((s, d) => s + Number(d.qty_in_kg ?? 0), 0)
+  const totalKg = purchaseRows.reduce((s, r) => s + Number(details[r.id]?.qty_in_kg ?? 0), 0)
   const pendingKg = pendingRows.reduce((s, r) => {
     const det = details[r.id]
     return s + Number(det?.qty_in_kg ?? 0)
@@ -431,9 +432,13 @@ export default function SupplierDetail() {
               {/* 2×2 stat grid */}
               <div className="grid grid-cols-2 gap-2 mb-3">
                 <StatTile label="মোট ক্রয় (নির্ধারিত)"  value={formatBDT(confirmedPurchaseAmt)} sub={totalKg > 0 ? `${fmtNum(totalKg)} কেজি` : undefined} color="text-red-200" />
-                <StatTile label="মোট পরিশোধ"             value={formatBDT(totalPayments)}  color="text-green-200" />
+                <StatTile label="মোট পরিশোধ"             value={formatBDT(totalActualPayment)}  color="text-green-200" />
                 <StatTile label="ক্রয় ছাড়"               value={totalDiscounts > 0 ? formatBDT(totalDiscounts) : '—'} color="text-purple-200" />
-                <StatTile label="অগ্রিম"                  value={totalAdvance > 0 ? formatBDT(totalAdvance) : '—'}    color="text-blue-200" />
+                <StatTile
+                  label={confirmedBalance < 0 ? 'বর্তমান অগ্রিম' : 'বর্তমান দেনা'}
+                  value={confirmedBalance !== 0 ? formatBDT(Math.abs(confirmedBalance)) : '—'}
+                  color={confirmedBalance < 0 ? 'text-blue-200' : 'text-red-200'}
+                />
               </div>
 
               {/* Meta row */}
@@ -742,9 +747,8 @@ export default function SupplierDetail() {
               <p className="text-xs text-gray-500 font-semibold mb-3">সমাপনী হিসাব</p>
               <div className="space-y-1.5 mb-3">
                 <CalcRow label="মোট ক্রয় (নির্ধারিত)" value={formatBDT(confirmedPurchaseAmt)} valueClass="text-red-700 font-bold" />
-                <CalcRow label="মোট পরিশোধ"             value={`− ${formatBDT(totalPayments)}`}  valueClass="text-green-700 font-semibold" />
+                <CalcRow label="মোট পরিশোধ"             value={`− ${formatBDT(totalActualPayment)}`}  valueClass="text-green-700 font-semibold" />
                 {totalDiscounts > 0 && <CalcRow label="ক্রয় ছাড়" value={`− ${formatBDT(totalDiscounts)}`} valueClass="text-purple-700 font-semibold" />}
-                {totalAdvance   > 0 && <CalcRow label="অগ্রিম"    value={`− ${formatBDT(totalAdvance)}`}   valueClass="text-blue-700 font-semibold" />}
                 {hasPending && (
                   <div className="bg-amber-100 rounded-lg px-3 py-2 mt-1">
                     <CalcRow label={`রেট বাকি (${pendingRows.length}টি এন্ট্রি)`} value={`${fmtNum(pendingKg)} কেজি`} valueClass="text-amber-700 font-bold" labelClass="text-amber-800 font-semibold" />
