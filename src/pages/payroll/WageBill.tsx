@@ -4,6 +4,7 @@ import { supabase } from '../../supabase'
 import { formatBDT } from '../../utils/formatBDT'
 import { exportToExcelMultiSheet } from '../../utils/exportUtils'
 import MobileLayout from '../../components/layout/MobileLayout'
+import { useAuth } from '../../contexts/AuthContext'
 
 // ── date helpers ────────────────────────────────────────────
 function todayDhaka(): string {
@@ -110,8 +111,13 @@ function emptySummary(): Summary {
   }
 }
 
+interface PayAccount { id: string; name: string; type: string }
+interface BulkPayWorker { worker_id: string; party_id: string; worker_name: string; week_start: string; week_end: string; outstanding: number; selected: boolean }
+
 export default function WageBill() {
   const navigate = useNavigate()
+  const { profile } = useAuth()
+  const isAdmin = profile?.role === 'super_admin' || profile?.role === 'admin'
 
   // ── date range state ──────────────────────────────────────
   const today = todayDhaka()
@@ -127,6 +133,15 @@ export default function WageBill() {
   const [rows, setRows] = useState<WageBillRow[]>([])
   const [loading, setLoading] = useState(false)
   const printRef = useRef<HTMLDivElement>(null)
+
+  // ── Bulk pay state ────────────────────────────────────────
+  const [showPayModal, setShowPayModal] = useState(false)
+  const [payAccounts, setPayAccounts] = useState<PayAccount[]>([])
+  const [payAccountId, setPayAccountId] = useState('')
+  const [payDate, setPayDate] = useState(today)
+  const [bulkWorkers, setBulkWorkers] = useState<BulkPayWorker[]>([])
+  const [paying, setPaying] = useState(false)
+  const [payToast, setPayToast] = useState<string | null>(null)
 
   // ── derive range from mode ────────────────────────────────
   function applyMode(m: DateMode) {
@@ -305,6 +320,75 @@ export default function WageBill() {
     window.print()
   }
 
+  // ── Bulk pay ──────────────────────────────────────────────
+  async function openPayModal() {
+    // Fetch payment accounts
+    const { data: accs } = await supabase
+      .from('payment_accounts')
+      .select('id, name, type')
+      .eq('status', 'active')
+      .order('name')
+    setPayAccounts((accs ?? []) as PayAccount[])
+    setPayAccountId((accs?.[0]?.id) ?? '')
+    setPayDate(today)
+
+    // Build unpaid workers list — fetch party_id from workers table
+    const unpaid = rows.filter(r => r.outstanding > 0.01)
+    if (unpaid.length === 0) return
+
+    const workerIds = [...new Set(unpaid.map(r => r.worker_id))]
+    const { data: wData } = await supabase
+      .from('workers')
+      .select('id, party_id')
+      .in('id', workerIds)
+    const partyMap = Object.fromEntries((wData ?? []).map((w: any) => [w.id, w.party_id]))
+
+    setBulkWorkers(unpaid.map(r => ({
+      worker_id: r.worker_id,
+      party_id: partyMap[r.worker_id] ?? '',
+      worker_name: r.worker_name,
+      week_start: r.week_start,
+      week_end: r.week_end,
+      outstanding: r.outstanding,
+      selected: true,
+    })))
+    setShowPayModal(true)
+  }
+
+  async function confirmBulkPay() {
+    if (!payAccountId) return
+    const toPay = bulkWorkers.filter(w => w.selected && w.party_id)
+    if (toPay.length === 0) return
+    setPaying(true)
+
+    const inserts = toPay.map(w => ({
+      entry_date: payDate,
+      entry_type: 'wage_payment',
+      party_id: w.party_id,
+      amount_input: Math.round(w.outstanding * 100) / 100,
+      payment_account_id: payAccountId,
+      reference: `${w.week_start}/${w.week_end}`,
+      description: `সাপ্তাহিক মজুরি — ${w.worker_name} (${fmtDate(w.week_start)} – ${fmtDate(w.week_end)})`,
+      created_by: profile!.id,
+      status: 'posted',
+    }))
+
+    const { error } = await supabase.from('transactions').insert(inserts)
+    setPaying(false)
+    if (error) {
+      setPayToast('পরিশোধ ব্যর্থ হয়েছে: ' + error.message)
+      setTimeout(() => setPayToast(null), 4000)
+      return
+    }
+    setShowPayModal(false)
+    setPayToast(`${toPay.length} জন শ্রমিককে সফলভাবে পরিশোধ করা হয়েছে`)
+    setTimeout(() => setPayToast(null), 4000)
+    load(rangeStart, rangeEnd, section)
+  }
+
+  const bulkTotal = bulkWorkers.filter(w => w.selected).reduce((s, w) => s + w.outstanding, 0)
+  const unpaidCount = rows.filter(r => r.outstanding > 0.01).length
+
   // ── Render ────────────────────────────────────────────────
   const sections = section === 'ALL'
     ? ['GI_PRODUCTION', 'BHATTI', 'ADMIN', 'অজানা']
@@ -468,7 +552,7 @@ export default function WageBill() {
         </div>
 
         {/* ── Action buttons ── */}
-        <div className="bg-white border-b border-gray-200 px-3 py-2 flex gap-2 print:hidden">
+        <div className="bg-white border-b border-gray-200 px-3 py-2 flex gap-2 print:hidden flex-wrap">
           <button onClick={() => navigate(`/entry/daily-attendance`)}
             className="flex items-center gap-1.5 px-3 py-1.5 bg-green-600 text-white text-xs font-medium rounded-lg active:opacity-80">
             <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth={2.5} viewBox="0 0 24 24">
@@ -476,6 +560,15 @@ export default function WageBill() {
             </svg>
             হাজিরা
           </button>
+          {isAdmin && unpaidCount > 0 && (
+            <button onClick={openPayModal}
+              className="flex items-center gap-1.5 px-3 py-1.5 bg-blue-700 text-white text-xs font-semibold rounded-lg active:opacity-80">
+              <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth={2.5} viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" d="M17 9V7a5 5 0 00-10 0v2M5 9h14l1 11H4L5 9z" />
+              </svg>
+              সবার বকেয়া পরিশোধ ({unpaidCount} জন)
+            </button>
+          )}
           <button onClick={exportExcel}
             className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-600 text-white text-xs font-medium rounded-lg active:opacity-80">
             Excel
@@ -664,6 +757,99 @@ export default function WageBill() {
           </div>
         )}
       </div>
+
+      {/* ── Bulk Pay Modal ── */}
+      {showPayModal && (
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/40 print:hidden">
+          <div className="bg-white w-full max-w-md rounded-t-3xl sm:rounded-2xl shadow-2xl max-h-[90vh] flex flex-col">
+            {/* Modal header */}
+            <div className="flex items-center justify-between px-4 py-4 border-b border-gray-100">
+              <div>
+                <p className="font-bold text-gray-800">সাপ্তাহিক মজুরি পরিশোধ</p>
+                <p className="text-xs text-gray-500 mt-0.5">{fmtWeek(rangeStart)}</p>
+              </div>
+              <button onClick={() => setShowPayModal(false)}
+                className="w-8 h-8 flex items-center justify-center rounded-full bg-gray-100 text-gray-500 active:bg-gray-200">
+                ✕
+              </button>
+            </div>
+
+            {/* Account + date */}
+            <div className="px-4 py-3 border-b border-gray-100 space-y-2">
+              <div>
+                <label className="text-xs text-gray-500 font-medium">পেমেন্ট অ্যাকাউন্ট</label>
+                <select className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm mt-1 bg-white"
+                  value={payAccountId}
+                  onChange={e => setPayAccountId(e.target.value)}>
+                  {payAccounts.map(a => (
+                    <option key={a.id} value={a.id}>{a.name} ({a.type === 'cash' ? 'নগদ' : 'ব্যাংক'})</option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="text-xs text-gray-500 font-medium">তারিখ</label>
+                <input type="date" className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm mt-1"
+                  value={payDate}
+                  onChange={e => setPayDate(e.target.value)} />
+              </div>
+            </div>
+
+            {/* Worker list */}
+            <div className="flex-1 overflow-y-auto px-4 py-2">
+              <p className="text-[10px] text-gray-400 uppercase tracking-wide mb-2">শ্রমিক তালিকা — আনচেক করলে বাদ যাবে</p>
+              <div className="space-y-1">
+                {bulkWorkers.map((w, i) => (
+                  <label key={`${w.worker_id}-${w.week_start}`}
+                    className="flex items-center gap-3 p-2 rounded-xl hover:bg-gray-50 cursor-pointer">
+                    <input type="checkbox" className="w-4 h-4 accent-blue-700"
+                      checked={w.selected}
+                      onChange={e => {
+                        const updated = [...bulkWorkers]
+                        updated[i] = { ...w, selected: e.target.checked }
+                        setBulkWorkers(updated)
+                      }} />
+                    <div className="flex-1 min-w-0">
+                      <p className="text-sm font-semibold text-gray-800 truncate">{w.worker_name}</p>
+                      <p className="text-[10px] text-gray-400">{fmtDate(w.week_start)} – {fmtDate(w.week_end)}</p>
+                    </div>
+                    <span className={`text-sm font-bold ${w.selected ? 'text-blue-700' : 'text-gray-300'}`}>
+                      {formatBDT(w.outstanding)}
+                    </span>
+                  </label>
+                ))}
+              </div>
+            </div>
+
+            {/* Footer */}
+            <div className="px-4 py-4 border-t border-gray-100 bg-gray-50 rounded-b-2xl">
+              <div className="flex items-center justify-between mb-3">
+                <span className="text-sm text-gray-600">
+                  মোট ({bulkWorkers.filter(w => w.selected).length} জন)
+                </span>
+                <span className="text-lg font-bold text-blue-800">{formatBDT(bulkTotal)}</span>
+              </div>
+              <div className="flex gap-2">
+                <button onClick={() => setShowPayModal(false)}
+                  className="flex-1 py-2.5 bg-gray-100 text-gray-700 rounded-xl text-sm font-semibold active:opacity-80">
+                  বাতিল
+                </button>
+                <button onClick={confirmBulkPay}
+                  disabled={paying || bulkWorkers.filter(w => w.selected).length === 0 || !payAccountId}
+                  className="flex-1 py-2.5 bg-blue-700 text-white rounded-xl text-sm font-bold disabled:opacity-50 active:opacity-80">
+                  {paying ? 'পরিশোধ হচ্ছে...' : 'নিশ্চিত করুন'}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ── Toast ── */}
+      {payToast && (
+        <div className="fixed bottom-20 left-1/2 -translate-x-1/2 z-50 bg-gray-900 text-white text-xs px-4 py-2.5 rounded-xl shadow-lg print:hidden">
+          {payToast}
+        </div>
+      )}
     </MobileLayout>
   )
 }
