@@ -35,7 +35,7 @@ const PAY_LABELS: Record<string, string> = {
 
 const BLANK_WORKER = {
   party_id: '', designation: '', pay_type: 'weekly', team: '', status: 'active',
-  section: '', default_duty_minutes: 480, joining_date: '', overtime_rate_multiplier: 1.5,
+  section: '', default_duty_minutes: 480, joining_date: '', overtime_rate_multiplier: 1.0,
 }
 // Initial salary form for new worker registration
 const BLANK_INIT_SALARY = {
@@ -51,7 +51,7 @@ const SECTION_OPTIONS = [
   { value: 'BHATTI', label: 'ভাট্টি' },
   { value: 'ADMIN', label: 'অ্যাডমিন' },
 ]
-const BLANK_SALARY = { effective_from: '', salary: 0, work_days_per_week: 6, paid_days_per_week: 6 }
+const BLANK_SALARY = { effective_from: '', salary: 0, work_days_per_week: 6, paid_days_per_week: 6, overtime_rate_multiplier: 1.0 }
 
 interface Toast { message: string; type: 'success' | 'error' }
 
@@ -112,11 +112,11 @@ function WorkerFormFields({ form, setForm, parties }: {
         <div>
           <label className="text-xs text-gray-500 font-medium">ওভারটাইম গুণক</label>
           <select className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm mt-1 bg-white"
-            value={(form as typeof BLANK_WORKER).overtime_rate_multiplier ?? 1.5}
+            value={(form as typeof BLANK_WORKER).overtime_rate_multiplier ?? 1.0}
             onChange={e => setForm({ ...form, overtime_rate_multiplier: parseFloat(e.target.value) } as typeof BLANK_WORKER)}>
-            <option value="1.0">১× (সমান)</option>
+            <option value="1.0">১× (ডিফল্ট)</option>
             <option value="1.25">১.২৫×</option>
-            <option value="1.5">১.৫× (ডিফল্ট)</option>
+            <option value="1.5">১.৫×</option>
             <option value="2.0">২× (দ্বিগুণ)</option>
           </select>
         </div>
@@ -143,10 +143,11 @@ function WorkerFormFields({ form, setForm, parties }: {
 }
 
 // ── Initial salary widget (shown only on new worker form) ────────────────────
-function InitialSalaryFields({ form, setForm, defaultDutyMinutes }: {
+function InitialSalaryFields({ form, setForm, defaultDutyMinutes, otMultiplier }: {
   form: typeof BLANK_INIT_SALARY
   setForm: (f: typeof BLANK_INIT_SALARY) => void
   defaultDutyMinutes: number
+  otMultiplier?: number
 }) {
   const workDays = form.work_days_per_week || 6
   const dailyNum = parseFloat(form.daily_wage)
@@ -157,7 +158,8 @@ function InitialSalaryFields({ form, setForm, defaultDutyMinutes }: {
   const resolvedWeekly = hasDaily ? dailyNum * workDays : (hasWeekly ? weeklyNum : 0)
   const resolvedDaily  = hasWeekly ? weeklyNum / workDays : (hasDaily ? dailyNum : 0)
   const hourlyRate     = resolvedDaily / (defaultDutyMinutes / 60)
-  const otRate15       = hourlyRate * 1.5
+  const mult           = otMultiplier ?? 1.0
+  const otRate15       = hourlyRate * mult
 
   return (
     <div className="border-t border-gray-100 mt-3 pt-3">
@@ -202,7 +204,7 @@ function InitialSalaryFields({ form, setForm, defaultDutyMinutes }: {
             <p className="text-xs font-bold text-blue-800">৳{hourlyRate.toFixed(1)}</p>
           </div>
           <div>
-            <p className="text-[10px] text-gray-500">OT (১.৫×)</p>
+            <p className="text-[10px] text-gray-500">OT ({mult}×)</p>
             <p className="text-xs font-bold text-orange-700">৳{otRate15.toFixed(1)}</p>
           </div>
         </div>
@@ -322,13 +324,14 @@ export default function WorkerMaster() {
       : (!isNaN(daily) && daily > 0 ? daily * initSalary.work_days_per_week : 0)
     if (resolvedWeekly > 0 && initSalary.effective_from && workerData) {
       await supabase.from('salary_history').insert({
-        worker_id:          workerData.id,
-        effective_from:     initSalary.effective_from,
-        salary:             resolvedWeekly,
-        work_days_per_week: initSalary.work_days_per_week,
-        paid_days_per_week: initSalary.work_days_per_week,
-        revision_type:      'initial',
-        created_by:         profile!.id,
+        worker_id:               workerData.id,
+        effective_from:          initSalary.effective_from,
+        salary:                  resolvedWeekly,
+        work_days_per_week:      initSalary.work_days_per_week,
+        paid_days_per_week:      initSalary.work_days_per_week,
+        overtime_rate_multiplier: (newForm as typeof BLANK_WORKER).overtime_rate_multiplier ?? 1.0,
+        revision_type:           'initial',
+        created_by:              profile!.id,
       })
     }
 
@@ -369,6 +372,7 @@ export default function WorkerMaster() {
       salary: editSalaryForm.salary,
       work_days_per_week: editSalaryForm.work_days_per_week,
       paid_days_per_week: editSalaryForm.paid_days_per_week,
+      overtime_rate_multiplier: editSalaryForm.overtime_rate_multiplier,
     }).eq('id', editSalaryId)
     setSavingSalary(false)
     if (error) { showToast('আপডেট ব্যর্থ হয়েছে', 'error'); return }
@@ -385,6 +389,7 @@ export default function WorkerMaster() {
       salary: newSalaryForm.salary,
       work_days_per_week: newSalaryForm.work_days_per_week,
       paid_days_per_week: newSalaryForm.paid_days_per_week,
+      overtime_rate_multiplier: newSalaryForm.overtime_rate_multiplier,
       created_by: profile!.id,
     })
     setSavingSalary(false)
@@ -448,6 +453,7 @@ export default function WorkerMaster() {
               form={initSalary}
               setForm={setInitSalary}
               defaultDutyMinutes={(newForm as typeof BLANK_WORKER).default_duty_minutes || 480}
+              otMultiplier={(newForm as typeof BLANK_WORKER).overtime_rate_multiplier ?? 1.0}
             />
             <div className="flex gap-2 mt-4">
               <button onClick={handleCreate} disabled={saving}
@@ -557,6 +563,17 @@ export default function WorkerMaster() {
                                 onChange={e => setNewSalaryForm(f => ({ ...f, paid_days_per_week: Number(e.target.value) }))} />
                             </div>
                           </div>
+                          <div>
+                            <label className="text-xs text-gray-500 font-medium">ওভারটাইম গুণক</label>
+                            <select className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm mt-1 bg-white"
+                              value={newSalaryForm.overtime_rate_multiplier}
+                              onChange={e => setNewSalaryForm(f => ({ ...f, overtime_rate_multiplier: parseFloat(e.target.value) }))}>
+                              <option value="1.0">১× (ডিফল্ট)</option>
+                              <option value="1.25">১.২৫×</option>
+                              <option value="1.5">১.৫×</option>
+                              <option value="2.0">২× (দ্বিগুণ)</option>
+                            </select>
+                          </div>
                         </div>
                         <div className="flex gap-2 mt-3">
                           <button onClick={() => handleAddSalary(w.id)} disabled={savingSalary}
@@ -605,6 +622,17 @@ export default function WorkerMaster() {
                                       onChange={e => setEditSalaryForm(f => ({ ...f, paid_days_per_week: Number(e.target.value) }))} />
                                   </div>
                                 </div>
+                                <div>
+                                  <label className="text-xs text-gray-500 font-medium">ওভারটাইম গুণক</label>
+                                  <select className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm mt-1 bg-white"
+                                    value={editSalaryForm.overtime_rate_multiplier}
+                                    onChange={e => setEditSalaryForm(f => ({ ...f, overtime_rate_multiplier: parseFloat(e.target.value) }))}>
+                                    <option value="1.0">১× (ডিফল্ট)</option>
+                                    <option value="1.25">১.২৫×</option>
+                                    <option value="1.5">১.৫×</option>
+                                    <option value="2.0">২× (দ্বিগুণ)</option>
+                                  </select>
+                                </div>
                                 <div className="flex gap-2 mt-1">
                                   <button onClick={() => handleUpdateSalary(w.id)} disabled={savingSalary}
                                     className="flex-1 bg-blue-700 text-white rounded-xl py-2 text-sm font-semibold disabled:opacity-60 active:opacity-80">
@@ -627,7 +655,7 @@ export default function WorkerMaster() {
                                   <p className="text-xs text-gray-400">{s.effective_from} থেকে · {s.work_days_per_week} দিন/সপ্তাহ</p>
                                 </div>
                                 {isSuperAdmin && (
-                                  <button onClick={() => { setEditSalaryId(s.id); setEditSalaryForm({ effective_from: s.effective_from, salary: s.salary, work_days_per_week: s.work_days_per_week, paid_days_per_week: s.paid_days_per_week }) }}
+                                  <button onClick={() => { setEditSalaryId(s.id); setEditSalaryForm({ effective_from: s.effective_from, salary: s.salary, work_days_per_week: s.work_days_per_week, paid_days_per_week: s.paid_days_per_week, overtime_rate_multiplier: (s as any).overtime_rate_multiplier ?? 1.0 }) }}
                                     className="ml-2 px-3 py-1 bg-gray-100 rounded-lg text-xs font-medium text-gray-600 active:opacity-70">
                                     সম্পাদনা
                                   </button>
