@@ -311,19 +311,19 @@ GRANT SELECT ON v_material_stock     TO authenticated;
 GRANT SELECT ON v_production_daily   TO authenticated;
 GRANT SELECT ON v_production_monthly TO authenticated;
 
--- ── 9. Seed — Factory-provided Zinc standards (draft, needs approval) ─────────
+-- ── 9. Seed — Factory-provided Zinc standards (approved) ─────────────────────
 -- Wire Size 10: 700g zinc per 50 KG output
 INSERT INTO consumption_standards
   (wire_size, reference_output_kg, zinc_grams, lead_grams, status, change_reason, effective_from, review_interval)
 VALUES
-  ('10', 50, 700,  NULL, 'draft', 'Factory baseline standard — awaiting approval', CURRENT_DATE, '6_months')
+  ('10', 50, 700,  NULL, 'approved', 'Factory baseline standard', CURRENT_DATE, '6_months')
 ON CONFLICT DO NOTHING;
 
 -- Wire Size 12: 1000g zinc per 50 KG output
 INSERT INTO consumption_standards
   (wire_size, reference_output_kg, zinc_grams, lead_grams, status, change_reason, effective_from, review_interval)
 VALUES
-  ('12', 50, 1000, NULL, 'draft', 'Factory baseline standard — awaiting approval', CURRENT_DATE, '6_months')
+  ('12', 50, 1000, NULL, 'approved', 'Factory baseline standard', CURRENT_DATE, '6_months')
 ON CONFLICT DO NOTHING;
 
 -- Wire Size 14: Not configured — do NOT invent values
@@ -333,5 +333,14 @@ ON CONFLICT DO NOTHING;
 INSERT INTO consumption_standards
   (wire_size, reference_output_kg, zinc_grams, lead_grams, status, change_reason, effective_from, review_interval)
 VALUES
-  ('16', 50, 1700, NULL, 'draft', 'Factory baseline standard — awaiting approval', CURRENT_DATE, '6_months')
+  ('16', 50, 1700, NULL, 'approved', 'Factory baseline standard', CURRENT_DATE, '6_months')
 ON CONFLICT DO NOTHING;
+
+-- If standards were previously inserted as draft, approve them now
+UPDATE consumption_standards
+SET
+  status      = 'approved',
+  approved_at = now()
+WHERE status    = 'draft'
+  AND wire_size IN ('10', '12', '16')
+  AND zinc_grams IS NOT NULL;
