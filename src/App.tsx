@@ -69,6 +69,9 @@ import InstallPrompt from './components/InstallPrompt'
 import HelpCenter from './pages/help/HelpCenter'
 import ConsumptionStandards from './pages/admin/ConsumptionStandards'
 import DocumentCenter from './pages/admin/DocumentCenter'
+import SalesReturnForm from './pages/entry/SalesReturnForm'
+import PurchaseReturnForm from './pages/entry/PurchaseReturnForm'
+import ReturnsList from './pages/returns/ReturnsList'
 import AuditLog from './pages/admin/AuditLog'
 import ApprovalCenter from './pages/admin/ApprovalCenter'
 import IntegrityCheck from './pages/admin/IntegrityCheck'
@@ -140,6 +143,9 @@ export default function App() {
           <Route path="/entry/daily-attendance"  element={<ProtectedRoute><ModuleRoute modules="workers_payroll"><DailyAttendance /></ModuleRoute></ProtectedRoute>} />
           <Route path="/entry/outside-labour"    element={<ProtectedRoute><ModuleRoute modules="outside_labour"><OutsideLabourForm /></ModuleRoute></ProtectedRoute>} />
           <Route path="/entry/trip"              element={<ProtectedRoute><ModuleRoute modules="trips"><TripForm /></ModuleRoute></ProtectedRoute>} />
+          <Route path="/entry/sales-return"      element={<ProtectedRoute><ModuleRoute modules={['cashbook','customers']}><SalesReturnForm /></ModuleRoute></ProtectedRoute>} />
+          <Route path="/entry/purchase-return"   element={<ProtectedRoute><ModuleRoute modules={['cashbook','suppliers']}><PurchaseReturnForm /></ModuleRoute></ProtectedRoute>} />
+          <Route path="/returns"                 element={<ProtectedRoute><ModuleRoute modules={['cashbook','customers','suppliers']}><ReturnsList /></ModuleRoute></ProtectedRoute>} />
           <Route path="/ledger/cashbook"         element={<ProtectedRoute><ModuleRoute modules="cashbook"><CashbookList /></ModuleRoute></ProtectedRoute>} />
           <Route path="/ledger/cashbook-report"  element={<ProtectedRoute><ModuleRoute modules="cashbook"><CashbookReport /></ModuleRoute></ProtectedRoute>} />
           <Route path="/ledger/suppliers"        element={<ProtectedRoute><ModuleRoute modules="suppliers"><SupplierList /></ModuleRoute></ProtectedRoute>} />

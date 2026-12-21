@@ -41,6 +41,8 @@ const NAV_SECTIONS: NavSection[] = [
       { label: 'বাইরের শ্রম',        path: '/entry/outside-labour',     icon: '🔧', module: 'outside_labour' },
       { label: 'ট্রিপ',              path: '/entry/trip',               icon: '🚚', module: 'trips' },
       { label: 'ভাট্টি',             path: '/entry/bhatti',             icon: '🔥', module: 'bhatti' },
+      { label: 'বিক্রয় রিটার্ন',    path: '/entry/sales-return',       icon: '↩', module: 'customers' },
+      { label: 'ক্রয় রিটার্ন',      path: '/entry/purchase-return',    icon: '↩', module: 'suppliers' },
     ],
   },
   {
@@ -55,6 +57,7 @@ const NAV_SECTIONS: NavSection[] = [
       { label: 'ভাট্টি মালিক',      path: '/ledger/bhatti-owners',  icon: '🔥', module: 'bhatti' },
       { label: 'ঋণ',               path: '/ledger/loans',          icon: '💳', module: 'loans' },
       { label: 'বিনিয়োগকারী',       path: '/ledger/investors',      icon: '💰', module: 'loans' },
+      { label: 'রিটার্ন তালিকা',    path: '/returns',               icon: '↩', module: 'cashbook' },
     ],
   },
   {
