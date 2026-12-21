@@ -154,9 +154,43 @@ GRANT SELECT ON v_cashbook       TO authenticated;
 GRANT SELECT ON v_cash_position  TO authenticated;
 
 -- =============================================================================
+-- transactions UPDATE RLS — fix super_admin soft-delete
+-- Root cause: transactions_update_admin policy may be missing (never applied
+-- via CLI due to IPv6 restriction). Recreate explicitly + add staff policy.
+-- =============================================================================
+
+DROP POLICY IF EXISTS "transactions_update_admin"     ON transactions;
+DROP POLICY IF EXISTS "transactions_update_staff"     ON transactions;
+DROP POLICY IF EXISTS "transactions_update_superadmin" ON transactions;
+
+-- Admin + super_admin: unrestricted update (soft-delete, rate edits, etc.)
+CREATE POLICY "transactions_update_superadmin"
+  ON transactions FOR UPDATE
+  TO authenticated
+  USING (fn_is_admin(auth.uid()))
+  WITH CHECK (fn_is_admin(auth.uid()));
+
+-- Staff with can_edit: may update own unposted rows only
+CREATE POLICY "transactions_update_staff"
+  ON transactions FOR UPDATE
+  TO authenticated
+  USING (
+    fn_is_active(auth.uid())
+    AND fn_has_permission(auth.uid(), 'cashbook', 'edit')
+    AND created_by = auth.uid()
+    AND COALESCE(status, 'posted') NOT IN ('posted', 'cancelled')
+  )
+  WITH CHECK (
+    fn_is_active(auth.uid())
+    AND fn_has_permission(auth.uid(), 'cashbook', 'edit')
+    AND is_deleted = false
+    AND COALESCE(status, 'posted') NOT IN ('posted', 'cancelled')
+  );
+
+-- =============================================================================
 -- soft_delete_transaction RPC
--- SECURITY DEFINER so it bypasses RLS UPDATE restrictions while still
--- enforcing the admin-only rule and writing to audit_log.
+-- SECURITY DEFINER — bypasses RLS UPDATE restrictions entirely.
+-- Exclusively super_admin. Idempotent. Writes immutable audit record.
 -- =============================================================================
 
 CREATE OR REPLACE FUNCTION soft_delete_transaction(p_txn_id uuid)
@@ -166,15 +200,22 @@ SECURITY DEFINER
 SET search_path = public
 AS $$
 DECLARE
-  v_txn_no text;
+  v_txn_no     text;
+  v_is_deleted bool;
 BEGIN
-  IF NOT fn_is_admin(auth.uid()) THEN
-    RAISE EXCEPTION 'শুধুমাত্র অ্যাডমিন এন্ট্রি মুছতে পারবেন।';
+  IF NOT fn_is_super_admin(auth.uid()) THEN
+    RAISE EXCEPTION 'শুধুমাত্র সুপার অ্যাডমিন এন্ট্রি মুছতে পারবেন।';
   END IF;
-  SELECT txn_no INTO v_txn_no FROM transactions WHERE id = p_txn_id;
+
+  SELECT txn_no, is_deleted INTO v_txn_no, v_is_deleted
+    FROM transactions WHERE id = p_txn_id;
   IF NOT FOUND THEN
     RAISE EXCEPTION 'এন্ট্রি পাওয়া যায়নি: %', p_txn_id;
   END IF;
+
+  -- Idempotency: already deleted → no-op
+  IF v_is_deleted THEN RETURN; END IF;
+
   UPDATE transactions
      SET is_deleted = true,
          deleted_by = auth.uid(),
@@ -182,9 +223,11 @@ BEGIN
          updated_by = auth.uid(),
          updated_at = now()
    WHERE id = p_txn_id;
+
   INSERT INTO audit_log (performed_by, action, target_table, target_id, new_value, note)
   VALUES (auth.uid(), 'soft_delete_txn', 'transactions', p_txn_id,
-    jsonb_build_object('is_deleted', true), v_txn_no || ' মুছে ফেলা হয়েছে');
+    jsonb_build_object('is_deleted', true, 'txn_no', v_txn_no),
+    v_txn_no || ' সুপার অ্যাডমিন কর্তৃক মুছে ফেলা হয়েছে');
 END;
 $$;
 
