@@ -44,21 +44,23 @@ type FilterType = 'all' | 'sale' | 'payment' | 'opening_balance'
 // ── Constants ─────────────────────────────────────────────────────────────────
 
 const ENTRY_TYPE_BN: Record<string, string> = {
-  sale:                'বিক্রয়',
-  customer_collection: 'আদায়',
-  customer_advance:    'অগ্রিম',
-  sales_discount:      'বিক্রয় ছাড়',
-  sales_return:        'বিক্রয় ফেরত',
-  opening_balance:     'প্রারম্ভিক',
+  sale:                 'বিক্রয়',
+  customer_collection:  'আদায়',
+  cash_sale_collection: 'নগদ আদায়',
+  customer_advance:     'অগ্রিম',
+  sales_discount:       'বিক্রয় ছাড়',
+  sales_return:         'বিক্রয় ফেরত',
+  opening_balance:      'প্রারম্ভিক',
 }
 
 const TYPE_STYLE: Record<string, { bg: string; text: string; border: string; accent: string; icon: string }> = {
-  sale:                { bg: 'bg-blue-50',   text: 'text-blue-700',   border: 'border-blue-200',   accent: 'bg-blue-500',   icon: '🛒' },
-  customer_collection: { bg: 'bg-green-50',  text: 'text-green-700',  border: 'border-green-200',  accent: 'bg-green-500',  icon: '💳' },
-  customer_advance:    { bg: 'bg-teal-50',   text: 'text-teal-700',   border: 'border-teal-200',   accent: 'bg-teal-500',   icon: '💰' },
-  sales_discount:      { bg: 'bg-purple-50', text: 'text-purple-700', border: 'border-purple-200', accent: 'bg-purple-500', icon: '🏷️' },
-  sales_return:        { bg: 'bg-orange-50', text: 'text-orange-700', border: 'border-orange-200', accent: 'bg-orange-500', icon: '↩️' },
-  opening_balance:     { bg: 'bg-gray-50',   text: 'text-gray-600',   border: 'border-gray-200',   accent: 'bg-gray-400',   icon: '📂' },
+  sale:                 { bg: 'bg-blue-50',   text: 'text-blue-700',   border: 'border-blue-200',   accent: 'bg-blue-500',   icon: '🛒' },
+  customer_collection:  { bg: 'bg-green-50',  text: 'text-green-700',  border: 'border-green-200',  accent: 'bg-green-500',  icon: '💳' },
+  cash_sale_collection: { bg: 'bg-green-50',  text: 'text-green-700',  border: 'border-green-200',  accent: 'bg-green-500',  icon: '💵' },
+  customer_advance:     { bg: 'bg-teal-50',   text: 'text-teal-700',   border: 'border-teal-200',   accent: 'bg-teal-500',   icon: '💰' },
+  sales_discount:       { bg: 'bg-purple-50', text: 'text-purple-700', border: 'border-purple-200', accent: 'bg-purple-500', icon: '🏷️' },
+  sales_return:         { bg: 'bg-orange-50', text: 'text-orange-700', border: 'border-orange-200', accent: 'bg-orange-500', icon: '↩️' },
+  opening_balance:      { bg: 'bg-gray-50',   text: 'text-gray-600',   border: 'border-gray-200',   accent: 'bg-gray-400',   icon: '📂' },
 }
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
@@ -139,7 +141,7 @@ export default function CustomerDetail() {
   // ── Derived totals ──────────────────────────────────────────────────────────
 
   const totalSales      = rows.filter(r => r.entry_type === 'sale').reduce((s, r) => s + Number(r.debit ?? 0), 0)
-  const totalCollected  = rows.filter(r => r.entry_type === 'customer_collection').reduce((s, r) => s + Number(r.credit ?? 0), 0)
+  const totalCollected  = rows.filter(r => r.entry_type === 'customer_collection' || r.entry_type === 'cash_sale_collection').reduce((s, r) => s + Number(r.credit ?? 0), 0)
   const totalDiscounts  = rows.filter(r => r.entry_type === 'sales_discount').reduce((s, r) => s + Number(r.credit ?? 0), 0)
   const totalAdvance    = rows.filter(r => r.entry_type === 'customer_advance').reduce((s, r) => s + Number(r.credit ?? 0), 0)
   const totalDebit      = rows.reduce((s, r) => s + Number(r.debit  ?? 0), 0)
@@ -164,7 +166,7 @@ export default function CustomerDetail() {
   const filtered = rowsWithBalance.filter(r => {
     if (filter === 'all')             return true
     if (filter === 'sale')            return r.entry_type === 'sale'
-    if (filter === 'payment')         return ['customer_collection', 'customer_advance', 'sales_discount', 'sales_return'].includes(r.entry_type)
+    if (filter === 'payment')         return ['customer_collection', 'cash_sale_collection', 'customer_advance', 'sales_discount', 'sales_return'].includes(r.entry_type)
     if (filter === 'opening_balance') return r.entry_type === 'opening_balance'
     return true
   })

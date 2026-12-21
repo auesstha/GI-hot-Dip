@@ -57,21 +57,27 @@ type FilterType = 'all' | 'purchase' | 'payment' | 'pending' | 'opening_balance'
 // ── Constants ─────────────────────────────────────────────────────────────────
 
 const ENTRY_TYPE_BN: Record<string, string> = {
-  purchase:          'ক্রয়',
-  purchase_payment:  'পরিশোধ',
-  supplier_advance:  'অগ্রিম',
-  purchase_discount: 'ক্রয় ছাড়',
-  opening_balance:   'প্রারম্ভিক',
-  opening_due:       'প্রারম্ভিক',
+  purchase:               'ক্রয়',
+  material_purchase:      'কাঁচামাল ক্রয়',
+  purchase_payment:       'পরিশোধ',
+  cash_purchase_payment:  'নগদ পরিশোধ',
+  supplier_advance:       'অগ্রিম',
+  purchase_discount:      'ক্রয় ছাড়',
+  purchase_return:        'ক্রয় ফেরত',
+  opening_balance:        'প্রারম্ভিক',
+  opening_due:            'প্রারম্ভিক',
 }
 
 const TYPE_STYLE: Record<string, { bg: string; text: string; border: string; icon: string }> = {
-  purchase:          { bg: 'bg-red-50',    text: 'text-red-700',    border: 'border-red-200',    icon: '📦' },
-  purchase_payment:  { bg: 'bg-green-50',  text: 'text-green-700',  border: 'border-green-200',  icon: '💳' },
-  supplier_advance:  { bg: 'bg-blue-50',   text: 'text-blue-700',   border: 'border-blue-200',   icon: '💰' },
-  purchase_discount: { bg: 'bg-purple-50', text: 'text-purple-700', border: 'border-purple-200', icon: '🏷️' },
-  opening_balance:   { bg: 'bg-gray-50',   text: 'text-gray-600',   border: 'border-gray-200',   icon: '📂' },
-  opening_due:       { bg: 'bg-gray-50',   text: 'text-gray-600',   border: 'border-gray-200',   icon: '📂' },
+  purchase:              { bg: 'bg-red-50',    text: 'text-red-700',    border: 'border-red-200',    icon: '📦' },
+  material_purchase:     { bg: 'bg-orange-50', text: 'text-orange-700', border: 'border-orange-200', icon: '🧪' },
+  purchase_payment:      { bg: 'bg-green-50',  text: 'text-green-700',  border: 'border-green-200',  icon: '💳' },
+  cash_purchase_payment: { bg: 'bg-green-50',  text: 'text-green-700',  border: 'border-green-200',  icon: '💵' },
+  supplier_advance:      { bg: 'bg-blue-50',   text: 'text-blue-700',   border: 'border-blue-200',   icon: '💰' },
+  purchase_discount:     { bg: 'bg-purple-50', text: 'text-purple-700', border: 'border-purple-200', icon: '🏷️' },
+  purchase_return:       { bg: 'bg-amber-50',  text: 'text-amber-700',  border: 'border-amber-200',  icon: '↩️' },
+  opening_balance:       { bg: 'bg-gray-50',   text: 'text-gray-600',   border: 'border-gray-200',   icon: '📂' },
+  opening_due:           { bg: 'bg-gray-50',   text: 'text-gray-600',   border: 'border-gray-200',   icon: '📂' },
 }
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
@@ -166,11 +172,11 @@ export default function SupplierDetail() {
 
   // ── Derived totals ──────────────────────────────────────────────────────────
 
-  const purchaseRows   = rows.filter(r => r.entry_type === 'purchase')
+  const purchaseRows   = rows.filter(r => r.entry_type === 'purchase' || r.entry_type === 'material_purchase')
   const pendingRows    = purchaseRows.filter(r => r.rate_status === 'pending')
   const confirmedRows  = purchaseRows.filter(r => r.rate_status !== 'pending')
 
-  const totalPayments  = rows.filter(r => r.entry_type === 'purchase_payment').reduce((s, r) => s + Number(r.credit ?? 0), 0)
+  const totalPayments  = rows.filter(r => r.entry_type === 'purchase_payment' || r.entry_type === 'cash_purchase_payment').reduce((s, r) => s + Number(r.credit ?? 0), 0)
   const totalDiscounts = rows.filter(r => r.entry_type === 'purchase_discount').reduce((s, r) => s + Number(r.credit ?? 0), 0)
   const totalAdvance   = rows.filter(r => r.entry_type === 'supplier_advance').reduce((s, r) => s + Number(r.credit ?? 0), 0)
   const totalCredit    = rows.reduce((s, r) => s + Number(r.credit ?? 0), 0)
@@ -230,8 +236,8 @@ export default function SupplierDetail() {
 
   const filtered = rowsWithBalance.filter(r => {
     if (filter === 'all')             return true
-    if (filter === 'purchase')        return r.entry_type === 'purchase'
-    if (filter === 'payment')         return ['purchase_payment', 'supplier_advance', 'purchase_discount'].includes(r.entry_type)
+    if (filter === 'purchase')        return r.entry_type === 'purchase' || r.entry_type === 'material_purchase'
+    if (filter === 'payment')         return ['purchase_payment', 'cash_purchase_payment', 'supplier_advance', 'purchase_discount', 'purchase_return'].includes(r.entry_type)
     if (filter === 'pending')         return r.rate_status === 'pending'
     if (filter === 'opening_balance') return r.entry_type === 'opening_balance' || r.entry_type === 'opening_due'
     return true

@@ -429,6 +429,25 @@ payments AS (
       AND t.is_deleted = false
       AND t.status NOT IN ('draft', 'cancelled')
 ),
+-- Implicit cash credit: when a purchase was paid at entry time (payment_account_id set),
+-- generate a matching credit so the supplier balance reflects the actual payment.
+-- This covers both 'purchase' and 'material_purchase' paid on the spot.
+cash_purchase_payments AS (
+    SELECT party_id,
+        t.id, t.txn_no, t.entry_date,
+        'cash_purchase_payment'::text AS entry_type,
+        NULL::uuid AS product_id, NULL::text AS product_name,
+        0::numeric AS qty_in_kg, NULL::numeric AS rate,
+        COALESCE(t.amount_input, t.qty_in_kg * COALESCE(t.rate, 0)) - COALESCE(t.discount, 0) AS amount,
+        'credit' AS side,
+        'confirmed'::text AS rate_status,
+        t.description, t.created_at
+    FROM transactions t
+    WHERE t.entry_type IN ('purchase', 'material_purchase')
+      AND t.payment_account_id IS NOT NULL
+      AND t.is_deleted = false
+      AND t.status NOT IN ('draft', 'cancelled')
+),
 discounts AS (
     SELECT party_id,
         t.id, t.txn_no, t.entry_date, t.entry_type,
@@ -444,6 +463,7 @@ discounts AS (
 ),
 all_rows AS (
     SELECT * FROM purchases
+    UNION ALL SELECT * FROM cash_purchase_payments
     UNION ALL SELECT * FROM payments
     UNION ALL SELECT * FROM discounts
 )
@@ -531,8 +551,26 @@ returns AS (
       AND t.is_deleted = false
       AND t.status NOT IN ('draft', 'cancelled')
 ),
+-- Implicit cash credit: when a sale was collected at entry time (payment_account_id set),
+-- generate a matching credit so the customer balance reflects the actual collection.
+cash_sale_collections AS (
+    SELECT party_id,
+        t.id, t.txn_no, t.entry_date,
+        'cash_sale_collection'::text AS entry_type,
+        NULL::uuid AS product_id, NULL::text AS product_name,
+        0::numeric AS qty_kg, NULL::numeric AS rate,
+        COALESCE(t.amount_input, t.qty_out_kg * COALESCE(t.rate, 0)) - COALESCE(t.discount, 0) AS amount,
+        'credit' AS side, 'confirmed'::text AS rate_status,
+        t.description, t.created_at
+    FROM transactions t
+    WHERE t.entry_type = 'sale'
+      AND t.payment_account_id IS NOT NULL
+      AND t.is_deleted = false
+      AND t.status NOT IN ('draft', 'cancelled')
+),
 all_rows AS (
     SELECT * FROM sales
+    UNION ALL SELECT * FROM cash_sale_collections
     UNION ALL SELECT * FROM collections
     UNION ALL SELECT * FROM discounts
     UNION ALL SELECT * FROM returns
