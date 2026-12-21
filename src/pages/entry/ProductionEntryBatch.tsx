@@ -569,59 +569,140 @@ export default function ProductionEntryBatch() {
             </div>
 
             {/* ── Zinc ── */}
-            <div className="bg-indigo-50 border border-indigo-100 rounded-xl p-3 space-y-2">
-              <div className="flex items-center justify-between">
-                <p className="text-[11px] font-bold text-indigo-700">Zinc</p>
-                <div className="flex gap-2">
-                  {item.zincMode === 'manual' && item.zincAutoKg > 0 && (
-                    <button onClick={() => updateItem(item._key, { zincMode: 'auto', zincKg: '' })}
-                      className="text-[10px] text-indigo-600 font-semibold">↺ Auto</button>
+            {(() => {
+              const hasStd = std !== null && std.zinc_grams !== null
+              const isAutoMode = item.zincMode === 'auto'
+              const manualVal  = parseFloat(item.zincKg) || 0
+              const diff       = hasStd ? manualVal - item.zincAutoKg : 0
+              const zincStock  = item.zincMaterialId ? (matStock[item.zincMaterialId] ?? null) : null
+              const afterStock = zincStock !== null ? zincStock - zinc : null
+              return (
+                <div className="bg-indigo-50 border border-indigo-100 rounded-xl p-3 space-y-2">
+                  {/* Header row */}
+                  <div className="flex items-center justify-between">
+                    <p className="text-[11px] font-bold text-indigo-700">Zinc</p>
+                    <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${
+                      hasStd && isAutoMode
+                        ? 'bg-green-100 text-green-700'
+                        : 'bg-orange-100 text-orange-700'
+                    }`}>
+                      {hasStd && isAutoMode ? 'AUTO' : 'MANUAL'}
+                    </span>
+                  </div>
+
+                  {/* AUTO mode: show calculation breakdown */}
+                  {hasStd && isAutoMode && output > 0 && (
+                    <div className="bg-white rounded-lg px-3 py-2 space-y-1 text-[10px]">
+                      <div className="flex justify-between text-gray-500">
+                        <span>উৎপাদন (Production)</span>
+                        <span>{hontorN} Hontor × {hontorW} KG{parseFloat(item.looseKg) > 0 ? ` + ${item.looseKg} KG` : ''} = {fmt(output)} KG</span>
+                      </div>
+                      <div className="flex justify-between text-gray-500">
+                        <span>Standard (Size {std!.wire_size})</span>
+                        <span>{std!.zinc_grams}g / {std!.reference_output_kg} KG</span>
+                      </div>
+                      <div className="flex justify-between font-semibold text-indigo-700 border-t border-indigo-100 pt-1">
+                        <span>Calculated Zinc</span>
+                        <span>{fmt(item.zincAutoKg)} KG</span>
+                      </div>
+                    </div>
                   )}
-                  <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${
-                    item.zincMode === 'auto' ? 'bg-indigo-100 text-indigo-700' : 'bg-orange-100 text-orange-700'}`}>
-                    {item.zincMode === 'auto' ? 'AUTO' : 'MANUAL'}
-                  </span>
+
+                  {/* AUTO mode, standard found but output is 0 */}
+                  {hasStd && isAutoMode && output === 0 && (
+                    <p className="text-[10px] text-gray-400">Enter production quantity to calculate zinc</p>
+                  )}
+
+                  {/* No standard warning */}
+                  {!hasStd && (
+                    <p className="text-[10px] text-orange-600 font-semibold">
+                      ⚠ {!std ? 'No approved standard — enter manually' : 'Zinc not configured for this size — enter manually'}
+                    </p>
+                  )}
+
+                  {/* Override checkbox — only shown when standard exists */}
+                  {hasStd && (
+                    <label className="flex items-center gap-2 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={item.zincMode === 'manual'}
+                        onChange={e => updateItem(item._key, {
+                          zincMode: e.target.checked ? 'manual' : 'auto',
+                          zincKg: '',
+                        })}
+                        className="rounded accent-orange-600 w-3.5 h-3.5"/>
+                      <span className="text-[10px] text-gray-600 font-medium">ম্যানুয়ালি জিংক পরিবর্তন করুন</span>
+                    </label>
+                  )}
+
+                  {/* Manual input — shown when override is checked OR no standard */}
+                  {(!hasStd || item.zincMode === 'manual') && (
+                    <div className="space-y-1">
+                      <div className="relative">
+                        <input type="number" inputMode="decimal"
+                          placeholder={item.zincAutoKg > 0 ? `Auto: ${fmt(item.zincAutoKg)}` : 'Enter KG'}
+                          value={item.zincKg}
+                          onChange={e => updateItem(item._key, { zincKg: e.target.value, zincMode: 'manual' })}
+                          className="w-full border border-orange-200 rounded-lg px-3 py-1.5 text-sm bg-white focus:outline-none"/>
+                        <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-gray-400">KG</span>
+                      </div>
+                      {hasStd && item.zincAutoKg > 0 && (
+                        <div className="flex justify-between text-[10px]">
+                          <span className="text-gray-400">Auto estimate: {fmt(item.zincAutoKg)} KG</span>
+                          {item.zincKg !== '' && (
+                            <span className={diff > 0 ? 'text-orange-600 font-semibold' : diff < 0 ? 'text-blue-600 font-semibold' : 'text-green-600'}>
+                              {diff > 0 ? '+' : ''}{fmt(diff)} KG
+                            </span>
+                          )}
+                        </div>
+                      )}
+                      {hasStd && (
+                        <button onClick={() => updateItem(item._key, { zincMode: 'auto', zincKg: '' })}
+                          className="text-[10px] text-indigo-600 font-semibold">↺ Reset to Automatic</button>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Final zinc line */}
+                  <p className="text-[10px] text-gray-500">
+                    Final: <span className={`font-bold ${zinc > 0 ? 'text-indigo-700' : 'text-gray-400'}`}>
+                      {zinc > 0 ? fmt(zinc) : (hasStd && isAutoMode && output > 0 ? '…' : '0')} KG
+                    </span>
+                  </p>
+
+                  {/* Material selector */}
+                  <select value={item.zincMaterialId}
+                    onChange={e => updateItem(item._key, { zincMaterialId: e.target.value })}
+                    className="w-full border border-indigo-200 rounded-lg px-2 py-1.5 text-xs bg-white focus:outline-none">
+                    <option value="">— Zinc material (optional) —</option>
+                    {zincMaterials.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
+                  </select>
+
+                  {/* Stock deduction preview */}
+                  {item.zincMaterialId && zincStock !== null && zinc > 0 && (
+                    <div className="bg-white rounded-lg px-3 py-2 text-[10px] space-y-1">
+                      <div className="flex justify-between text-gray-500">
+                        <span>Available Stock</span>
+                        <span>{fmt(zincStock)} KG</span>
+                      </div>
+                      <div className="flex justify-between text-indigo-600">
+                        <span>Deduction</span>
+                        <span>− {fmt(zinc)} KG</span>
+                      </div>
+                      <div className={`flex justify-between font-semibold border-t border-indigo-100 pt-1 ${
+                        (afterStock ?? 0) < 0 ? 'text-red-600' : 'text-green-700'
+                      }`}>
+                        <span>Remaining</span>
+                        <span>{fmt(afterStock ?? 0)} KG{(afterStock ?? 0) < 0 ? ' ⚠' : ''}</span>
+                      </div>
+                    </div>
+                  )}
+                  {item.zincMaterialId && zincStock !== null && zinc === 0 && (
+                    <p className="text-[10px] text-gray-400">Zinc stock: {fmt(zincStock)} KG</p>
+                  )}
                 </div>
-              </div>
-
-              {/* Auto calc display */}
-              {std && std.zinc_grams !== null && output > 0 && (
-                <p className="text-[10px] text-indigo-600">
-                  Standard: {fmt(item.zincAutoKg)} KG ({fmt(output)} ÷ {std.reference_output_kg} × {std.zinc_grams}g)
-                </p>
-              )}
-              {!std && (
-                <p className="text-[10px] text-orange-600">No approved standard — enter manually</p>
-              )}
-              {std && std.zinc_grams === null && (
-                <p className="text-[10px] text-orange-600">Zinc not configured for this size — enter manually</p>
-              )}
-
-              <div className="relative">
-                <input type="number" inputMode="decimal"
-                  placeholder={item.zincAutoKg > 0 ? `Auto: ${fmt(item.zincAutoKg)}` : 'Enter KG'}
-                  value={item.zincKg}
-                  onChange={e => updateItem(item._key, { zincKg: e.target.value, zincMode: 'manual' })}
-                  className="w-full border border-indigo-200 rounded-lg px-3 py-1.5 text-sm bg-white focus:outline-none"/>
-                <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-gray-400">KG</span>
-              </div>
-              <p className="text-[10px] text-gray-500">
-                Final: <span className="font-bold text-indigo-700">{fmt(zinc)} KG</span>
-              </p>
-
-              <select value={item.zincMaterialId}
-                onChange={e => updateItem(item._key, { zincMaterialId: e.target.value })}
-                className="w-full border border-indigo-200 rounded-lg px-2 py-1.5 text-xs bg-white focus:outline-none">
-                <option value="">— Zinc material (optional) —</option>
-                {zincMaterials.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
-              </select>
-              {item.zincMaterialId && matStock[item.zincMaterialId] !== undefined && (
-                <p className="text-[10px] text-gray-400">
-                  Zinc stock: {fmt(matStock[item.zincMaterialId])} KG
-                  {zinc > 0 && ` → After: ${fmt(matStock[item.zincMaterialId] - zinc)} KG`}
-                </p>
-              )}
-            </div>
+              )
+            })()}
 
             {/* ── Lead ── */}
             <div className="bg-amber-50 border border-amber-100 rounded-xl p-3 space-y-2">
