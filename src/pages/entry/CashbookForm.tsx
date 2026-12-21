@@ -126,6 +126,14 @@ export default function CashbookForm() {
   // Duplicate prevention: once true, block re-submission until form resets
   const submittingRef = useRef(false)
 
+  // ── Paid amount (purchase types only) ───────────────────────────────────
+  const [paidAmount,      setPaidAmount]      = useState('')
+
+  // ── Extra costs (purchase types only) ───────────────────────────────────
+  interface ExtraCost { _key: string; desc: string; amount: string }
+  const [showExtraCosts,  setShowExtraCosts]  = useState(false)
+  const [extraCosts,      setExtraCosts]      = useState<ExtraCost[]>([{ _key: '0', desc: '', amount: '' }])
+
   const isAdmin = profile?.role === 'super_admin' || profile?.role === 'admin'
   const today   = todayDhaka()
   const isBackdate = entryDate !== today
@@ -140,6 +148,10 @@ export default function CashbookForm() {
   const showBundle   = entryTypeKey === 'sale'
   const showReference = entryTypeKey ? REFERENCE_TYPES.has(entryTypeKey) : false
   const showPhoto    = entryTypeKey === 'sale' || entryTypeKey === 'purchase'
+
+  // Purchase-type extras
+  const isPurchaseType   = entryTypeKey === 'purchase' || entryTypeKey === 'material_purchase'
+  const showPaidAmount   = isPurchaseType && !!paymentAccountId
 
   // ── Mount: load cash balance + books_closed ──────────────────────────────
   useEffect(() => {
@@ -272,6 +284,12 @@ export default function CashbookForm() {
   const amtBase     = amountInput ? (parseFloat(amountInput) || 0) : (showRate ? qtyVal * rateVal : 0)
   const netAmount   = amtBase - discountVal
 
+  // ── Paid-amount split ────────────────────────────────────────────────────
+  const paidAmt    = parseFloat(paidAmount) || 0
+  const billAmt    = netAmount
+  const paidExcess = paidAmt > billAmt && paidAmt > 0 ? paidAmt - billAmt : 0
+  const paidShort  = paidAmt > 0 && paidAmt < billAmt ? billAmt - paidAmt : 0
+
   // ── Validation (called before showing confirm screen) ───────────────────
   function validate(): string | null {
     if (!online)              return 'ইন্টারনেট সংযোগ নেই — এন্ট্রি করা যাবে না'
@@ -322,6 +340,8 @@ export default function CashbookForm() {
     setAmountInput(''); setDiscount(''); setPaymentAccountId('')
     setCostCenterId(''); setDescription(''); setReference(''); setBundleCount('')
     setPhotoUrl(''); setRateSuggestion(null)
+    setPaidAmount('')
+    setShowExtraCosts(false); setExtraCosts([{ _key: '0', desc: '', amount: '' }])
     setSuccess(false); setSavedTxnNo(null); setShowConfirm(false)
     submittingRef.current = false
   }
@@ -332,6 +352,8 @@ export default function CashbookForm() {
     setRatePending(false); setAmountInput(''); setDiscount('')
     setDescription(''); setReference(''); setBundleCount('')
     setPhotoUrl(''); setRateSuggestion(null)
+    setPaidAmount('')
+    setShowExtraCosts(false); setExtraCosts([{ _key: '0', desc: '', amount: '' }])
     setSuccess(false); setSavedTxnNo(null); setShowConfirm(false)
     submittingRef.current = false
   }
@@ -370,6 +392,18 @@ export default function CashbookForm() {
         status:             isSuperAdmin ? 'posted' : 'pending_approval',
       }
 
+      // For purchase types: when paidAmount is set and differs from bill,
+      // adjust the main row's payment to reflect what was actually paid.
+      if (isPurchaseType && paidAmt > 0) {
+        if (paidExcess > 0) {
+          // User paid more than the bill — main row pays the full bill in cash (no change needed)
+        } else if (paidShort > 0) {
+          // User paid less — main row is credit (account = null); separate payment created below
+          row.payment_account_id = null
+        }
+        // paidAmt === billAmt: normal, keep paymentAccountId as-is
+      }
+
       const { data: inserted, error: insertErr } = await supabase
         .from('transactions').insert(row).select('id,txn_no').single()
       if (insertErr) throw insertErr
@@ -382,6 +416,54 @@ export default function CashbookForm() {
         target_id:     inserted.id,
         new_value:     row,
       })
+
+      // ── Auto-create advance/payment transactions for paid-amount split ──
+      if (isPurchaseType && paidAmt > 0 && paidAmt !== billAmt) {
+        const baseRow = {
+          entry_date:         entryDate,
+          created_by:         profile.id,
+          party_id:           partyId || null,
+          payment_account_id: paymentAccountId,
+          rate_status:        'confirmed',
+          status:             isSuperAdmin ? 'posted' : 'pending_approval',
+        }
+        if (paidExcess > 0) {
+          // Record excess as supplier advance
+          await supabase.from('transactions').insert({
+            ...baseRow,
+            entry_type:   'supplier_advance',
+            amount_input: paidExcess,
+            description:  `Auto: অতিরিক্ত অগ্রিম (${inserted.txn_no} এর বিপরীতে)`,
+          })
+        } else if (paidShort > 0) {
+          // Record partial cash payment
+          await supabase.from('transactions').insert({
+            ...baseRow,
+            entry_type:   'purchase_payment',
+            amount_input: paidAmt,
+            description:  `Auto: আংশিক পরিশোধ (${inserted.txn_no} এর বিপরীতে)`,
+          })
+        }
+      }
+
+      // ── Auto-create extra cost transactions ─────────────────────────────
+      if (isPurchaseType && showExtraCosts) {
+        for (const ec of extraCosts) {
+          const amt = parseFloat(ec.amount)
+          if (!ec.desc.trim() || !(amt > 0)) continue
+          await supabase.from('transactions').insert({
+            entry_date:         entryDate,
+            entry_type:         'other_expense',
+            created_by:         profile.id,
+            party_id:           partyId || null,
+            payment_account_id: paymentAccountId || null,
+            amount_input:       amt,
+            description:        ec.desc.trim(),
+            rate_status:        'confirmed',
+            status:             isSuperAdmin ? 'posted' : 'pending_approval',
+          })
+        }
+      }
 
       setSavedTxnNo((inserted as { txn_no: string }).txn_no ?? null)
       setSuccess(true)
@@ -459,6 +541,15 @@ export default function CashbookForm() {
             {reference           && <Row label="রেফারেন্স"  value={reference} />}
             {description         && <Row label="বিবরণ"      value={description} />}
             {photoUrl            && <Row label="ডকুমেন্ট লিংক" value={photoUrl} />}
+            {showPaidAmount && paidAmt > 0 && paidAmt !== billAmt && (
+              paidExcess > 0
+                ? <Row label="Paid Amount" value={`${formatBDT(paidAmt)} → Supplier advance: ${formatBDT(paidExcess)}`} />
+                : <Row label="Paid Amount" value={`${formatBDT(paidAmt)} → Credit balance: ${formatBDT(paidShort)}`} />
+            )}
+            {isPurchaseType && showExtraCosts && extraCosts.some(ec => ec.desc && parseFloat(ec.amount) > 0) && (
+              <Row label="Extra costs"
+                value={`${extraCosts.filter(ec => ec.desc && parseFloat(ec.amount) > 0).length} item(s) — ${formatBDT(extraCosts.reduce((s, ec) => s + (parseFloat(ec.amount) || 0), 0))}`} />
+            )}
           </div>
 
           {/* Negative balance warning for cash payments */}
@@ -815,6 +906,106 @@ export default function CashbookForm() {
               ))}
             </select>
           </FieldGroup>
+        )}
+
+        {/* ── Paid Amount (purchase types when cash account selected) ── */}
+        {showPaidAmount && !ratePending && billAmt > 0 && (
+          <div className="bg-blue-50 border border-blue-200 rounded-2xl px-4 py-3 space-y-2">
+            <label className="block text-xs font-semibold text-blue-700">
+              Paid Amount — optional
+            </label>
+            <p className="text-xs text-blue-500">
+              Bill: <span className="font-bold">{formatBDT(billAmt)}</span>. Leave blank if you paid exactly this amount.
+            </p>
+            <input
+              type="number"
+              inputMode="decimal"
+              placeholder={String(billAmt)}
+              value={paidAmount}
+              onChange={e => setPaidAmount(e.target.value)}
+              className="w-full border border-blue-300 rounded-xl px-3 py-2.5 text-sm bg-white focus:outline-none focus:border-blue-500"
+            />
+            {paidExcess > 0 && (
+              <div className="bg-green-50 border border-green-200 rounded-xl px-3 py-2 text-xs text-green-800 space-y-0.5">
+                <p className="font-semibold">Paid ৳{paidAmt.toLocaleString()} — bill is ৳{billAmt.toLocaleString()}</p>
+                <p>→ Bill paid in full from cash</p>
+                <p>→ Excess <span className="font-bold">{formatBDT(paidExcess)}</span> will be recorded as <span className="font-bold">Supplier Advance</span> automatically</p>
+              </div>
+            )}
+            {paidShort > 0 && (
+              <div className="bg-orange-50 border border-orange-200 rounded-xl px-3 py-2 text-xs text-orange-800 space-y-0.5">
+                <p className="font-semibold">Paid ৳{paidAmt.toLocaleString()} — bill is ৳{billAmt.toLocaleString()}</p>
+                <p>→ <span className="font-bold">{formatBDT(paidAmt)}</span> paid from cash</p>
+                <p>→ Remaining <span className="font-bold">{formatBDT(paidShort)}</span> will stay as <span className="font-bold">credit balance</span> on supplier ledger</p>
+              </div>
+            )}
+            {paidAmt === billAmt && paidAmt > 0 && (
+              <p className="text-xs text-green-700 font-semibold">✓ Exact bill amount — no split needed</p>
+            )}
+          </div>
+        )}
+
+        {/* ── Extra Costs (purchase types only) ── */}
+        {isPurchaseType && (
+          <div className="border border-gray-200 rounded-2xl overflow-hidden">
+            <label className="flex items-center gap-3 px-4 py-3 cursor-pointer bg-white active:bg-gray-50 select-none">
+              <input
+                type="checkbox"
+                checked={showExtraCosts}
+                onChange={e => setShowExtraCosts(e.target.checked)}
+                className="w-4 h-4 accent-blue-600"
+              />
+              <div>
+                <p className="text-sm font-semibold text-gray-700">Additional costs</p>
+                <p className="text-xs text-gray-400">Labour, loading, transport, or any other charges</p>
+              </div>
+            </label>
+            {showExtraCosts && (
+              <div className="border-t border-gray-100 px-4 pb-4 pt-3 space-y-2 bg-gray-50">
+                {extraCosts.map((ec) => (
+                  <div key={ec._key} className="flex gap-2 items-start">
+                    <div className="flex-1 space-y-1.5">
+                      <input
+                        type="text"
+                        placeholder="Description (e.g. Loading charge)"
+                        value={ec.desc}
+                        onChange={e => setExtraCosts(prev => prev.map(x => x._key === ec._key ? { ...x, desc: e.target.value } : x))}
+                        className="w-full border border-gray-300 rounded-xl px-3 py-2 text-sm bg-white focus:outline-none focus:border-blue-500"
+                      />
+                      <input
+                        type="number"
+                        inputMode="decimal"
+                        placeholder="Amount (৳)"
+                        value={ec.amount}
+                        onChange={e => setExtraCosts(prev => prev.map(x => x._key === ec._key ? { ...x, amount: e.target.value } : x))}
+                        className="w-full border border-gray-300 rounded-xl px-3 py-2 text-sm bg-white focus:outline-none focus:border-blue-500"
+                      />
+                    </div>
+                    {extraCosts.length > 1 && (
+                      <button
+                        onClick={() => setExtraCosts(prev => prev.filter(x => x._key !== ec._key))}
+                        className="mt-1 w-7 h-7 bg-red-50 rounded-full flex items-center justify-center text-red-500 text-xs flex-shrink-0">
+                        ✕
+                      </button>
+                    )}
+                  </div>
+                ))}
+                <button
+                  onClick={() => setExtraCosts(prev => [...prev, { _key: String(Date.now()), desc: '', amount: '' }])}
+                  className="text-xs text-blue-600 font-semibold mt-1">
+                  + Add another cost
+                </button>
+                {extraCosts.some(ec => ec.desc && parseFloat(ec.amount) > 0) && (
+                  <div className="bg-white border border-gray-200 rounded-xl px-3 py-2 text-xs text-gray-600">
+                    Total extra costs: <span className="font-bold text-gray-800">
+                      {formatBDT(extraCosts.reduce((s, ec) => s + (parseFloat(ec.amount) || 0), 0))}
+                    </span>
+                    <span className="text-gray-400"> — will be saved as separate expense entries</span>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
         )}
 
         {/* ── Cost Center ── */}
