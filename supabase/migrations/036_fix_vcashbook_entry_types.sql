@@ -4,10 +4,25 @@
 --
 -- Missing from cash_out: material_purchase, investor_capital_refund,
 --                        investor_return_payment
--- Missing from cash_in:  investor_capital_receipt
+-- Missing from cash_in:  investor_capital_receipt, purchase_return
 --
 -- Root cause: these entry types were added after migration 024 which last
 -- rebuilt v_cashbook, so the CASE lists were never updated.
+--
+-- Full entry type reference (matches 035 CHECK constraint):
+--   cash_in:  sale, customer_collection, customer_advance, other_receipt,
+--             other_income, opening_balance, loan_received,
+--             investor_capital_receipt, purchase_return
+--   cash_out: purchase, purchase_payment, supplier_advance, wage_payment,
+--             worker_advance, worker_bonus, worker_donation,
+--             outside_labour_advance, outside_labour_payment, expense,
+--             maintenance_expense, other_expense, loan_installment,
+--             other_payment, job_work_payment, sales_return,
+--             material_purchase, investor_capital_refund,
+--             investor_return_payment
+--   non-cash (excluded): purchase_discount, sales_discount,
+--             worker_advance_adjustment, material_issue,
+--             job_work_issue, job_work_return
 -- =============================================================================
 
 DROP VIEW IF EXISTS v_cashbook CASCADE;
@@ -61,7 +76,8 @@ SELECT
          AND t.entry_type IN (
             'sale','customer_collection','customer_advance',
             'other_receipt','other_income','opening_balance',
-            'loan_received','investor_capital_receipt'
+            'loan_received','investor_capital_receipt',
+            'purchase_return'
         ) AND t.payment_account_id IS NOT NULL
         THEN
             COALESCE(t.amount_input,
