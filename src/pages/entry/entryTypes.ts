@@ -10,6 +10,8 @@ export type EntryType =
   | 'expense' | 'maintenance_expense' | 'other_expense'
   | 'loan_installment' | 'other_payment' | 'job_work_payment' | 'sales_return'
   | 'investor_capital_refund' | 'investor_return_payment'
+  // Returns
+  | 'purchase_return'
   // Non-cash
   | 'purchase_discount' | 'sales_discount' | 'worker_advance_adjustment'
   | 'material_issue' | 'job_work_issue' | 'job_work_return'
@@ -60,6 +62,7 @@ export const ENTRY_TYPES: EntryTypeMeta[] = [
   { key: 'investor_capital_refund',    label: 'বিনিয়োগ মূলধন ফেরত',  category: 'payment',  needsParty: 'any',      needsAccount: true },
   { key: 'investor_return_payment',    label: 'বিনিয়োগকারী রিটার্ন পরিশোধ', category: 'payment', needsParty: 'any', needsAccount: true },
   { key: 'sales_return',        label: 'বিক্রয় ফেরত',           category: 'payment',  needsParty: 'customer', needsProduct: true, needsQty: true, needsRate: true, needsAccount: true, accountOptional: true },
+  { key: 'purchase_return',     label: 'ক্রয় ফেরত',             category: 'payment',  needsParty: 'supplier', needsProduct: true, needsQty: true, needsRate: true, needsAccount: true, accountOptional: true },
   { key: 'job_work_payment',    label: 'জব ওয়ার্ক পরিশোধ',    category: 'payment',  needsParty: 'any',      needsAccount: true },
   { key: 'other_payment',       label: 'অন্যান্য পরিশোধ',       category: 'payment',  needsAccount: true },
   // ── NON-CASH ────────────────────────────────────────────────
