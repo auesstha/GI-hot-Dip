@@ -91,7 +91,7 @@ INSERT INTO materials (name, unit, category, opening_qty, opening_rate, status) 
     ('Aluminium',         'KG',   'raw',       0, 0, 'active'),
     ('Ammonium Chloride', 'KG',   'raw',       0, 0, 'active'),
     ('Packaging',         'KG',   'packaging', 0, 0, 'active'),
-    ('Sala-Chot',         'PCS',  'packaging', 0, 0, 'active'),
+    ('Sala-Chot',         'Yard', 'raw',       0, 0, 'active'),
     ('Kostip',            'PCS',  'packaging', 0, 0, 'active'),
     ('Plastic Roll',      'ROLL', 'packaging', 0, 0, 'active'),
     ('Packaging Tape',    'PCS',  'packaging', 0, 0, 'active'),

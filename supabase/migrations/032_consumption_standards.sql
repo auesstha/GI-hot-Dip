@@ -24,6 +24,8 @@ CREATE TABLE IF NOT EXISTS consumption_standards (
   lead_mode             text NOT NULL DEFAULT 'cost_only'
                           CHECK (lead_mode IN ('cost_only','weight_and_cost')),
   lead_incorporation_pct numeric,                               -- only used in weight_and_cost mode
+  -- Sala-Chot
+  sala_yards_per_hontor numeric,                                -- Yards of sala per hontor; NULL = not configured; 'ALL' wildcard applies to all sizes
   -- Scrap
   scrap_rate_pct        numeric,                                -- NULL = no approved standard yet
   scrap_basis           text DEFAULT 'output_kg'
@@ -81,6 +83,13 @@ ALTER TABLE production_items ADD COLUMN IF NOT EXISTS zinc_auto_kg numeric;
 ALTER TABLE production_items ADD COLUMN IF NOT EXISTS lead_auto_kg numeric;
 ALTER TABLE production_items ADD COLUMN IF NOT EXISTS bw_auto_kg   numeric;
 
+-- Sala-Chot (yards of sala cloth used per production item)
+ALTER TABLE production_items ADD COLUMN IF NOT EXISTS sala_yards       numeric;
+ALTER TABLE production_items ADD COLUMN IF NOT EXISTS sala_material_id uuid REFERENCES materials(id);
+ALTER TABLE production_items ADD COLUMN IF NOT EXISTS sala_mode        text DEFAULT 'auto'
+  CHECK (sala_mode IN ('auto','manual'));
+ALTER TABLE production_items ADD COLUMN IF NOT EXISTS sala_auto_yards  numeric;
+
 -- ── 3. Fix v_material_stock — include material_purchase entry type ─────────────
 -- (material_purchase was added in 032 but the view still only reads 'purchase')
 CREATE OR REPLACE VIEW v_material_stock AS
@@ -127,6 +136,18 @@ prod_lead AS (
       AND pi.lead_material_id IS NOT NULL
       AND pi.lead_kg > 0
     GROUP BY pi.lead_material_id
+),
+prod_sala AS (
+    -- Sala-Chot (yards) consumed during production
+    SELECT
+        pi.sala_material_id AS material_id,
+        SUM(pi.sala_yards)  AS qty_out
+    FROM production_items pi
+    JOIN production_batches pb ON pb.id = pi.batch_id
+    WHERE pb.status = 'posted'
+      AND pi.sala_material_id IS NOT NULL
+      AND pi.sala_yards > 0
+    GROUP BY pi.sala_material_id
 )
 SELECT
     m.id,
@@ -140,7 +161,8 @@ SELECT
         + COALESCE(mp.qty_in,  0)
         - COALESCE(mi.qty_out, 0)
         - COALESCE(pz.qty_out, 0)
-        - COALESCE(pl.qty_out, 0)                                AS stock_qty,
+        - COALESCE(pl.qty_out, 0)
+        - COALESCE(ps.qty_out, 0)                                AS stock_qty,
     CASE
         WHEN (m.opening_qty + COALESCE(mp.qty_in, 0)) > 0
         THEN (m.opening_qty * m.opening_rate + COALESCE(mp.value_in, 0))
@@ -153,6 +175,7 @@ SELECT
             - COALESCE(mi.qty_out, 0)
             - COALESCE(pz.qty_out, 0)
             - COALESCE(pl.qty_out, 0)
+            - COALESCE(ps.qty_out, 0)
     )
     * CASE
         WHEN (m.opening_qty + COALESCE(mp.qty_in, 0)) > 0
@@ -162,12 +185,13 @@ SELECT
       END                                                        AS stock_value,
     (m.opening_qty + COALESCE(mp.qty_in, 0)
      - COALESCE(mi.qty_out, 0) - COALESCE(pz.qty_out, 0)
-     - COALESCE(pl.qty_out, 0)) < 0                             AS is_negative
+     - COALESCE(pl.qty_out, 0) - COALESCE(ps.qty_out, 0)) < 0  AS is_negative
 FROM materials m
 LEFT JOIN mat_purchases mp ON mp.material_id = m.id
 LEFT JOIN mat_issues    mi ON mi.material_id = m.id
 LEFT JOIN prod_zinc     pz ON pz.material_id = m.id
-LEFT JOIN prod_lead     pl ON pl.material_id = m.id;
+LEFT JOIN prod_lead     pl ON pl.material_id = m.id
+LEFT JOIN prod_sala     ps ON ps.material_id = m.id;
 
 -- ── 4. Update v_production_daily to include lead_kg ──────────────────────────
 DROP VIEW IF EXISTS v_production_daily CASCADE;
@@ -201,6 +225,9 @@ SELECT
     NULL::integer           AS standard_version,
     'manual'::text          AS zinc_mode,
     'manual'::text          AS lead_mode,
+    0::numeric              AS sala_yards,
+    NULL::uuid              AS sala_material_id,
+    'auto'::text            AS sala_mode,
     pd.note,
     'legacy'::text          AS source
 FROM v_production_derived pd
@@ -239,6 +266,9 @@ SELECT
     pi.standard_version,
     pi.zinc_mode,
     pi.lead_mode,
+    COALESCE(pi.sala_yards, 0) AS sala_yards,
+    pi.sala_material_id,
+    COALESCE(pi.sala_mode, 'auto') AS sala_mode,
     pi.note,
     'batch'::text           AS source
 FROM production_items pi
@@ -261,7 +291,8 @@ SELECT
     SUM(lead_kg)                            AS total_lead_kg,
     SUM(hontor_count)                       AS total_hontor,
     SUM(bundle_count)                       AS total_bundles,
-    SUM(scrap_kg)                           AS total_scrap_kg
+    SUM(scrap_kg)                           AS total_scrap_kg,
+    SUM(sala_yards)                         AS total_sala_yards
 FROM v_production_daily
 GROUP BY
     date_trunc('month', entry_date)::date,
@@ -344,3 +375,10 @@ SET
 WHERE status    = 'draft'
   AND wire_size IN ('10', '12', '16')
   AND zinc_grams IS NOT NULL;
+
+-- Sala-Chot standard: 1 Yard per Hontor for ALL GI wire sizes (wildcard)
+INSERT INTO consumption_standards
+  (wire_size, reference_output_kg, zinc_grams, lead_grams, sala_yards_per_hontor, status, change_reason, effective_from, review_interval)
+VALUES
+  ('ALL', 50, NULL, NULL, 1.0, 'approved', 'Sala-Chot baseline: 1 Yard per Hontor for all sizes', CURRENT_DATE, '6_months')
+ON CONFLICT DO NOTHING;
