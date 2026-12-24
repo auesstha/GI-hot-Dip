@@ -453,7 +453,7 @@ export default function CashbookForm() {
         }
       }
 
-      // ── Auto-create extra cost transactions ─────────────────────────────
+      // ── Auto-create extra cost transactions (linked to master via parent_txn_id) ──
       if (isPurchaseType && showExtraCosts) {
         for (const ec of extraCosts) {
           const amt = parseFloat(ec.amount)
@@ -468,6 +468,7 @@ export default function CashbookForm() {
             description:        ec.desc.trim(),
             rate_status:        'confirmed',
             status:             isSuperAdmin ? 'posted' : 'pending_approval',
+            parent_txn_id:      inserted.id,  // link child to master voucher
           })
         }
       }
@@ -1014,7 +1015,7 @@ export default function CashbookForm() {
                     Total extra costs: <span className="font-bold text-gray-800">
                       {formatBDT(extraCosts.reduce((s, ec) => s + (parseFloat(ec.amount) || 0), 0))}
                     </span>
-                    <span className="text-gray-400"> — will be saved as separate expense entries</span>
+                    <span className="text-gray-400"> — linked to this voucher, hidden from main list</span>
                   </div>
                 )}
               </div>

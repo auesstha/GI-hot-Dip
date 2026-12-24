@@ -228,3 +228,37 @@ CREATE POLICY "party_sardars_update" ON party_sardars
 
 GRANT SELECT, INSERT, UPDATE ON party_contacts TO authenticated;
 GRANT SELECT, INSERT, UPDATE ON party_sardars  TO authenticated;
+
+-- =============================================================================
+-- Voucher grouping: parent_txn_id on transactions
+-- Root cause: extra costs (labour, loading, transport) entered alongside a
+-- material or product purchase were saved as independent other_expense rows
+-- with no link to the master purchase transaction. They appeared as separate
+-- top-level cashbook entries.
+-- Fix: add parent_txn_id FK so CashbookList can suppress and fold child rows
+-- under their parent voucher card.
+-- =============================================================================
+
+ALTER TABLE transactions
+  ADD COLUMN IF NOT EXISTS parent_txn_id uuid REFERENCES transactions(id) ON DELETE SET NULL;
+
+CREATE INDEX IF NOT EXISTS idx_txn_parent_txn_id ON transactions(parent_txn_id);
+
+-- =============================================================================
+-- Historical repair: link TXN-20261225-0013 (Labour ৳20) under
+-- TXN-20261225-0012 (Sala-Chot purchase ৳7,920 — M/S Ahmed Enterprise)
+--
+-- Safe to run multiple times (idempotent via WHERE parent_txn_id IS NULL).
+-- Only links if both TXN numbers exist and child is NOT already linked.
+-- Does NOT change any amounts, dates, or accounting entries.
+-- =============================================================================
+
+UPDATE transactions child
+SET    parent_txn_id = parent.id,
+       updated_at    = now()
+FROM   transactions parent
+WHERE  parent.txn_no = 'TXN-20261225-0012'
+  AND  child.txn_no  = 'TXN-20261225-0013'
+  AND  child.parent_txn_id IS NULL
+  AND  parent.is_deleted = false
+  AND  child.is_deleted  = false;

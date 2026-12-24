@@ -225,6 +225,10 @@ CREATE TABLE IF NOT EXISTS transactions (
     bundle_count        integer NOT NULL DEFAULT 0,
     rate_status         text NOT NULL DEFAULT 'confirmed'
                             CHECK (rate_status IN ('confirmed','pending')),
+    -- Voucher grouping: extra charges (labour, loading, transport) entered
+    -- alongside a purchase are saved as child rows and suppressed from the
+    -- main cashbook list; they appear only inside the parent voucher card.
+    parent_txn_id       uuid REFERENCES transactions(id) ON DELETE SET NULL,
     is_deleted          bool NOT NULL DEFAULT false,
     deleted_by          uuid REFERENCES profiles(id),
     deleted_at          timestamptz,
