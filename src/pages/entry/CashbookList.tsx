@@ -75,6 +75,7 @@ interface TxnRow {
   rate: number | null
   discount: number
   amount_input: number | null
+  parent_txn_id: string | null
   party_id: string | null
   party_type: string | null
   party_name: string | null
@@ -196,7 +197,7 @@ export default function CashbookList() {
     let q = supabase
       .from('transactions')
       .select(`
-        id, txn_no, entry_date, entry_type, description, reference,
+        id, txn_no, entry_date, entry_type, description, reference, parent_txn_id,
         rate_status, is_deleted, amount_input, qty_in_kg, qty_out_kg,
         rate, discount, party_id, product_id, material_id,
         expense_item_id, payment_account_id, cost_center_id,
@@ -253,6 +254,7 @@ export default function CashbookList() {
         rate: r.rate != null ? Number(r.rate) : null,
         discount: Number(r.discount ?? 0),
         amount_input: r.amount_input as number | null,
+        parent_txn_id: r.parent_txn_id as string | null,
         party_id: r.party_id as string | null,
         party_type: (r.parties as { name: string; type: string } | null)?.type ?? null,
         party_name: (r.parties as { name: string; type: string } | null)?.name ?? null,
@@ -352,9 +354,19 @@ export default function CashbookList() {
     }
   })
 
-  // Filter — suppress auto-advance sub-rows from main list
+  // Build voucher child grouping: parent_txn_id → child rows
+  const childsByParentId = new Map<string, TxnRow[]>()
+  rows.forEach(r => {
+    if (r.parent_txn_id) {
+      const existing = childsByParentId.get(r.parent_txn_id) ?? []
+      childsByParentId.set(r.parent_txn_id, [...existing, r])
+    }
+  })
+
+  // Filter — suppress auto-advance sub-rows and voucher child rows from main list
   const filtered = rows.filter(r => {
     if (isAutoAdvanceSubRow(r)) return false
+    if (r.parent_txn_id !== null) return false
     if (filterType === 'receipt' && !RECEIPT_TYPES_SET.has(r.entry_type)) return false
     if (filterType === 'payment' && !PAYMENT_TYPES_SET.has(r.entry_type)) return false
     if (filterType === 'noncash' && (RECEIPT_TYPES_SET.has(r.entry_type) || PAYMENT_TYPES_SET.has(r.entry_type))) return false
@@ -523,7 +535,10 @@ export default function CashbookList() {
             // If this purchase has a linked auto-advance, show the combined actual payment amount
             const linkedAutoAdv = autoAdvanceByParentTxnNo.get(r.txn_no)
             const baseAmount = isReceipt ? r.cash_in : isNonCash ? r.net : r.cash_out
-            const amount = linkedAutoAdv ? baseAmount + linkedAutoAdv.cash_out : baseAmount
+            // Add linked voucher child totals (extra costs saved with parent_txn_id)
+            const linkedChildren = childsByParentId.get(r.id) ?? []
+            const childTotal = linkedChildren.reduce((s, c) => s + Math.abs(c.net), 0)
+            const amount = (linkedAutoAdv ? baseAmount + linkedAutoAdv.cash_out : baseAmount) + childTotal
 
             const isExpanded = expandedId === r.id
             const isRateEdit = rateEditId === r.id
@@ -607,6 +622,23 @@ export default function CashbookList() {
                     }
                     {r.gross > 0 && r.rate_status !== 'pending' && <Detail label="মোট" value={formatBDT(r.gross)} bold />}
                     <Detail label="TXN নম্বর" value={r.txn_no} />
+
+                    {/* Linked voucher charges (extra costs saved with parent_txn_id) */}
+                    {linkedChildren.length > 0 && (
+                      <div className="mt-2 bg-orange-50 border border-orange-100 rounded-xl p-2.5 space-y-1">
+                        <p className="text-xs font-semibold text-orange-700 mb-1">সংযুক্ত চার্জ</p>
+                        {linkedChildren.map(child => (
+                          <div key={child.id} className="flex justify-between items-center">
+                            <span className="text-xs text-gray-600">{child.description || (ENTRY_TYPE_MAP[child.entry_type as EntryType]?.label ?? child.entry_type)}</span>
+                            <span className="text-xs font-semibold text-orange-700">{formatBDT(Math.abs(child.net))}</span>
+                          </div>
+                        ))}
+                        <div className="flex justify-between items-center border-t border-orange-200 pt-1 mt-1">
+                          <span className="text-xs font-bold text-orange-800">মোট (সংযুক্ত সহ)</span>
+                          <span className="text-xs font-bold text-orange-800">{formatBDT(baseAmount + childTotal)}</span>
+                        </div>
+                      </div>
+                    )}
 
                     {/* Evidence / documents */}
                     <EvidenceViewer module="cashbook" recordId={r.id} className="mt-2" />
