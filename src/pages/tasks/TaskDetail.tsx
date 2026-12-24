@@ -490,7 +490,7 @@ export default function TaskDetail() {
 
       {/* ── Result submission bottom sheet ──────────────────────── */}
       {showResult && (
-        <div className="fixed inset-0 z-50 flex flex-col justify-end">
+        <div className="fixed inset-0 z-[70] flex flex-col justify-end">
           <div className="absolute inset-0 bg-black/50" onClick={() => setShowResult(false)} />
           <div className="relative bg-white rounded-t-3xl max-h-[90vh] overflow-y-auto">
             <div className="sticky top-0 bg-white px-4 pt-4 pb-3 border-b border-gray-100 flex items-center justify-between">

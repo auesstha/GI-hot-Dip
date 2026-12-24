@@ -520,7 +520,7 @@ export default function GrantEditor({
       <div className="fixed inset-0 bg-black/60 z-50" />
 
       {/* Full-screen panel */}
-      <div className="fixed inset-0 z-50 flex flex-col bg-white overflow-hidden">
+      <div className="fixed inset-0 z-[70] flex flex-col bg-white overflow-hidden">
 
         {/* Header */}
         <div className="flex items-center gap-3 px-4 py-3 border-b border-gray-100 bg-blue-700 flex-shrink-0">

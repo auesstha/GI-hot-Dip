@@ -1,0 +1,138 @@
+-- =============================================================================
+-- 037_market_orders.sql
+-- Market order management: order header + line items + stock view + RLS
+-- =============================================================================
+
+-- ── Tables ────────────────────────────────────────────────────────────────────
+
+CREATE TABLE IF NOT EXISTS market_orders (
+  id            uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
+  order_no      text        UNIQUE NOT NULL,
+  order_date    date        NOT NULL,
+  party_id      uuid        REFERENCES parties(id) ON DELETE SET NULL,
+  delivery_date date,
+  notes         text,
+  status        text        NOT NULL DEFAULT 'confirmed'
+                              CHECK (status IN ('confirmed','stock_shortage','delivered','cancelled')),
+  is_deleted    bool        NOT NULL DEFAULT false,
+  deleted_by    uuid        REFERENCES profiles(id),
+  deleted_at    timestamptz,
+  created_by    uuid        NOT NULL REFERENCES profiles(id),
+  created_at    timestamptz NOT NULL DEFAULT now(),
+  updated_by    uuid        REFERENCES profiles(id),
+  updated_at    timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS market_order_items (
+  id            uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
+  order_id      uuid        NOT NULL REFERENCES market_orders(id) ON DELETE CASCADE,
+  product_id    uuid        NOT NULL REFERENCES products(id),
+  qty_pieces    numeric     NOT NULL DEFAULT 0,
+  kg_per_piece  numeric     NOT NULL DEFAULT 50,
+  qty_kg        numeric     NOT NULL DEFAULT 0,
+  sort_order    integer     NOT NULL DEFAULT 0,
+  created_at    timestamptz NOT NULL DEFAULT now()
+);
+
+-- Index for stock view performance
+CREATE INDEX IF NOT EXISTS idx_market_order_items_product ON market_order_items(product_id);
+CREATE INDEX IF NOT EXISTS idx_market_orders_status       ON market_orders(status, is_deleted);
+
+-- ── Sequence function ─────────────────────────────────────────────────────────
+
+CREATE OR REPLACE FUNCTION fn_next_order_no(p_date date)
+RETURNS text
+LANGUAGE plpgsql
+SECURITY DEFINER
+AS $$
+DECLARE
+  v_prefix text := 'ORD-' || to_char(p_date, 'YYYYMMDD') || '-';
+  v_max    int  := 0;
+  v_seq    int;
+BEGIN
+  SELECT COALESCE(
+    MAX(CAST(SPLIT_PART(order_no, '-', 3) AS INTEGER)),
+    0
+  )
+  INTO v_max
+  FROM market_orders
+  WHERE order_no LIKE v_prefix || '%';
+
+  v_seq := v_max + 1;
+  RETURN v_prefix || LPAD(v_seq::text, 4, '0');
+END;
+$$;
+
+-- ── Stock view ────────────────────────────────────────────────────────────────
+-- v_market_stock_live: factory stock minus active order reservations
+
+DROP VIEW IF EXISTS v_market_stock_live CASCADE;
+
+CREATE OR REPLACE VIEW v_market_stock_live AS
+WITH reserved AS (
+  SELECT
+    moi.product_id,
+    SUM(moi.qty_kg) AS reserved_kg
+  FROM market_order_items moi
+  JOIN market_orders mo ON mo.id = moi.order_id
+  WHERE mo.status IN ('confirmed', 'stock_shortage')
+    AND mo.is_deleted = false
+  GROUP BY moi.product_id
+)
+SELECT
+  ps.product_id,
+  ps.factory_stock,
+  -- packed_bundles: placeholder, can be enhanced later based on bundle tracking
+  0::numeric                                                    AS packed_bundles,
+  ps.factory_stock                                              AS loose_kg,
+  COALESCE(r.reserved_kg, 0)                                   AS reserved_kg,
+  GREATEST(0, ps.factory_stock - COALESCE(r.reserved_kg, 0))   AS available_kg,
+  GREATEST(0, (ps.factory_stock - COALESCE(r.reserved_kg, 0)) / 50.0) AS available_pieces
+FROM v_product_stock ps
+LEFT JOIN reserved r ON r.product_id = ps.product_id;
+
+-- ── RLS ───────────────────────────────────────────────────────────────────────
+
+ALTER TABLE market_orders      ENABLE ROW LEVEL SECURITY;
+ALTER TABLE market_order_items ENABLE ROW LEVEL SECURITY;
+
+-- market_orders: anyone active can view; create requires cashbook permission
+DROP POLICY IF EXISTS "orders_select" ON market_orders;
+CREATE POLICY "orders_select" ON market_orders
+  FOR SELECT
+  USING (
+    fn_is_active(auth.uid())
+    AND is_deleted = false
+  );
+
+DROP POLICY IF EXISTS "orders_insert" ON market_orders;
+CREATE POLICY "orders_insert" ON market_orders
+  FOR INSERT
+  WITH CHECK (
+    fn_is_active(auth.uid())
+    AND fn_has_permission(auth.uid(), 'customers', 'can_create')
+  );
+
+DROP POLICY IF EXISTS "orders_update" ON market_orders;
+CREATE POLICY "orders_update" ON market_orders
+  FOR UPDATE
+  USING (fn_is_active(auth.uid()))
+  WITH CHECK (fn_has_permission(auth.uid(), 'customers', 'can_edit'));
+
+-- market_order_items: inherited access via order
+DROP POLICY IF EXISTS "order_items_select" ON market_order_items;
+CREATE POLICY "order_items_select" ON market_order_items
+  FOR SELECT
+  USING (fn_is_active(auth.uid()));
+
+DROP POLICY IF EXISTS "order_items_insert" ON market_order_items;
+CREATE POLICY "order_items_insert" ON market_order_items
+  FOR INSERT
+  WITH CHECK (fn_is_active(auth.uid()));
+
+-- ── Grants ────────────────────────────────────────────────────────────────────
+
+GRANT SELECT, INSERT, UPDATE ON market_orders      TO authenticated;
+GRANT SELECT, INSERT, UPDATE ON market_order_items TO authenticated;
+GRANT SELECT ON v_market_stock_live                TO authenticated;
+GRANT EXECUTE ON FUNCTION fn_next_order_no(date)   TO authenticated;

@@ -107,14 +107,22 @@ export default function OrderNew() {
 
   // ── Load stock for all products when category changes ──────────────────────
 
+  const [stockError, setStockError] = useState(false)
+
   const loadStock = useCallback(async (prods: Product[]) => {
     if (prods.length === 0) return
     setStockLoading(true)
+    setStockError(false)
     const ids = prods.map(p => p.id)
-    const { data } = await supabase
+    const { data, error } = await supabase
       .from('v_market_stock_live')
       .select('product_id,factory_stock,packed_bundles,loose_kg,reserved_kg,available_kg,available_pieces')
       .in('product_id', ids)
+    if (error) {
+      setStockError(true)
+      setStockLoading(false)
+      return
+    }
     const map: Record<string, StockInfo> = {}
     for (const s of (data ?? [])) map[(s as StockInfo).product_id] = s as StockInfo
     setStockMap(prev => ({ ...prev, ...map }))
@@ -330,8 +338,16 @@ export default function OrderNew() {
           </div>
 
           {stockLoading && (
-            <div className="flex justify-center py-6">
-              <div className="w-6 h-6 border-3 border-indigo-500 border-t-transparent rounded-full animate-spin" />
+            <div className="flex items-center justify-center gap-2 py-4 text-xs text-gray-400">
+              <div className="w-4 h-4 border-2 border-indigo-400 border-t-transparent rounded-full animate-spin" />
+              স্টক তথ্য লোড হচ্ছে…
+            </div>
+          )}
+          {!stockLoading && stockError && (
+            <div className="mx-3 my-2 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2 flex items-center justify-between gap-2">
+              <p className="text-xs text-amber-700 font-semibold">স্টক তথ্য পাওয়া যায়নি</p>
+              <button onClick={() => loadStock(wireCategory === 'gi_wire' ? giProducts : bwProducts)}
+                className="text-xs text-amber-700 font-bold underline">আবার চেষ্টা করুন</button>
             </div>
           )}
 
@@ -374,8 +390,12 @@ export default function OrderNew() {
                         </div>
                         <div className="text-xs text-gray-400">{fmt1(avail)} KG</div>
                       </>
+                    ) : stockError ? (
+                      <div className="text-xs text-amber-500 font-semibold">তথ্য নেই</div>
+                    ) : stockLoading ? (
+                      <div className="text-xs text-gray-300">লোড…</div>
                     ) : (
-                      <div className="text-xs text-gray-300">লোড হচ্ছে...</div>
+                      <div className="text-xs text-gray-300">—</div>
                     )}
                   </div>
 
@@ -425,13 +445,17 @@ export default function OrderNew() {
                         ? `= ${fmt1(kg)} KG`
                         : `= ${fmt1(pieces)} পিস`}
                     </span>
-                    {shortage && stock ? (
+                    {!stock ? (
+                      <span className="bg-amber-100 text-amber-700 px-2 py-0.5 rounded-full">
+                        স্টক তথ্য নেই
+                      </span>
+                    ) : shortage ? (
                       <span className="bg-red-100 text-red-700 px-2 py-0.5 rounded-full">
-                        ⚠️ {fmt1(kg - avail)} KG ঘাটতি
+                        ⚠️ স্টক ঘাটতি: {fmt1(kg - avail)} KG
                       </span>
                     ) : (
                       <span className="bg-emerald-100 text-emerald-700 px-2 py-0.5 rounded-full">
-                        ✓ বাকি: {fmt1(avail - kg)} KG
+                        ✓ বর্তমান স্টক: {fmt1(avail)} KG
                       </span>
                     )}
                   </div>

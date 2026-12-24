@@ -760,7 +760,7 @@ export default function WageBill() {
 
       {/* ── Bulk Pay Modal ── */}
       {showPayModal && (
-        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/40 print:hidden">
+        <div className="fixed inset-0 z-[70] flex items-end sm:items-center justify-center bg-black/40 print:hidden">
           <div className="bg-white w-full max-w-md rounded-t-3xl sm:rounded-2xl shadow-2xl max-h-[90vh] flex flex-col">
             {/* Modal header */}
             <div className="flex items-center justify-between px-4 py-4 border-b border-gray-100">

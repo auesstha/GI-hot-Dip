@@ -662,37 +662,45 @@ export default function SupplierDetail() {
                       )}
 
                       {/* ── Inline linked allocation rows (cash payment + auto advance) ── */}
-                      {filter === 'all' && (linkedCashPay || linkedAutoAdv) && (
-                        <div className="border border-dashed border-gray-200 rounded-xl overflow-hidden">
-                          <p className="text-[9px] text-gray-400 font-semibold uppercase tracking-wide px-3 pt-2 pb-1">পেমেন্ট বিবরণ</p>
-                          {linkedCashPay && (
-                            <div className="px-3 pb-2 flex items-center justify-between gap-2">
-                              <div className="flex items-center gap-1.5">
-                                <span className="text-xs">💵</span>
-                                <div>
-                                  <p className="text-xs font-semibold text-green-700">নগদ পরিশোধ</p>
-                                  {linkedCashPayDet?.payment_account && (
-                                    <p className="text-[10px] text-gray-400">{linkedCashPayDet.payment_account}</p>
-                                  )}
-                                </div>
+                      {filter === 'all' && (linkedCashPay || linkedAutoAdv) && (() => {
+                        const cashAmt = linkedCashPay ? Number(linkedCashPay.credit) : 0
+                        const advAmt  = linkedAutoAdv  ? Number(linkedAutoAdv.credit)  : 0
+                        const totalPaid = cashAmt + advAmt
+                        return (
+                          <div className="border border-green-200 rounded-xl overflow-hidden bg-green-50">
+                            {/* Total payment — prominent single line */}
+                            <div className="px-3 py-2.5 flex items-center justify-between bg-green-100 border-b border-green-200">
+                              <div>
+                                <p className="text-xs font-bold text-green-800">এই বিল নেওয়ার সময় সর্বমোট টাকা প্রদান</p>
+                                {linkedCashPayDet?.payment_account && (
+                                  <p className="text-[10px] text-green-600 mt-0.5">💳 {linkedCashPayDet.payment_account}</p>
+                                )}
                               </div>
-                              <span className="text-sm font-black text-green-700">{formatBDT(linkedCashPay.credit)}</span>
+                              <span className="text-base font-black text-green-800">{formatBDT(totalPaid)}</span>
                             </div>
-                          )}
-                          {linkedAutoAdv && (
-                            <div className="px-3 pb-2 flex items-center justify-between gap-2 border-t border-dashed border-gray-100 pt-2">
-                              <div className="flex items-center gap-1.5">
-                                <span className="text-xs">💰</span>
-                                <div>
-                                  <p className="text-xs font-semibold text-blue-700">অতিরিক্ত অগ্রিম</p>
-                                  <p className="text-[10px] text-gray-400">{linkedAutoAdv.txn_no}</p>
+                            {/* Breakdown */}
+                            <p className="text-[9px] text-green-600 font-semibold uppercase tracking-wide px-3 pt-2 pb-0.5">বিবরণ</p>
+                            {linkedCashPay && (
+                              <div className="px-3 pb-1.5 flex items-center justify-between gap-2">
+                                <div className="flex items-center gap-1.5">
+                                  <span className="text-xs">💵</span>
+                                  <p className="text-xs text-green-700">বিল পরিশোধ</p>
                                 </div>
+                                <span className="text-xs font-semibold text-green-700">{formatBDT(cashAmt)}</span>
                               </div>
-                              <span className="text-sm font-black text-blue-700">{formatBDT(linkedAutoAdv.credit)}</span>
-                            </div>
-                          )}
-                        </div>
-                      )}
+                            )}
+                            {linkedAutoAdv && (
+                              <div className="px-3 pb-2 flex items-center justify-between gap-2">
+                                <div className="flex items-center gap-1.5">
+                                  <span className="text-xs">💰</span>
+                                  <p className="text-xs text-blue-700">অতিরিক্ত অগ্রিম</p>
+                                </div>
+                                <span className="text-xs font-semibold text-blue-700">{formatBDT(advAmt)}</span>
+                              </div>
+                            )}
+                          </div>
+                        )
+                      })()}
 
                       {/* Rate finalization button (super admin only, pending purchases) */}
                       {isSuperAdmin && isPurchase && isPending && (
@@ -717,19 +725,31 @@ export default function SupplierDetail() {
                       )}
 
                       {/* Running balance footer (hide for pending purchases) */}
-                      {!isPending && (
-                        <div className={`flex items-center justify-between pt-2 border-t ${weOwe ? 'border-red-100' : 'border-green-100'}`}>
-                          <p className="text-[10px] text-gray-400">এই এন্ট্রির পর ব্যালেন্স</p>
-                          <div className="text-right">
-                            <span className={`text-sm font-black ${weOwe ? 'text-red-700' : 'text-green-700'}`}>
-                              {formatBDT(Math.abs(r.running_balance))}
-                            </span>
-                            <span className={`ml-1.5 text-[10px] font-bold px-2 py-0.5 rounded-full ${weOwe ? 'bg-red-100 text-red-700' : 'bg-green-100 text-green-700'}`}>
-                              {weOwe ? 'দেনা' : 'অগ্রিম'}
-                            </span>
+                      {!isPending && (() => {
+                        // For purchase cards with linked payments, show the effective balance
+                        // AFTER all linked sub-rows have been applied (not just after the purchase)
+                        const effectiveBal = linkedAutoAdv
+                          ? linkedAutoAdv.running_balance
+                          : linkedCashPay
+                            ? linkedCashPay.running_balance
+                            : r.running_balance
+                        const effWeOwe = effectiveBal > 0
+                        return (
+                          <div className={`flex items-center justify-between pt-2 border-t ${effWeOwe ? 'border-red-100' : 'border-green-100'}`}>
+                            <p className="text-[10px] text-gray-400">এই লেনদেনের পর ব্যালেন্স</p>
+                            <div className="text-right">
+                              <span className={`text-sm font-black ${effWeOwe ? 'text-red-700' : effectiveBal < 0 ? 'text-green-700' : 'text-gray-500'}`}>
+                                {effectiveBal === 0 ? 'পরিশোধিত' : formatBDT(Math.abs(effectiveBal))}
+                              </span>
+                              {effectiveBal !== 0 && (
+                                <span className={`ml-1.5 text-[10px] font-bold px-2 py-0.5 rounded-full ${effWeOwe ? 'bg-red-100 text-red-700' : 'bg-green-100 text-green-700'}`}>
+                                  {effWeOwe ? 'দেনা' : 'অগ্রিম'}
+                                </span>
+                              )}
+                            </div>
                           </div>
-                        </div>
-                      )}
+                        )
+                      })()}
 
                     </div>
                   </div>
@@ -795,7 +815,7 @@ export default function SupplierDetail() {
 
       {/* ── Rate Finalization Modal ── */}
       {rateModal && (
-        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center">
+        <div className="fixed inset-0 z-[70] flex items-end sm:items-center justify-center">
           {/* Backdrop */}
           <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" onClick={() => setRateModal(null)} />
 

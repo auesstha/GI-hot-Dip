@@ -395,7 +395,7 @@ export default function WorkerDetail() {
         const hasStats       = newDaily > 0 && curDaily > 0
 
         return (
-          <div className="fixed inset-0 z-50 bg-white overflow-y-auto flex flex-col">
+          <div className="fixed inset-0 z-[70] bg-white overflow-y-auto flex flex-col">
 
             {/* Blue header */}
             <div className="bg-gradient-to-r from-blue-700 to-blue-500 text-white px-4 pt-5 pb-4 flex-shrink-0">

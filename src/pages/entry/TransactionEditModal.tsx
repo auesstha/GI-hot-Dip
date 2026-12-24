@@ -156,9 +156,10 @@ export default function TransactionEditModal({ txn, onClose, onSaved }: Props) {
   const typeMeta = ENTRY_TYPE_MAP[txn.entry_type as EntryType]
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/40 flex items-end justify-center" onClick={onClose}>
+    <div className="fixed inset-0 z-[70] bg-black/40 flex items-end justify-center" onClick={onClose}>
       <div
-        className="w-full max-w-lg bg-white rounded-t-3xl shadow-2xl max-h-[92vh] flex flex-col"
+        className="w-full max-w-lg bg-white rounded-t-3xl shadow-2xl flex flex-col"
+        style={{ maxHeight: 'calc(100dvh - env(safe-area-inset-top, 0px) - 8px)' }}
         onClick={e => e.stopPropagation()}
       >
         {/* Header */}
@@ -338,7 +339,7 @@ export default function TransactionEditModal({ txn, onClose, onSaved }: Props) {
 
         {/* Footer */}
         {isAdmin && (
-          <div className="px-5 pb-6 pt-3 border-t border-gray-100 flex gap-3 flex-shrink-0">
+          <div className="px-5 pt-3 border-t border-gray-100 flex gap-3 flex-shrink-0 safe-bottom pb-5">
             <button onClick={onClose}
               className="flex-1 border border-gray-300 text-gray-600 text-sm font-semibold py-3 rounded-2xl active:bg-gray-50">
               বাতিল
