@@ -137,7 +137,11 @@ export default function InvestorList() {
               <div className="flex items-start justify-between gap-2">
                 <div className="flex-1 min-w-0">
                   <p className="text-sm font-bold text-gray-800 truncate">{r.party_name}</p>
-                  {r.phone && <p className="text-xs text-gray-400 mt-0.5">{r.phone}</p>}
+                  {r.phone && (
+                    <a href={`tel:${r.phone}`} className="text-xs text-gray-400 mt-0.5 active:text-blue-600">
+                      📞 {r.phone}
+                    </a>
+                  )}
                   <div className="flex gap-3 mt-2 text-xs text-gray-500">
                     <span>মূলধন: {formatBDT(r.capital)}</span>
                     <span>পরিশোধ: {formatBDT(r.total_paid)}</span>

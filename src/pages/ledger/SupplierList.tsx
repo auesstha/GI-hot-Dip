@@ -193,7 +193,11 @@ export default function SupplierList() {
                     <div className="flex-1 min-w-0">
                       <p className="text-sm font-bold text-gray-800 truncate">{r.party_name}</p>
                       <div className="flex items-center gap-2 mt-0.5">
-                        {r.phone && <p className="text-xs text-gray-400">{r.phone}</p>}
+                        {r.phone && (
+                          <a href={`tel:${r.phone}`} className="text-xs text-gray-400 active:text-blue-600">
+                            📞 {r.phone}
+                          </a>
+                        )}
                         {r.last_txn_date && (
                           <p className="text-[10px] text-gray-300">{relativeDate(r.last_txn_date)}</p>
                         )}

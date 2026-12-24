@@ -119,7 +119,11 @@ export default function InvestorDetail() {
           </button>
           <div className="flex-1 min-w-0">
             <h1 className="text-base font-bold truncate">{party?.name ?? '...'}</h1>
-            {party?.phone && <p className="text-xs text-purple-200">{party.phone}</p>}
+            {party?.phone && (
+              <a href={`tel:${party.phone}`} className="text-xs text-purple-200 active:text-white">
+                📞 {party.phone}
+              </a>
+            )}
           </div>
         </div>
 

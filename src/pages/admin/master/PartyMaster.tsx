@@ -615,7 +615,16 @@ export default function PartyMaster() {
                     </div>
                     <p className="text-xs text-gray-400 mt-0.5">
                       {TYPE_LABELS[item.type] ?? item.type}
-                      {item.phone ? ` · ${item.phone}` : ''}
+                      {item.phone && (
+                        <>
+                          {' · '}
+                          <a href={`tel:${item.phone}`}
+                            onClick={e => e.stopPropagation()}
+                            className="text-blue-500 active:text-blue-700">
+                            📞 {item.phone}
+                          </a>
+                        </>
+                      )}
                     </p>
                   </div>
                   <svg xmlns="http://www.w3.org/2000/svg" className={`w-4 h-4 text-gray-300 transition-transform ${editId === item.id ? 'rotate-90' : ''}`} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>

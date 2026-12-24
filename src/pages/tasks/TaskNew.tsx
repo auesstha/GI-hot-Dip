@@ -270,7 +270,7 @@ export default function TaskNew() {
                       form.party_id === p.id ? 'bg-green-50 text-green-700 font-semibold' : 'text-gray-700'
                     }`}>
                     <p className="font-semibold">{p.name}</p>
-                    {p.phone && <p className="text-xs text-gray-400">{p.phone}</p>}
+                    {p.phone && <p className="text-xs text-gray-400">📞 {p.phone}</p>}
                   </button>
                 ))}
               </div>

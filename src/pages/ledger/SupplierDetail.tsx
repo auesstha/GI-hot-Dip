@@ -373,7 +373,11 @@ export default function SupplierDetail() {
               <p className="text-[10px] text-orange-200 uppercase tracking-widest font-semibold mb-0.5">সাপ্লায়ার স্টেটমেন্ট</p>
               <h1 className="text-lg font-extrabold truncate leading-tight">{party?.name ?? '…'}</h1>
               <div className="flex items-center gap-2 mt-0.5 flex-wrap">
-                {party?.phone   && <span className="text-xs text-orange-200">📞 {party.phone}</span>}
+                {party?.phone && (
+                  <a href={`tel:${party.phone}`} className="text-xs text-orange-200 active:text-white">
+                    📞 {party.phone}
+                  </a>
+                )}
                 {party?.address && <span className="text-xs text-orange-200 truncate">📍 {party.address}</span>}
               </div>
             </div>

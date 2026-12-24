@@ -145,7 +145,12 @@ export default function InvestorDetail() {
             </button>
             <div className="flex-1">
               <h1 className="text-base font-bold">{ledger.investor_name}</h1>
-              <p className="text-xs text-violet-200">{ledger.investor_code} · {ledger.phone ?? '—'}</p>
+              <p className="text-xs text-violet-200">
+                {ledger.investor_code}
+                {ledger.phone
+                  ? <> · <a href={`tel:${ledger.phone}`} className="active:text-white">📞 {ledger.phone}</a></>
+                  : ' · —'}
+              </p>
             </div>
             <span className={`text-xs px-2 py-1 rounded-full font-semibold ${ledger.status === 'active' ? 'bg-green-400/30 text-green-100' : 'bg-gray-400/30 text-gray-200'}`}>
               {ledger.status === 'active' ? 'সক্রিয়' : 'নিষ্ক্রিয়'}

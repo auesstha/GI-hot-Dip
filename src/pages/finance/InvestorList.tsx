@@ -131,7 +131,12 @@ export default function InvestorList() {
                 <div className="flex items-start justify-between gap-2 mb-2">
                   <div>
                     <p className="text-sm font-bold text-gray-800">{r.investor_name}</p>
-                    <p className="text-xs text-gray-400">{r.investor_code} · {r.phone ?? '—'}</p>
+                    <p className="text-xs text-gray-400">
+                      {r.investor_code}
+                      {r.phone
+                        ? <> · <a href={`tel:${r.phone}`} className="active:text-blue-600">📞 {r.phone}</a></>
+                        : ' · —'}
+                    </p>
                   </div>
                   <div className="text-right">
                     <p className="text-sm font-bold text-violet-700">{formatBDT(r.current_capital)}</p>
