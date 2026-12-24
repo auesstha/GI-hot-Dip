@@ -18,6 +18,7 @@ interface ConsumptionStandard {
   lead_grams: number | null
   lead_mode: string
   scrap_rate_pct: number | null
+  sala_yards_per_hontor: number | null  // Sala-Chot: yards per hontor
   version: number
   status: string
 }
@@ -43,12 +44,18 @@ interface ProductionItem {
   leadMode: 'auto' | 'manual'
   leadAutoKg: number
   leadMaterialId: string
+  // Sala-Chot (yards)
+  salaYards: string         // manual override value
+  salaMode: 'auto' | 'manual'
+  salaAutoYards: number     // hontor × sala_yards_per_hontor
+  salaMaterialId: string
   // Raw material inputs
   inputs: RawInput[]
   // Standard reference
   standardId: string
   standardVersion: number
   standard: ConsumptionStandard | null
+  salaStandard: ConsumptionStandard | null  // 'ALL' wildcard standard for sala
   // Other
   bundleCount: string
   scrapKg: string
@@ -70,8 +77,9 @@ function newItem(): ProductionItem {
     hontor: '', hontorWeight: '50', looseKg: '', outputKg: '', outputMode: 'auto',
     zincKg: '', zincMode: 'auto', zincAutoKg: 0, zincMaterialId: '',
     leadKg: '', leadMode: 'auto', leadAutoKg: 0, leadMaterialId: '',
+    salaYards: '', salaMode: 'auto', salaAutoYards: 0, salaMaterialId: '',
     inputs: [{ _key: uid(), productId: '', consumedKg: '' }],
-    standardId: '', standardVersion: 0, standard: null,
+    standardId: '', standardVersion: 0, standard: null, salaStandard: null,
     bundleCount: '', scrapKg: '', note: '',
   }
 }
@@ -109,6 +117,18 @@ function finalLead(item: ProductionItem): number {
   return item.leadAutoKg
 }
 
+// Calculate auto sala yards from standard (sala standard uses 'ALL' wildcard)
+function calcAutoSala(hontorCount: number, std: ConsumptionStandard | null): number {
+  if (!std || std.sala_yards_per_hontor === null) return 0
+  return hontorCount * std.sala_yards_per_hontor
+}
+
+// Final sala yards value
+function finalSala(item: ProductionItem): number {
+  if (item.salaMode === 'manual' && item.salaYards !== '') return parseFloat(item.salaYards) || 0
+  return item.salaAutoYards
+}
+
 export default function ProductionEntryBatch() {
   const navigate = useNavigate()
   const { profile } = useAuth()
@@ -127,6 +147,7 @@ export default function ProductionEntryBatch() {
   const [rawMaterials,  setRawMaterials]  = useState<Product[]>([])
   const [zincMaterials, setZincMaterials] = useState<Material[]>([])
   const [leadMaterials, setLeadMaterials] = useState<Material[]>([])
+  const [salaMaterials, setSalaMaterials] = useState<Material[]>([])
   const [allStandards,  setAllStandards]  = useState<ConsumptionStandard[]>([])
   const [stock,         setStock]         = useState<StockMap>({})
   const [matStock,      setMatStock]      = useState<StockMap>({})
@@ -147,7 +168,7 @@ export default function ProductionEntryBatch() {
         supabase.from('books_closed').select('closed_up_to')
           .order('closed_up_to', { ascending: false }).limit(1).maybeSingle(),
         supabase.from('consumption_standards')
-          .select('id,wire_size,reference_output_kg,zinc_grams,lead_grams,lead_mode,scrap_rate_pct,version,status')
+          .select('id,wire_size,reference_output_kg,zinc_grams,lead_grams,lead_mode,scrap_rate_pct,sala_yards_per_hontor,version,status')
           .eq('status','approved')
           .order('version', { ascending: false }),
       ])
@@ -160,6 +181,9 @@ export default function ProductionEntryBatch() {
       setLeadMaterials(allMats.filter(m =>
         m.name.toLowerCase().includes('lead') || m.name.toLowerCase().includes('সীসা') ||
         m.name.toLowerCase().includes('pb')))
+      setSalaMaterials(allMats.filter(m =>
+        m.name.toLowerCase().includes('sala') || m.name.toLowerCase().includes('সালা') ||
+        m.name.toLowerCase().includes('sala-chot') || m.name.toLowerCase().includes('সালা-চট')))
       if (bc) setClosedUpTo((bc as { closed_up_to: string }).closed_up_to)
       setAllStandards((stds ?? []) as ConsumptionStandard[])
     }
@@ -185,9 +209,16 @@ export default function ProductionEntryBatch() {
     const prod = finishedGoods.find(p => p.id === productId)
     if (!prod) return null
     const size = prod.size ?? ''
-    // Most specific: product_id match, then wire_size match
     const byProduct = allStandards.find(s => s.wire_size === size)
     return byProduct ?? null
+  }
+
+  // Find sala standard: size-specific first, then 'ALL' wildcard
+  function findSalaStandard(productId: string): ConsumptionStandard | null {
+    const prod = finishedGoods.find(p => p.id === productId)
+    const size = prod?.size ?? ''
+    const withSala = allStandards.filter(s => s.sala_yards_per_hontor !== null)
+    return withSala.find(s => s.wire_size === size) ?? withSala.find(s => s.wire_size === 'ALL') ?? null
   }
 
   // ── Item mutators ────────────────────────────────────────────────────────────
@@ -213,21 +244,25 @@ export default function ProductionEntryBatch() {
       if (i._key !== key) return i
       const updated = { ...i, ...patch }
       // Recalculate auto values when output or standard changes
-      const output = calcOutput(updated)
-      const std    = updated.standard
-      updated.zincAutoKg = calcAutoZinc(output, std)
-      updated.leadAutoKg = calcAutoLead(output, std)
+      const output  = calcOutput(updated)
+      const std     = updated.standard
+      const hontorN = parseInt(updated.hontor) || 0
+      updated.zincAutoKg    = calcAutoZinc(output, std)
+      updated.leadAutoKg    = calcAutoLead(output, std)
+      updated.salaAutoYards = calcAutoSala(hontorN, updated.salaStandard)
       return updated
     }))
   }
 
   function handleProductChange(key: string, productId: string) {
-    const std = productId ? findStandard(productId) : null
+    const std     = productId ? findStandard(productId) : null
+    const salaStd = productId ? findSalaStandard(productId) : null
     const patch: Partial<ProductionItem> = {
       productId,
-      standard:       std,
-      standardId:     std?.id ?? '',
+      standard:        std,
+      standardId:      std?.id ?? '',
       standardVersion: std?.version ?? 0,
+      salaStandard:    salaStd,
     }
     updateItem(key, patch)
   }
@@ -236,9 +271,11 @@ export default function ProductionEntryBatch() {
     setItems(prev => prev.map(i => {
       if (i._key !== key) return i
       const updated = { ...i, hontor, hontorWeight: weight ?? i.hontorWeight, outputMode: 'auto' as const }
-      const output = calcOutput(updated)
-      updated.zincAutoKg = calcAutoZinc(output, updated.standard)
-      updated.leadAutoKg = calcAutoLead(output, updated.standard)
+      const output  = calcOutput(updated)
+      const hontorN = parseInt(hontor) || 0
+      updated.zincAutoKg    = calcAutoZinc(output, updated.standard)
+      updated.leadAutoKg    = calcAutoLead(output, updated.standard)
+      updated.salaAutoYards = calcAutoSala(hontorN, updated.salaStandard)
       return updated
     }))
   }
@@ -274,6 +311,7 @@ export default function ProductionEntryBatch() {
   const totalInput   = items.reduce((s, i) => s + i.inputs.reduce((ss, inp) => ss + (parseFloat(inp.consumedKg) || 0), 0), 0)
   const totalZinc    = items.reduce((s, i) => s + finalZinc(i), 0)
   const totalLead    = items.reduce((s, i) => s + finalLead(i), 0)
+  const totalSala    = items.reduce((s, i) => s + finalSala(i), 0)
   const totalHontor  = items.reduce((s, i) => s + (parseInt(i.hontor) || 0), 0)
   const totalBundles = items.reduce((s, i) => s + (parseInt(i.bundleCount) || 0), 0)
   const totalNetGain = totalOutput - totalInput
@@ -318,29 +356,34 @@ export default function ProductionEntryBatch() {
         const hontorN  = parseInt(item.hontor) || 0
         const hontorW  = parseFloat(item.hontorWeight) || 50
 
+        const sala     = finalSala(item)
         const { data: dbItem, error: iErr } = await supabase.from('production_items').insert({
-          batch_id:         batchId,
-          seq:              seq + 1,
-          product_id:       item.productId,
-          output_kg:        output,
-          hontor_count:     hontorN,
-          hontor_weight_kg: hontorW,
-          loose_kg:         parseFloat(item.looseKg) || 0,
-          zinc_kg:          zinc,
-          zinc_material_id: item.zincMaterialId || null,
-          zinc_allocated:   item.zincMode === 'auto',
-          zinc_mode:        item.zincMode,
-          zinc_auto_kg:     item.zincAutoKg,
-          lead_kg:          lead,
-          lead_material_id: item.leadMaterialId || null,
-          lead_mode:        item.leadMode === 'auto' ? 'auto' : 'manual',
-          lead_auto_kg:     item.leadAutoKg,
-          bundle_count:     parseInt(item.bundleCount) || 0,
-          scrap_kg:         parseFloat(item.scrapKg) || 0,
-          note:             item.note || null,
-          standard_id:      item.standardId || null,
-          standard_version: item.standardVersion || null,
-          bw_mode:          'manual',
+          batch_id:           batchId,
+          seq:                seq + 1,
+          product_id:         item.productId,
+          output_kg:          output,
+          hontor_count:       hontorN,
+          hontor_weight_kg:   hontorW,
+          loose_kg:           parseFloat(item.looseKg) || 0,
+          zinc_kg:            zinc,
+          zinc_material_id:   item.zincMaterialId || null,
+          zinc_allocated:     item.zincMode === 'auto',
+          zinc_mode:          item.zincMode,
+          zinc_auto_kg:       item.zincAutoKg,
+          lead_kg:            lead,
+          lead_material_id:   item.leadMaterialId || null,
+          lead_mode:          item.leadMode === 'auto' ? 'auto' : 'manual',
+          lead_auto_kg:       item.leadAutoKg,
+          sala_yards:         sala > 0 ? sala : null,
+          sala_material_id:   item.salaMaterialId || null,
+          sala_mode:          item.salaMode,
+          sala_auto_yards:    item.salaAutoYards || null,
+          bundle_count:       parseInt(item.bundleCount) || 0,
+          scrap_kg:           parseFloat(item.scrapKg) || 0,
+          note:               item.note || null,
+          standard_id:        item.standardId || null,
+          standard_version:   item.standardVersion || null,
+          bw_mode:            'manual',
         }).select('id').single()
         if (iErr) throw iErr
 
@@ -382,6 +425,7 @@ export default function ProductionEntryBatch() {
     const output     = calcOutput(item)
     const zinc       = finalZinc(item)
     const lead       = finalLead(item)
+    const sala       = finalSala(item)
     const inputTotal = item.inputs.reduce((s, inp) => s + (parseFloat(inp.consumedKg) || 0), 0)
     const netChange  = output - inputTotal
     const changePct  = inputTotal > 0 ? (netChange / inputTotal) * 100 : 0
@@ -744,6 +788,115 @@ export default function ProductionEntryBatch() {
               </select>
             </div>
 
+            {/* ── Sala-Chot ── */}
+            {(() => {
+              const hasSalaStd  = item.salaStandard !== null && item.salaStandard.sala_yards_per_hontor !== null
+              const isAutoMode  = item.salaMode === 'auto'
+              const salaStock   = item.salaMaterialId ? (matStock[item.salaMaterialId] ?? null) : null
+              const afterSalaStock = salaStock !== null ? salaStock - sala : null
+              const hontorN     = parseInt(item.hontor) || 0
+              return (
+                <div className="bg-green-50 border border-green-100 rounded-xl p-3 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <p className="text-[11px] font-bold text-green-700">সালা-চট (Sala-Chot)</p>
+                    <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${
+                      hasSalaStd && isAutoMode
+                        ? 'bg-green-100 text-green-700'
+                        : 'bg-orange-100 text-orange-700'
+                    }`}>
+                      {hasSalaStd && isAutoMode ? 'স্বয়ংক্রিয়' : 'ম্যানুয়াল'}
+                    </span>
+                  </div>
+
+                  {/* Auto breakdown */}
+                  {hasSalaStd && isAutoMode && hontorN > 0 && (
+                    <div className="bg-white rounded-lg px-3 py-2 space-y-1 text-[10px]">
+                      <div className="flex justify-between text-gray-500">
+                        <span>হন্টর × মান</span>
+                        <span>{hontorN} × {item.salaStandard!.sala_yards_per_hontor} = {fmt(item.salaAutoYards)} গজ</span>
+                      </div>
+                      {item.salaStandard!.wire_size === 'ALL' && (
+                        <p className="text-gray-400">সব সাইজের জন্য মান প্রযোজ্য</p>
+                      )}
+                    </div>
+                  )}
+
+                  {hasSalaStd && isAutoMode && hontorN === 0 && (
+                    <p className="text-[10px] text-gray-400">সালা হিসাবের জন্য হন্টর সংখ্যা দিন</p>
+                  )}
+
+                  {!hasSalaStd && (
+                    <p className="text-[10px] text-orange-600 font-semibold">
+                      ⚠ সালা মান নির্ধারিত নয় — ম্যানুয়ালি দিন
+                    </p>
+                  )}
+
+                  {hasSalaStd && (
+                    <label className="flex items-center gap-2 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={item.salaMode === 'manual'}
+                        onChange={e => updateItem(item._key, {
+                          salaMode: e.target.checked ? 'manual' : 'auto',
+                          salaYards: '',
+                        })}
+                        className="rounded accent-orange-600 w-3.5 h-3.5"/>
+                      <span className="text-[10px] text-gray-600 font-medium">ম্যানুয়ালি সালা পরিবর্তন করুন</span>
+                    </label>
+                  )}
+
+                  {(!hasSalaStd || item.salaMode === 'manual') && (
+                    <div className="space-y-1">
+                      <div className="relative">
+                        <input type="number" inputMode="decimal"
+                          placeholder={item.salaAutoYards > 0 ? `স্বয়ংক্রিয়: ${fmt(item.salaAutoYards)}` : 'গজ লিখুন'}
+                          value={item.salaYards}
+                          onChange={e => updateItem(item._key, { salaYards: e.target.value, salaMode: 'manual' })}
+                          className="w-full border border-orange-200 rounded-lg px-3 py-1.5 text-sm bg-white focus:outline-none"/>
+                        <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-gray-400">গজ</span>
+                      </div>
+                      {hasSalaStd && (
+                        <button onClick={() => updateItem(item._key, { salaMode: 'auto', salaYards: '' })}
+                          className="text-[10px] text-green-600 font-semibold">↺ স্বয়ংক্রিয়তে ফিরুন</button>
+                      )}
+                    </div>
+                  )}
+
+                  {sala > 0 && (
+                    <p className="text-[10px] text-gray-500">
+                      চূড়ান্ত: <span className="font-bold text-green-700">{fmt(sala)} গজ</span>
+                    </p>
+                  )}
+
+                  <select value={item.salaMaterialId}
+                    onChange={e => updateItem(item._key, { salaMaterialId: e.target.value })}
+                    className="w-full border border-green-200 rounded-lg px-2 py-1.5 text-xs bg-white focus:outline-none">
+                    <option value="">— সালা-চট উপকরণ (ঐচ্ছিক) —</option>
+                    {salaMaterials.map(m => <option key={m.id} value={m.id}>{m.name} ({m.unit})</option>)}
+                  </select>
+
+                  {item.salaMaterialId && salaStock !== null && sala > 0 && (
+                    <div className="bg-white rounded-lg px-3 py-2 text-[10px] space-y-1">
+                      <div className="flex justify-between text-gray-500">
+                        <span>বর্তমান স্টক</span>
+                        <span>{fmt(salaStock)} গজ</span>
+                      </div>
+                      <div className="flex justify-between text-green-600">
+                        <span>কাটা যাবে</span>
+                        <span>− {fmt(sala)} গজ</span>
+                      </div>
+                      <div className={`flex justify-between font-semibold border-t border-green-100 pt-1 ${
+                        (afterSalaStock ?? 0) < 0 ? 'text-red-600' : 'text-green-700'
+                      }`}>
+                        <span>অবশিষ্ট</span>
+                        <span>{fmt(afterSalaStock ?? 0)} গজ{(afterSalaStock ?? 0) < 0 ? ' ⚠' : ''}</span>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )
+            })()}
+
             {/* ── Weight change ── */}
             {output > 0 && inputTotal > 0 && (
               <div className={`rounded-xl px-3 py-2 text-xs space-y-1 ${
@@ -889,6 +1042,7 @@ export default function ProductionEntryBatch() {
               <div className="flex justify-between"><span className="text-blue-200">BW ইনপুট</span><span className="font-bold">{fmt(totalInput)} KG</span></div>
               <div className="flex justify-between"><span className="text-blue-200">জিংক</span><span className="font-bold">{fmt(totalZinc)} KG</span></div>
               {totalLead > 0 && <div className="flex justify-between"><span className="text-blue-200">সীসা</span><span className="font-bold">{fmt(totalLead)} KG</span></div>}
+              {totalSala > 0 && <div className="flex justify-between"><span className="text-blue-200">সালা-চট</span><span className="font-bold">{fmt(totalSala)} গজ</span></div>}
               <div className={`flex justify-between font-bold ${totalNetGain >= 0 ? 'text-green-300' : 'text-red-300'}`}>
                 <span>নিট পরিবর্তন</span>
                 <span>{totalNetGain >= 0 ? '+' : ''}{fmt(totalNetGain)} KG ({totalNetGain >= 0 ? '+' : ''}{fmt(totalGainPct)}%)</span>
