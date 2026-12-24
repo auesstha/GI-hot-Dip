@@ -290,7 +290,12 @@ export default function PayrollReport() {
                   {weekRows.map(r => (
                     <tr key={r.worker_id} className="hover:bg-gray-50">
                       <td className="px-3 py-2">
-                        <p className="font-semibold text-gray-800">{r.worker_name}</p>
+                        <button
+                          onClick={() => navigate(`/ledger/workers/${r.worker_id}`)}
+                          className="font-semibold text-purple-700 hover:underline text-left"
+                        >
+                          {r.worker_name}
+                        </button>
                         <p className="text-gray-400 text-[10px]">{formatBDT(r.daily_rate)}/দিন</p>
                       </td>
                       <td className="text-right px-3 py-2 text-gray-700">

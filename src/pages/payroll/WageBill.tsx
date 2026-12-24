@@ -112,7 +112,17 @@ function emptySummary(): Summary {
 }
 
 interface PayAccount { id: string; name: string; type: string }
-interface BulkPayWorker { worker_id: string; party_id: string; worker_name: string; week_start: string; week_end: string; outstanding: number; selected: boolean }
+interface BulkPayWorker {
+  worker_id: string
+  party_id: string
+  worker_name: string
+  week_start: string
+  week_end: string
+  outstanding: number
+  advance_balance: number
+  advance_deduction: number  // editable per worker
+  selected: boolean
+}
 
 export default function WageBill() {
   const navigate = useNavigate()
@@ -350,6 +360,8 @@ export default function WageBill() {
       week_start: r.week_start,
       week_end: r.week_end,
       outstanding: r.outstanding,
+      advance_balance: r.advance_balance_total,
+      advance_deduction: 0,
       selected: true,
     })))
     setShowPayModal(true)
@@ -361,17 +373,43 @@ export default function WageBill() {
     if (toPay.length === 0) return
     setPaying(true)
 
-    const inserts = toPay.map(w => ({
-      entry_date: payDate,
-      entry_type: 'wage_payment',
-      party_id: w.party_id,
-      amount_input: Math.round(w.outstanding * 100) / 100,
-      payment_account_id: payAccountId,
-      reference: `${w.week_start}/${w.week_end}`,
-      description: `সাপ্তাহিক মজুরি — ${w.worker_name} (${fmtDate(w.week_start)} – ${fmtDate(w.week_end)})`,
-      created_by: profile!.id,
-      status: 'posted',
-    }))
+    // Build both wage_payment and worker_advance_adjustment inserts
+    const inserts: object[] = []
+    for (const w of toPay) {
+      const deduction  = Math.min(Math.round(w.advance_deduction * 100) / 100, w.advance_balance, w.outstanding)
+      const cashAmount = Math.round((w.outstanding - deduction) * 100) / 100
+      const ref        = `${w.week_start}/${w.week_end}`
+      const descSuffix = `${w.worker_name} (${fmtDate(w.week_start)} – ${fmtDate(w.week_end)})`
+
+      // Advance recovery (non-cash) — no payment_account_id
+      if (deduction > 0) {
+        inserts.push({
+          entry_date:  payDate,
+          entry_type:  'worker_advance_adjustment',
+          party_id:    w.party_id,
+          amount_input: deduction,
+          reference:   ref,
+          description: `অগ্রিম কর্তন — ${descSuffix}`,
+          created_by:  profile!.id,
+          status:      'posted',
+        })
+      }
+
+      // Cash wage payment
+      if (cashAmount > 0) {
+        inserts.push({
+          entry_date:          payDate,
+          entry_type:          'wage_payment',
+          party_id:            w.party_id,
+          amount_input:        cashAmount,
+          payment_account_id:  payAccountId,
+          reference:           ref,
+          description:         `সাপ্তাহিক মজুরি — ${descSuffix}`,
+          created_by:          profile!.id,
+          status:              'posted',
+        })
+      }
+    }
 
     const { error } = await supabase.from('transactions').insert(inserts)
     setPaying(false)
@@ -386,7 +424,10 @@ export default function WageBill() {
     load(rangeStart, rangeEnd, section)
   }
 
-  const bulkTotal = bulkWorkers.filter(w => w.selected).reduce((s, w) => s + w.outstanding, 0)
+  const bulkTotalAdvance = bulkWorkers.filter(w => w.selected).reduce((s, w) =>
+    s + Math.min(w.advance_deduction, w.advance_balance, w.outstanding), 0)
+  const bulkTotal = bulkWorkers.filter(w => w.selected).reduce((s, w) =>
+    s + Math.max(0, w.outstanding - Math.min(w.advance_deduction, w.advance_balance, w.outstanding)), 0)
   const unpaidCount = rows.filter(r => r.outstanding > 0.01).length
 
   // ── Render ────────────────────────────────────────────────
@@ -528,6 +569,9 @@ export default function WageBill() {
             <SumCard label="নেট প্রদেয়" value={formatBDT(summary.total_net_payable)} color="green" />
             <SumCard label="পরিশোধিত" value={formatBDT(summary.total_paid)} color="teal" />
             <SumCard label="অপরিশোধিত" value={formatBDT(summary.total_outstanding)} color="red" />
+            {rows.reduce((s,r)=>s+r.advance_balance_total,0) > 0.01 && (
+              <SumCard label="মোট অগ্রিম বাকি" value={formatBDT(rows.reduce((s,r)=>s+r.advance_balance_total,0))} color="orange" />
+            )}
           </div>
           <div className="grid grid-cols-3 gap-1.5 text-xs">
             <MiniStat label="শ্রমিক" value={`${summary.worker_count} জন`} />
@@ -632,7 +676,7 @@ export default function WageBill() {
                       <thead className="bg-blue-800 text-white">
                         <tr>
                           <th className="px-2 py-2 text-left sticky left-0 bg-blue-800 z-10">#</th>
-                          <th className="px-2 py-2 text-left sticky left-7 bg-blue-800 z-10 min-w-[120px]">নাম</th>
+                          <th className="px-2 py-2 text-left sticky left-7 bg-blue-800 z-10 min-w-[120px]">নাম ↗</th>
                           <th className="px-2 py-2 text-center">ডিফল্ট ঘণ্টা</th>
                           <th className="px-2 py-2 text-right">পূর্ণ মজুরি</th>
                           {DAY_LABELS.map(d => (
@@ -647,6 +691,7 @@ export default function WageBill() {
                           <th className="px-2 py-2 text-right">OT মজুরি</th>
                           <th className="px-2 py-2 text-right">বোনাস</th>
                           <th className="px-2 py-2 text-right font-bold">মোট মজুরি</th>
+                          <th className="px-2 py-2 text-right">অগ্রিম বাকি</th>
                           <th className="px-2 py-2 text-right">অগ্রিম কর্তন</th>
                           <th className="px-2 py-2 text-right">নেট প্রদেয়</th>
                           <th className="px-2 py-2 text-right">পরিশোধিত</th>
@@ -660,8 +705,13 @@ export default function WageBill() {
                           <tr key={`${r.worker_id}-${r.week_start}`}
                             className="hover:bg-blue-50 even:bg-gray-50/50">
                             <td className="px-2 py-2 text-gray-400 sticky left-0 bg-inherit z-10">{i + 1}</td>
-                            <td className="px-2 py-2 font-semibold text-gray-800 sticky left-7 bg-inherit z-10">
-                              {r.worker_name}
+                            <td className="px-2 py-2 sticky left-7 bg-inherit z-10">
+                              <button
+                                onClick={() => navigate(`/ledger/workers/${r.worker_id}`)}
+                                className="font-semibold text-blue-700 hover:underline text-left"
+                              >
+                                {r.worker_name}
+                              </button>
                               {rows.filter(x => x.worker_id === r.worker_id).length > 1 && (
                                 <div className="text-[9px] text-blue-500">{fmtDate(r.week_start)}</div>
                               )}
@@ -690,6 +740,9 @@ export default function WageBill() {
                               {r.bonus > 0 ? formatBDT(r.bonus) : '—'}
                             </td>
                             <td className="px-2 py-2 text-right font-bold text-blue-800">{formatBDT(r.gross_wage)}</td>
+                            <td className={`px-2 py-2 text-right font-semibold ${r.advance_balance_total > 0.01 ? 'text-orange-600' : 'text-gray-300'}`}>
+                              {r.advance_balance_total > 0.01 ? formatBDT(r.advance_balance_total) : '—'}
+                            </td>
                             <td className={`px-2 py-2 text-right ${r.advance_deduction > 0 ? 'text-red-600' : 'text-gray-300'}`}>
                               {r.advance_deduction > 0 ? formatBDT(r.advance_deduction) : '—'}
                             </td>
@@ -702,12 +755,15 @@ export default function WageBill() {
                             </td>
                             <td className="px-2 py-2 text-center">
                               <span className={`inline-block px-1.5 py-0.5 rounded-full text-[9px] font-medium ${
-                                r.payment_status === 'সম্পূর্ণ পরিশোধ' ? 'bg-green-100 text-green-700' :
-                                r.payment_status === 'আংশিক পরিশোধ'   ? 'bg-yellow-100 text-yellow-700' :
-                                r.payment_status === 'অপরিশোধিত'       ? 'bg-red-100 text-red-600' :
+                                (r.payment_status === 'paid'   || r.payment_status === 'সম্পূর্ণ পরিশোধ') ? 'bg-green-100 text-green-700' :
+                                (r.payment_status === 'partial'|| r.payment_status === 'আংশিক পরিশোধ')   ? 'bg-yellow-100 text-yellow-700' :
+                                (r.payment_status === 'unpaid' || r.payment_status === 'অপরিশোধিত')       ? 'bg-red-100 text-red-600' :
                                 'bg-gray-100 text-gray-500'
                               }`}>
-                                {r.payment_status}
+                                {r.payment_status === 'paid'    ? 'সম্পূর্ণ পরিশোধ' :
+                                 r.payment_status === 'partial' ? 'আংশিক পরিশোধ' :
+                                 r.payment_status === 'unpaid'  ? 'অপরিশোধিত' :
+                                 r.payment_status}
                               </span>
                             </td>
                             <td className="px-2 py-2 print:border-b print:border-gray-400 print:min-h-6"></td>
@@ -719,6 +775,10 @@ export default function WageBill() {
                             উপমোট ({secRows.length} জন)
                           </td>
                           <td className="px-2 py-2 text-right text-blue-800">{formatBDT(secGross)}</td>
+                          <td className="px-2 py-2 text-right text-orange-600">
+                            {secRows.reduce((s,r)=>s+r.advance_balance_total,0) > 0
+                              ? formatBDT(secRows.reduce((s,r)=>s+r.advance_balance_total,0)) : '—'}
+                          </td>
                           <td className="px-2 py-2 text-right text-red-600">
                             {secRows.reduce((s,r)=>s+r.advance_deduction,0) > 0
                               ? formatBDT(secRows.reduce((s,r)=>s+r.advance_deduction,0)) : '—'}
@@ -797,36 +857,79 @@ export default function WageBill() {
             {/* Worker list */}
             <div className="flex-1 overflow-y-auto px-4 py-2">
               <p className="text-[10px] text-gray-400 uppercase tracking-wide mb-2">শ্রমিক তালিকা — আনচেক করলে বাদ যাবে</p>
-              <div className="space-y-1">
-                {bulkWorkers.map((w, i) => (
-                  <label key={`${w.worker_id}-${w.week_start}`}
-                    className="flex items-center gap-3 p-2 rounded-xl hover:bg-gray-50 cursor-pointer">
-                    <input type="checkbox" className="w-4 h-4 accent-blue-700"
-                      checked={w.selected}
-                      onChange={e => {
-                        const updated = [...bulkWorkers]
-                        updated[i] = { ...w, selected: e.target.checked }
-                        setBulkWorkers(updated)
-                      }} />
-                    <div className="flex-1 min-w-0">
-                      <p className="text-sm font-semibold text-gray-800 truncate">{w.worker_name}</p>
-                      <p className="text-[10px] text-gray-400">{fmtDate(w.week_start)} – {fmtDate(w.week_end)}</p>
+              <div className="space-y-2">
+                {bulkWorkers.map((w, i) => {
+                  const cappedDed = Math.min(w.advance_deduction, w.advance_balance, w.outstanding)
+                  const netCash   = Math.max(0, w.outstanding - cappedDed)
+                  return (
+                    <div key={`${w.worker_id}-${w.week_start}`}
+                      className={`rounded-xl border p-3 ${w.selected ? 'border-blue-200 bg-blue-50/40' : 'border-gray-100 bg-gray-50 opacity-60'}`}>
+                      {/* Top row: checkbox + name + outstanding */}
+                      <label className="flex items-center gap-2 cursor-pointer mb-2">
+                        <input type="checkbox" className="w-4 h-4 accent-blue-700 flex-shrink-0"
+                          checked={w.selected}
+                          onChange={e => {
+                            const updated = [...bulkWorkers]
+                            updated[i] = { ...w, selected: e.target.checked }
+                            setBulkWorkers(updated)
+                          }} />
+                        <span className="flex-1 text-sm font-semibold text-gray-800 truncate">{w.worker_name}</span>
+                        <span className="text-xs text-gray-500">বকেয়া: <span className="font-bold text-red-600">{formatBDT(w.outstanding)}</span></span>
+                      </label>
+
+                      {/* Advance row (only if there's an outstanding advance) */}
+                      {w.advance_balance > 0.01 && w.selected && (
+                        <div className="flex items-center gap-2 mt-1">
+                          <span className="text-[11px] text-orange-700 flex-shrink-0">
+                            অগ্রিম বাকি: <span className="font-semibold">{formatBDT(w.advance_balance)}</span>
+                          </span>
+                          <span className="text-[11px] text-gray-400 flex-shrink-0">— কর্তন:</span>
+                          <input
+                            type="number"
+                            min={0}
+                            max={Math.min(w.advance_balance, w.outstanding)}
+                            step={1}
+                            value={w.advance_deduction || ''}
+                            placeholder="০"
+                            onClick={e => e.stopPropagation()}
+                            onChange={e => {
+                              const val = Math.max(0, Math.min(parseFloat(e.target.value) || 0, w.advance_balance, w.outstanding))
+                              const updated = [...bulkWorkers]
+                              updated[i] = { ...w, advance_deduction: val }
+                              setBulkWorkers(updated)
+                            }}
+                            className="w-20 border border-orange-300 rounded-lg px-2 py-1 text-xs text-right bg-white focus:outline-none focus:border-orange-500"
+                          />
+                          {cappedDed > 0 && (
+                            <span className="text-[11px] text-green-700 flex-shrink-0 ml-auto">
+                              নেট নগদ: <span className="font-semibold">{formatBDT(netCash)}</span>
+                            </span>
+                          )}
+                        </div>
+                      )}
                     </div>
-                    <span className={`text-sm font-bold ${w.selected ? 'text-blue-700' : 'text-gray-300'}`}>
-                      {formatBDT(w.outstanding)}
-                    </span>
-                  </label>
-                ))}
+                  )
+                })}
               </div>
             </div>
 
             {/* Footer */}
-            <div className="px-4 py-4 border-t border-gray-100 bg-gray-50 rounded-b-2xl">
-              <div className="flex items-center justify-between mb-3">
-                <span className="text-sm text-gray-600">
-                  মোট ({bulkWorkers.filter(w => w.selected).length} জন)
-                </span>
-                <span className="text-lg font-bold text-blue-800">{formatBDT(bulkTotal)}</span>
+            <div className="px-4 py-4 border-t border-gray-100 bg-gray-50 rounded-b-2xl flex-shrink-0">
+              <div className="space-y-1 mb-3 text-xs">
+                <div className="flex justify-between">
+                  <span className="text-gray-600">মোট বকেয়া ({bulkWorkers.filter(w => w.selected).length} জন)</span>
+                  <span className="font-semibold text-gray-800">{formatBDT(bulkWorkers.filter(w=>w.selected).reduce((s,w)=>s+w.outstanding,0))}</span>
+                </div>
+                {bulkTotalAdvance > 0.01 && (
+                  <div className="flex justify-between text-orange-700">
+                    <span>মোট অগ্রিম কর্তন</span>
+                    <span className="font-semibold">− {formatBDT(bulkTotalAdvance)}</span>
+                  </div>
+                )}
+                <div className="flex justify-between text-blue-800 font-bold pt-1 border-t border-gray-200">
+                  <span>মোট নগদ প্রদেয়</span>
+                  <span className="text-base">{formatBDT(bulkTotal)}</span>
+                </div>
               </div>
               <div className="flex gap-2">
                 <button onClick={() => setShowPayModal(false)}
@@ -861,6 +964,7 @@ function SumCard({ label, value, color }: { label: string; value: string; color:
     green: 'bg-green-100 text-green-800',
     teal: 'bg-teal-100 text-teal-800',
     red: 'bg-red-100 text-red-700',
+    orange: 'bg-orange-100 text-orange-800',
   }
   return (
     <div className={`rounded-xl p-3 ${colors[color] ?? 'bg-gray-100 text-gray-700'}`}>
