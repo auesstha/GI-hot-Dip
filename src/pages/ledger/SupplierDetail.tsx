@@ -522,7 +522,6 @@ export default function SupplierDetail() {
               const discount = det?.discount ?? null
               const net      = gross != null ? gross - (discount ?? 0) : null
               const isDebit  = Number(r.debit) > 0
-              const weOwe    = r.running_balance > 0
               const style    = TYPE_STYLE[r.entry_type] ?? TYPE_STYLE.opening_balance
 
               const prevRow  = idx > 0 ? filtered[idx - 1] : null
