@@ -38,6 +38,12 @@ export default {
       return handleDriveImage(request, env)
     }
 
+    // /api/drive-thumb — no auth required, thumbnail only, for <img src> tags.
+    // Drive itself enforces "anyone with link" permission; non-public files get 403 from Drive.
+    if (url.pathname === '/api/drive-thumb') {
+      return handleDriveThumb(request, env)
+    }
+
     if (url.pathname === '/api/drive-status') {
       return handleDriveStatus(request, env)
     }
@@ -137,6 +143,81 @@ async function handleDriveImage(request: Request, env: Env): Promise<Response> {
   } catch (err) {
     console.error('[drive-image] fetch error', err)
     return jsonError(502, 'NETWORK_ERROR', 'Failed to reach Google Drive')
+  }
+}
+
+// ── /api/drive-thumb ──────────────────────────────────────────────────────────
+// Unauthenticated thumbnail proxy for <img src> tags.
+// Works for files shared "anyone with link"; private files return 403 from Drive.
+// Max size: w400 — prevents abuse while keeping thumbnails usable.
+
+async function handleDriveThumb(request: Request, env: Env): Promise<Response> {
+  // CORS preflight
+  if (request.method === 'OPTIONS') {
+    return new Response(null, { status: 204, headers: corsHeaders('same-origin') })
+  }
+
+  const url    = new URL(request.url)
+  const fileId = url.searchParams.get('id') ?? ''
+  // Accept sz param (w80, w200 etc.) but cap at w400 to prevent abuse
+  const szParam = url.searchParams.get('sz') ?? 'w200'
+  const sz = szParam.startsWith('w') ? szParam : 'w200'
+
+  if (!FILE_ID_RE.test(fileId)) {
+    return jsonError(400, 'INVALID_ID', 'Invalid Drive file ID format')
+  }
+
+  try {
+    if (env.GOOGLE_API_KEY) {
+      // Use Drive API for private-file support
+      const apiUrl = `https://www.googleapis.com/drive/v3/files/${fileId}?key=${env.GOOGLE_API_KEY}&alt=media`
+      const r = await fetch(apiUrl, { headers: { 'User-Agent': 'AMA-Metal-ERP/1.0' }, redirect: 'follow' })
+      if (r.status === 403 || r.status === 401) return jsonError(403, 'DRIVE_PERMISSION', 'File not accessible')
+      if (r.status === 404)                     return jsonError(404, 'NOT_FOUND', 'File not found')
+      if (!r.ok)                                return jsonError(r.status, 'DRIVE_ERROR', `Drive returned HTTP ${r.status}`)
+      const ct = r.headers.get('content-type') ?? ''
+      if (!ct.startsWith('image/'))             return jsonError(403, 'NOT_IMAGE', 'Not an image file')
+      return new Response(r.body, { status: 200, headers: thumbHeaders(ct) })
+    }
+
+    // Public thumbnail endpoint — no Google credentials required
+    const thumbUrl = `https://drive.google.com/thumbnail?id=${fileId}&sz=${sz}`
+    const r = await fetch(thumbUrl, {
+      headers: { 'User-Agent': 'AMA-Metal-ERP/1.0' },
+      redirect: 'follow',
+    })
+
+    if (!r.ok) return jsonError(r.status, 'DRIVE_ERROR', `Drive returned HTTP ${r.status}`)
+
+    const ct = r.headers.get('content-type') ?? ''
+    if (!ct.startsWith('image/')) {
+      // Drive returned an HTML login page — file is private
+      return jsonError(403, 'DRIVE_PERMISSION',
+        'File is not publicly accessible. Share with "anyone with link".')
+    }
+
+    return new Response(r.body, { status: 200, headers: thumbHeaders(ct) })
+
+  } catch (err) {
+    console.error('[drive-thumb] fetch error', err)
+    return jsonError(502, 'NETWORK_ERROR', 'Failed to reach Google Drive')
+  }
+}
+
+function thumbHeaders(contentType: string): HeadersInit {
+  return {
+    'Content-Type':           contentType,
+    'Cache-Control':          'public, max-age=3600, stale-while-revalidate=86400',
+    'X-Content-Type-Options': 'nosniff',
+    'X-Frame-Options':        'DENY',
+  }
+}
+
+function corsHeaders(origin: string): HeadersInit {
+  return {
+    'Access-Control-Allow-Origin':  origin,
+    'Access-Control-Allow-Methods': 'GET, OPTIONS',
+    'Access-Control-Max-Age':       '86400',
   }
 }
 

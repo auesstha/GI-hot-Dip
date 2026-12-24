@@ -101,9 +101,13 @@ export default function EvidenceViewer({ module, recordId, txnRef, compact = fal
 
   useEffect(() => { refresh() }, [refresh])
 
-  // Build viewer image list from is_image records
+  // Build viewer image list: any Drive file URL that has an extractable file ID.
+  // is_image in DB may be stale (set before v2 migration); we re-derive from URL.
   const imageItems: ViewerImage[] = items
-    .filter(e => e.is_image || isDriveFileUrl(e.document_url))
+    .filter(e => {
+      const fid = e.drive_file_id ?? extractDriveFileId(e.document_url)
+      return !!fid && isDriveFileUrl(e.document_url)
+    })
     .map(e => ({
       fileId:   e.drive_file_id ?? extractDriveFileId(e.document_url),
       url:      e.document_url,
@@ -213,8 +217,10 @@ export default function EvidenceViewer({ module, recordId, txnRef, compact = fal
                 {items.map((ev) => {
                   const fileId   = ev.drive_file_id ?? extractDriveFileId(ev.document_url)
                   const isImg    = ev.is_image || (!!fileId && isDriveFileUrl(ev.document_url))
+                  // Route thumbnail through Worker proxy (/api/drive-thumb) to avoid
+                  // Android triggering Google account selector on direct drive.google.com requests
                   const thumbUrl = fileId
-                    ? `https://drive.google.com/thumbnail?id=${fileId}&sz=w200`
+                    ? `/api/drive-thumb?id=${fileId}&sz=w200`
                     : null
                   // find this item's index in the imageItems gallery
                   const galleryIdx = imageItems.findIndex(im => im.url === ev.document_url)
@@ -283,13 +289,36 @@ export default function EvidenceViewer({ module, recordId, txnRef, compact = fal
 
                             <div className="flex items-center gap-1.5 flex-wrap">
                               {isImg && galleryIdx >= 0 ? (
+                                // In-app image viewer — never navigates externally
                                 <button
                                   onClick={() => setViewerIdx(galleryIdx)}
                                   className="text-xs bg-blue-50 text-blue-700 hover:bg-blue-100 px-2.5 py-1 rounded-lg"
                                 >
                                   🖼️ ছবি দেখুন
                                 </button>
+                              ) : fileId ? (
+                                // Drive file but not in gallery yet (e.g. is_image=false in DB) —
+                                // still open in-app viewer; never open externally via <a> which
+                                // triggers Google account selector on Android
+                                <button
+                                  onClick={() => {
+                                    // Add this item to gallery on-the-fly and open it
+                                    const idx = imageItems.length
+                                    imageItems.push({
+                                      fileId,
+                                      url: ev.document_url,
+                                      title: ev.document_title,
+                                      category: ev.document_category,
+                                      txnRef,
+                                    })
+                                    setViewerIdx(idx)
+                                  }}
+                                  className="text-xs bg-blue-50 text-blue-700 hover:bg-blue-100 px-2.5 py-1 rounded-lg"
+                                >
+                                  🖼️ ছবি দেখুন
+                                </button>
                               ) : (
+                                // Non-file Drive URL (Docs, Sheets, folder) — external link only option
                                 <a href={ev.document_url} target="_blank" rel="noopener noreferrer"
                                   className="text-xs bg-blue-50 text-blue-700 hover:bg-blue-100 px-2.5 py-1 rounded-lg">
                                   ডকুমেন্ট দেখুন ↗

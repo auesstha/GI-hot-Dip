@@ -468,8 +468,9 @@ function ThumbStrip({ image, active, onClick }: {
   image: ViewerImage; active: boolean; onClick: () => void
 }) {
   const [loaded, setLoaded] = useState(false)
+  // Route through Worker proxy to avoid Android triggering Google account selector
   const thumbUrl = image.fileId
-    ? `https://drive.google.com/thumbnail?id=${image.fileId}&sz=w80`
+    ? `/api/drive-thumb?id=${image.fileId}&sz=w80`
     : null
 
   return (
