@@ -38,6 +38,13 @@ const STATUS_COLORS: Record<string, string> = {
   archived: 'bg-gray-100 text-gray-500',
 }
 
+interface DriveStatus {
+  proxy_active: boolean
+  api_key_set: boolean
+  mode: string
+  setup_guide?: Record<string, string> | null
+}
+
 export default function DocumentCenter() {
   const { profile } = useAuth()
   const [items, setItems]           = useState<EvidenceWithProfile[]>([])
@@ -51,10 +58,24 @@ export default function DocumentCenter() {
   const [page, setPage]             = useState(0)
   const [totalCount, setTotalCount] = useState(0)
   const [archiving, setArchiving]   = useState<string | null>(null)
+  const [driveStatus, setDriveStatus] = useState<DriveStatus | null>(null)
+  const [driveChecking, setDriveChecking] = useState(false)
   const PAGE_SIZE = 50
 
   const isSuperAdmin = profile?.role === 'super_admin'
   const isAdmin      = profile?.role === 'admin' || isSuperAdmin
+
+  async function checkDriveStatus() {
+    setDriveChecking(true)
+    try {
+      const { data: { session } } = await supabase.auth.getSession()
+      const headers: HeadersInit = session?.access_token
+        ? { Authorization: `Bearer ${session.access_token}` } : {}
+      const resp = await fetch('/api/drive-status', { headers })
+      if (resp.ok) setDriveStatus(await resp.json() as DriveStatus)
+    } catch { /* no worker deployed yet */ }
+    setDriveChecking(false)
+  }
 
   async function fetchData() {
     setLoading(true)
@@ -113,6 +134,58 @@ export default function DocumentCenter() {
           সকল ব্যবসায়িক রেকর্ডের সংযুক্ত Google Drive লিংক
         </p>
       </div>
+
+      {/* Drive Integration Status (super_admin only) */}
+      {isSuperAdmin && (
+        <div className="bg-white border border-gray-200 rounded-2xl p-4 space-y-3">
+          <div className="flex items-center justify-between gap-3">
+            <div>
+              <h2 className="text-sm font-bold text-gray-800 flex items-center gap-2">
+                🔗 Google Drive ইন্টিগ্রেশন
+              </h2>
+              <p className="text-xs text-gray-500 mt-0.5">
+                ইমেজ প্রক্সি ও ফাইল অ্যাক্সেস কনফিগারেশন
+              </p>
+            </div>
+            <button
+              onClick={checkDriveStatus}
+              disabled={driveChecking}
+              className="text-xs bg-blue-50 text-blue-700 border border-blue-200 px-3 py-1.5 rounded-xl hover:bg-blue-100 disabled:opacity-50"
+            >
+              {driveChecking ? 'চেক করছে…' : 'সংযোগ পরীক্ষা করুন'}
+            </button>
+          </div>
+
+          {driveStatus ? (
+            <div className="space-y-2">
+              <div className="grid grid-cols-2 gap-2">
+                <StatusBadge label="প্রক্সি সক্রিয়"       ok={driveStatus.proxy_active} />
+                <StatusBadge label="API কী কনফিগার"       ok={driveStatus.api_key_set} />
+              </div>
+              <div className={`text-xs px-3 py-2 rounded-xl ${driveStatus.api_key_set ? 'bg-green-50 text-green-700' : 'bg-amber-50 text-amber-700'}`}>
+                মোড: <strong>{driveStatus.api_key_set ? 'Google Drive API v3 (প্রাইভেট ফাইল সাপোর্টেড)' : 'পাবলিক থাম্বনেইল মোড (শুধু শেয়ার করা ফাইল)'}</strong>
+              </div>
+              {!driveStatus.api_key_set && driveStatus.setup_guide && (
+                <details className="text-xs text-gray-600 bg-gray-50 border border-gray-200 rounded-xl p-3">
+                  <summary className="cursor-pointer font-semibold text-orange-700">প্রাইভেট ফাইল দেখতে সেটআপ নির্দেশিকা ▼</summary>
+                  <ol className="list-decimal list-inside mt-2 space-y-1">
+                    {Object.values(driveStatus.setup_guide).map((s, i) => (
+                      <li key={i}>{s}</li>
+                    ))}
+                  </ol>
+                  <p className="mt-2 text-orange-600 font-semibold">
+                    বর্তমানে: "যে কেউ লিংক দিয়ে দেখতে পাবে" শেয়ার করা ফাইল দেখা যাবে।
+                  </p>
+                </details>
+              )}
+            </div>
+          ) : (
+            <p className="text-xs text-gray-400">
+              "সংযোগ পরীক্ষা করুন" ক্লিক করুন। Worker ডিপ্লয় না হলে স্ট্যাটাস পাওয়া যাবে না।
+            </p>
+          )}
+        </div>
+      )}
 
       {/* Filters */}
       <div className="bg-white border border-gray-200 rounded-2xl p-4 grid grid-cols-2 md:grid-cols-4 gap-3">
@@ -249,9 +322,21 @@ export default function DocumentCenter() {
 
       {/* Notice */}
       <div className="bg-amber-50 border border-amber-200 rounded-xl px-4 py-3 text-xs text-amber-700">
-        📌 ডকুমেন্ট খুলতে Google Drive অ্যাক্সেস প্রয়োজন। ERP ব্যাকআপে শুধু লিংক সংরক্ষিত হয় — আসল ফাইল নয়।
-        কোম্পানির Shared Drive ব্যবহার করুন।
+        📌 ইমেজ দেখতে ফাইলটি "যে কেউ লিংক দিয়ে দেখতে পাবে" শেয়ার করুন।
+        ERP ব্যাকআপে শুধু লিংক সংরক্ষিত হয় — আসল ফাইল নয়।
+        প্রাইভেট ফাইলের জন্য সুপার অ্যাডমিন GOOGLE_API_KEY কনফিগার করুন।
       </div>
+    </div>
+  )
+}
+
+// ── Helper ─────────────────────────────────────────────────────────────────────
+
+function StatusBadge({ label, ok }: { label: string; ok: boolean }) {
+  return (
+    <div className={`flex items-center gap-1.5 text-xs px-3 py-2 rounded-xl ${ok ? 'bg-green-50 text-green-700' : 'bg-gray-100 text-gray-500'}`}>
+      <span>{ok ? '✅' : '⬜'}</span>
+      <span>{label}</span>
     </div>
   )
 }

@@ -10,6 +10,8 @@ export type EvidenceCategory =
   | 'document' | 'invoice' | 'receipt' | 'photo' | 'weighing_slip'
   | 'bank_slip' | 'cheque' | 'contract' | 'delivery_challan'
   | 'maintenance' | 'folder' | 'other'
+  // v2 categories
+  | 'scale_copy' | 'sales_bill' | 'goods_photo' | 'transport_receipt' | 'payment_receipt'
 
 export type EvidenceStatus =
   | 'active' | 'pending_review' | 'reviewed' | 'requires_correction' | 'archived'
@@ -30,6 +32,9 @@ export interface EvidenceRecord {
   created_at: string
   updated_by: string | null
   updated_at: string
+  // v2
+  drive_file_id: string | null
+  is_image: boolean
 }
 
 // ── URL validation & normalization ────────────────────────────────────────────
@@ -43,6 +48,61 @@ const ALLOWED_HOSTS = [
   'photos.google.com',
   'mail.google.com',
 ]
+
+// ── Drive file ID extraction & image helpers ──────────────────────────────────
+
+/**
+ * Extract Google Drive file ID from a sharing URL.
+ * Supports:
+ *   drive.google.com/file/d/{ID}/view
+ *   drive.google.com/open?id={ID}
+ *   drive.google.com/thumbnail?id={ID}
+ *   docs.google.com/document/d/{ID}/...
+ */
+export function extractDriveFileId(url: string): string | null {
+  if (!url) return null
+  try {
+    const u = new URL(url.trim())
+    // /file/d/{ID} or /document/d/{ID} etc.
+    const pathMatch = u.pathname.match(/\/(?:file|document|spreadsheets|presentation)\/d\/([a-zA-Z0-9_-]{15,})/)
+    if (pathMatch) return pathMatch[1]
+    // ?id={ID}
+    const idParam = u.searchParams.get('id')
+    if (idParam && /^[a-zA-Z0-9_-]{15,}$/.test(idParam)) return idParam
+    return null
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Returns true if the Drive URL points to a raw file (not a Doc/Sheet/Slide).
+ * Raw Drive files can be images. Docs/Sheets/Slides cannot.
+ */
+export function isDriveFileUrl(url: string): boolean {
+  try {
+    const u = new URL(url.trim())
+    return u.hostname === 'drive.google.com' && (
+      /\/file\/d\//.test(u.pathname) ||
+      u.pathname === '/open' ||
+      u.pathname.startsWith('/thumbnail')
+    )
+  } catch { return false }
+}
+
+/**
+ * Thumbnail URL through the Worker proxy (requires auth header from caller).
+ * Falls back to direct Drive thumbnail for simple <img> usage.
+ */
+export function getDriveThumbnailUrl(fileId: string, mode: 'proxy' | 'direct' = 'direct'): string {
+  if (mode === 'proxy') return `/api/drive-image?id=${fileId}&size=thumb`
+  return `https://drive.google.com/thumbnail?id=${fileId}&sz=w400`
+}
+
+/** Full-size URL through the Worker proxy. */
+export function getDriveFullUrl(fileId: string): string {
+  return `/api/drive-image?id=${fileId}&size=full`
+}
 
 /** Returns true for valid HTTPS Google Drive/Docs/Sheets/etc. links */
 export function validateDriveUrl(url: string): boolean {
@@ -94,16 +154,21 @@ export async function saveEvidence(
   const valid = items.filter(e => validateDriveUrl(e.url))
   if (valid.length === 0) return
 
-  const rows = valid.map(e => ({
-    parent_module:    module,
-    parent_record_id: recordId,
-    document_title:   e.title?.trim() || null,
-    document_category: e.category ?? 'document',
-    document_url:     e.url.trim(),
-    normalized_url:   normalizeUrl(e.url),
-    created_by:       createdBy,
-    status:           'active' as EvidenceStatus,
-  }))
+  const rows = valid.map(e => {
+    const fileId = extractDriveFileId(e.url)
+    return {
+      parent_module:    module,
+      parent_record_id: recordId,
+      document_title:   e.title?.trim() || null,
+      document_category: e.category ?? 'document',
+      document_url:     e.url.trim(),
+      normalized_url:   normalizeUrl(e.url),
+      drive_file_id:    fileId,
+      is_image:         !!fileId && isDriveFileUrl(e.url),
+      created_by:       createdBy,
+      status:           'active' as EvidenceStatus,
+    }
+  })
 
   const { error } = await supabase.from('transaction_evidence').insert(rows)
   if (error) console.error('[evidence] save failed', error)
@@ -164,6 +229,7 @@ export async function addEvidenceItem(
   createdBy: string,
 ): Promise<string | null> {
   if (!validateDriveUrl(item.url)) return 'অবৈধ Google Drive লিংক'
+  const fileId = extractDriveFileId(item.url)
   const { error } = await supabase.from('transaction_evidence').insert({
     parent_module:    module,
     parent_record_id: recordId,
@@ -171,6 +237,8 @@ export async function addEvidenceItem(
     document_category: item.category ?? 'document',
     document_url:     item.url.trim(),
     normalized_url:   normalizeUrl(item.url),
+    drive_file_id:    fileId,
+    is_image:         !!fileId && isDriveFileUrl(item.url),
     created_by:       createdBy,
     status:           'active',
   })
