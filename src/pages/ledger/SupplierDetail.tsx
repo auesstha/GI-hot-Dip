@@ -4,6 +4,7 @@ import { supabase } from '../../supabase'
 import MobileLayout from '../../components/layout/MobileLayout'
 import { formatBDT } from '../../utils/formatBDT'
 import { useAuth } from '../../contexts/AuthContext'
+import EvidenceViewer from '../../components/evidence/EvidenceViewer'
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -704,6 +705,11 @@ export default function SupplierDetail() {
                           </div>
                         )
                       })()}
+
+                      {/* Evidence / documents */}
+                      {r.id && (
+                        <EvidenceViewer module="cashbook" recordId={r.id} className="mt-1" />
+                      )}
 
                       {/* Rate finalization button (super admin only, pending purchases) */}
                       {isSuperAdmin && isPurchase && isPending && (

@@ -4,6 +4,7 @@ import { supabase } from '../../supabase'
 import MobileLayout from '../../components/layout/MobileLayout'
 import { formatBDT } from '../../utils/formatBDT'
 import PrintStatement from '../../components/print/PrintStatement'
+import EvidenceViewer from '../../components/evidence/EvidenceViewer'
 import type { PrintColumn, PrintRow, SummaryItem } from '../../components/print/PrintStatement'
 
 // ── Types ─────────────────────────────────────────────────────────────────────
@@ -437,6 +438,11 @@ export default function CustomerDetail() {
                             </span>
                           )}
                         </div>
+                      )}
+
+                      {/* Evidence / documents */}
+                      {r.id && (
+                        <EvidenceViewer module="cashbook" recordId={r.id} className="mt-1" />
                       )}
 
                       {/* Running balance footer */}

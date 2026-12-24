@@ -7,6 +7,7 @@ import { formatBDT } from '../../utils/formatBDT'
 import MobileLayout from '../../components/layout/MobileLayout'
 import { exportToExcel } from '../../utils/exportUtils'
 import TransactionEditModal from './TransactionEditModal'
+import EvidenceViewer from '../../components/evidence/EvidenceViewer'
 
 // ── Date preset helpers (Asia/Dhaka) ─────────────────────────────────────────
 function dhakaToday(): string {
@@ -606,6 +607,9 @@ export default function CashbookList() {
                     }
                     {r.gross > 0 && r.rate_status !== 'pending' && <Detail label="মোট" value={formatBDT(r.gross)} bold />}
                     <Detail label="TXN নম্বর" value={r.txn_no} />
+
+                    {/* Evidence / documents */}
+                    <EvidenceViewer module="cashbook" recordId={r.id} className="mt-2" />
 
                     {/* Actions */}
                     <div className="pt-2 space-y-2" onClick={e => e.stopPropagation()}>
