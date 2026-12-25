@@ -247,8 +247,9 @@ export default function BackupCenter() {
   function addWaLog(msg: string) { setWaLog(prev => [msg, ...prev.slice(0, 49)]) }
 
   async function fetchTable(def: { table: string; label: string; filter?: { column: string; value: unknown } }): Promise<SheetRow[]> {
-    let q = supabase.from(def.table).select('*')
-    if (def.filter) q = (q as ReturnType<typeof supabase.from>).eq(def.filter.column, def.filter.value)
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    let q: any = supabase.from(def.table).select('*')
+    if (def.filter) q = q.eq(def.filter.column, def.filter.value)
     const { data, error } = await q
     if (error) throw new Error(`${def.label}: ${error.message}`)
     return (data ?? []) as SheetRow[]
