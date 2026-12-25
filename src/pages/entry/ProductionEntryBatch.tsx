@@ -431,6 +431,7 @@ export default function ProductionEntryBatch() {
     const changePct  = inputTotal > 0 ? (netChange / inputTotal) * 100 : 0
     const isGain     = netChange >= 0
     const finProd    = finishedGoods.find(p => p.id === item.productId)
+    const isJhar     = finProd?.type === 'jhar_wire'
     const std        = item.standard
     const hontorN    = parseInt(item.hontor) || 0
     const hontorW    = parseFloat(item.hontorWeight) || 50
@@ -612,8 +613,8 @@ export default function ProductionEntryBatch() {
               </div>
             </div>
 
-            {/* ── Zinc ── */}
-            {(() => {
+            {/* ── Zinc — hidden for Jhar wire (zinc not used; only lead) ── */}
+            {!isJhar && (() => {
               const hasStd = std !== null && std.zinc_grams !== null
               const isAutoMode = item.zincMode === 'auto'
               const manualVal  = parseFloat(item.zincKg) || 0
