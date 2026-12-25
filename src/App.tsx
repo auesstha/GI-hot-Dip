@@ -55,6 +55,7 @@ import BhattiOwnerList from './pages/ledger/BhattiOwnerList'
 import BhattiOwnerDetail from './pages/ledger/BhattiOwnerDetail'
 import CategoryLedger from './pages/ledger/CategoryLedger'
 import BackupExport from './pages/admin/BackupExport'
+import BackupCenter from './pages/admin/BackupCenter'
 import ImportWizard from './pages/admin/ImportWizard'
 import MasterIndex from './pages/admin/master/MasterIndex'
 import ProductMaster from './pages/admin/master/ProductMaster'
@@ -188,7 +189,8 @@ export default function App() {
           <Route path="/admin/version"      element={<AdminRoute><VersionHistory /></AdminRoute>} />
           <Route path="/admin/books-closed"    element={<AdminRoute><BooksClosedAdmin /></AdminRoute>} />
           <Route path="/admin/pending-rates"  element={<AdminRoute><PendingRatesAdmin /></AdminRoute>} />
-          <Route path="/admin/backup"       element={<AdminRoute><BackupExport /></AdminRoute>} />
+          <Route path="/admin/backup"        element={<AdminRoute><BackupExport /></AdminRoute>} />
+          <Route path="/admin/backup-center" element={<AdminRoute><BackupCenter /></AdminRoute>} />
           <Route path="/admin/import"       element={<AdminRoute><ImportWizard /></AdminRoute>} />
           <Route path="/admin/master"             element={<AdminRoute><MasterIndex /></AdminRoute>} />
           <Route path="/admin/master/products"    element={<AdminRoute><ProductMaster /></AdminRoute>} />

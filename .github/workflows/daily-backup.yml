@@ -1,0 +1,201 @@
+name: AMA Metal ERP — Daily Full Backup
+
+# Runs at 18:00 UTC = 00:00 Asia/Dhaka (midnight Bangladesh time)
+on:
+  schedule:
+    - cron: '0 18 * * *'   # every day at 18:00 UTC
+  workflow_dispatch:        # allow manual trigger from GitHub UI
+    inputs:
+      trigger_type:
+        description: 'Trigger type'
+        required: false
+        default: 'manual'
+        type: choice
+        options: [manual, pre_deploy, pre_migrate, pre_restore]
+      notes:
+        description: 'Optional notes for this backup'
+        required: false
+        default: ''
+
+env:
+  NODE_VERSION: '20'
+  BACKUP_RETENTION_DAYS: 30
+
+jobs:
+  full-backup:
+    name: Full System Backup
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+
+    concurrency:
+      group: ama-metal-daily-backup
+      cancel-in-progress: false   # never cancel an in-progress backup
+
+    steps:
+      # ── 0. Checkout ──────────────────────────────────────────────────────────
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      # ── 1. Setup Node ─────────────────────────────────────────────────────────
+      - name: Setup Node.js ${{ env.NODE_VERSION }}
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'npm'
+
+      - name: Install Node dependencies
+        run: npm ci --omit=dev --ignore-scripts
+        working-directory: .
+
+      # ── 2. Install system tools ───────────────────────────────────────────────
+      - name: Install PostgreSQL client & tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y postgresql-client-16 p7zip-full curl jq
+          pg_dump --version
+
+      # ── 3. Validate required secrets ──────────────────────────────────────────
+      - name: Validate required secrets
+        run: |
+          missing=()
+          [ -z "${{ secrets.SUPABASE_DB_URL }}"       ] && missing+=("SUPABASE_DB_URL")
+          [ -z "${{ secrets.SUPABASE_URL }}"          ] && missing+=("SUPABASE_URL")
+          [ -z "${{ secrets.SUPABASE_SERVICE_KEY }}"  ] && missing+=("SUPABASE_SERVICE_KEY")
+          [ -z "${{ secrets.BACKUP_ENCRYPTION_KEY }}" ] && missing+=("BACKUP_ENCRYPTION_KEY")
+          if [ ${#missing[@]} -gt 0 ]; then
+            echo "❌ Missing required secrets: ${missing[*]}"
+            echo "Add them at: GitHub → Settings → Secrets and variables → Actions"
+            exit 1
+          fi
+          echo "✅ All required secrets present"
+
+      # ── 4. Create backup log entry (running) ──────────────────────────────────
+      - name: Create backup log entry
+        id: create_log
+        run: |
+          TRIGGER="${{ github.event.inputs.trigger_type || 'scheduled' }}"
+          NOTES="${{ github.event.inputs.notes || '' }}"
+          GIT_COMMIT="${{ github.sha }}"
+          APP_VERSION=$(node -p "require('./package.json').version" 2>/dev/null || echo "unknown")
+
+          RESPONSE=$(curl -s -X POST \
+            "${{ secrets.SUPABASE_URL }}/rest/v1/backup_log" \
+            -H "apikey: ${{ secrets.SUPABASE_SERVICE_KEY }}" \
+            -H "Authorization: Bearer ${{ secrets.SUPABASE_SERVICE_KEY }}" \
+            -H "Content-Type: application/json" \
+            -H "Prefer: return=representation" \
+            -d "{
+              \"trigger_type\": \"$TRIGGER\",
+              \"status\": \"running\",
+              \"git_commit\": \"$GIT_COMMIT\",
+              \"app_version\": \"$APP_VERSION\",
+              \"notes\": \"$NOTES\"
+            }" || echo '[]')
+
+          LOG_ID=$(echo "$RESPONSE" | jq -r '.[0].id // empty' 2>/dev/null || echo "")
+          echo "log_id=$LOG_ID" >> $GITHUB_OUTPUT
+          echo "trigger=$TRIGGER" >> $GITHUB_OUTPUT
+          echo "app_version=$APP_VERSION" >> $GITHUB_OUTPUT
+          echo "git_commit=$GIT_COMMIT" >> $GITHUB_OUTPUT
+          echo "✅ Backup log created: $LOG_ID"
+
+      # ── 5. Run backup script ──────────────────────────────────────────────────
+      - name: Execute full backup
+        id: backup
+        env:
+          SUPABASE_DB_URL:        ${{ secrets.SUPABASE_DB_URL }}
+          SUPABASE_URL:           ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_KEY:   ${{ secrets.SUPABASE_SERVICE_KEY }}
+          BACKUP_ENCRYPTION_KEY:  ${{ secrets.BACKUP_ENCRYPTION_KEY }}
+          GDRIVE_CREDENTIALS:     ${{ secrets.GDRIVE_CREDENTIALS }}
+          GDRIVE_BACKUP_FOLDER_ID: ${{ secrets.GDRIVE_BACKUP_FOLDER_ID }}
+          BACKUP_LOG_ID:          ${{ steps.create_log.outputs.log_id }}
+          TRIGGER_TYPE:           ${{ steps.create_log.outputs.trigger }}
+          APP_VERSION:            ${{ steps.create_log.outputs.app_version }}
+          GIT_COMMIT:             ${{ steps.create_log.outputs.git_commit }}
+        run: node scripts/backup.js
+
+      # ── 6. Upload archive as GitHub Actions artifact ──────────────────────────
+      - name: Upload backup archive as artifact
+        if: always() && steps.backup.outputs.archive_path != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: ama-metal-backup-${{ steps.backup.outputs.backup_date }}
+          path: ${{ steps.backup.outputs.archive_path }}
+          retention-days: ${{ env.BACKUP_RETENTION_DAYS }}
+          if-no-files-found: warn
+
+      # ── 7. Upload raw pg_dump as separate artifact (easier SQL restore) ────────
+      - name: Upload SQL dump as artifact
+        if: always() && steps.backup.outputs.sql_path != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: ama-metal-sql-${{ steps.backup.outputs.backup_date }}
+          path: ${{ steps.backup.outputs.sql_path }}
+          retention-days: ${{ env.BACKUP_RETENTION_DAYS }}
+          if-no-files-found: warn
+
+      # ── 8. Update backup log — success ────────────────────────────────────────
+      - name: Update backup log — success
+        if: success()
+        run: |
+          LOG_ID="${{ steps.create_log.outputs.log_id }}"
+          [ -z "$LOG_ID" ] && exit 0
+          curl -s -X PATCH \
+            "${{ secrets.SUPABASE_URL }}/rest/v1/backup_log?id=eq.$LOG_ID" \
+            -H "apikey: ${{ secrets.SUPABASE_SERVICE_KEY }}" \
+            -H "Authorization: Bearer ${{ secrets.SUPABASE_SERVICE_KEY }}" \
+            -H "Content-Type: application/json" \
+            -d "{
+              \"status\": \"complete\",
+              \"completed_at\": \"$(date -u +%Y-%m-%dT%H:%M:%SZ)\"
+            }"
+          echo "✅ Backup log updated: complete"
+
+      # ── 9. Update backup log — failure ────────────────────────────────────────
+      - name: Update backup log — failure
+        if: failure()
+        run: |
+          LOG_ID="${{ steps.create_log.outputs.log_id }}"
+          [ -z "$LOG_ID" ] && exit 0
+          curl -s -X PATCH \
+            "${{ secrets.SUPABASE_URL }}/rest/v1/backup_log?id=eq.$LOG_ID" \
+            -H "apikey: ${{ secrets.SUPABASE_SERVICE_KEY }}" \
+            -H "Authorization: Bearer ${{ secrets.SUPABASE_SERVICE_KEY }}" \
+            -H "Content-Type: application/json" \
+            -d "{
+              \"status\": \"failed\",
+              \"completed_at\": \"$(date -u +%Y-%m-%dT%H:%M:%SZ)\",
+              \"error_message\": \"GitHub Actions job failed — check workflow run logs at ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}\"
+            }"
+          echo "❌ Backup log updated: failed"
+
+      # ── 10. Send failure notification ─────────────────────────────────────────
+      - name: Send failure notification
+        if: failure() && secrets.NOTIFY_EMAIL != ''
+        run: |
+          # Send a simple notification via Supabase Edge Function or email API
+          # Customize with your preferred notification service
+          echo "⚠️  BACKUP FAILED — Run: ${{ github.run_id }}"
+          echo "Review at: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+          # Optional: call a notification endpoint
+          # curl -s -X POST "${{ secrets.NOTIFICATION_WEBHOOK }}" \
+          #   -d "AMA Metal ERP backup FAILED on $(date)"
+
+      # ── 11. Summary ───────────────────────────────────────────────────────────
+      - name: Job summary
+        if: always()
+        run: |
+          echo "## AMA Metal ERP Backup Summary" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "| Item | Value |" >> $GITHUB_STEP_SUMMARY
+          echo "|------|-------|" >> $GITHUB_STEP_SUMMARY
+          echo "| Date | $(date -u +'%Y-%m-%d %H:%M UTC') |" >> $GITHUB_STEP_SUMMARY
+          echo "| Dhaka Time | $(TZ=Asia/Dhaka date +'%Y-%m-%d %H:%M') |" >> $GITHUB_STEP_SUMMARY
+          echo "| Trigger | ${{ steps.create_log.outputs.trigger }} |" >> $GITHUB_STEP_SUMMARY
+          echo "| App Version | ${{ steps.create_log.outputs.app_version }} |" >> $GITHUB_STEP_SUMMARY
+          echo "| Git Commit | ${{ steps.create_log.outputs.git_commit }} |" >> $GITHUB_STEP_SUMMARY
+          echo "| Archive | ${{ steps.backup.outputs.archive_filename }} |" >> $GITHUB_STEP_SUMMARY
+          echo "| Records | ${{ steps.backup.outputs.total_records }} |" >> $GITHUB_STEP_SUMMARY
+          echo "| Storage Objects | ${{ steps.backup.outputs.storage_objects }} |" >> $GITHUB_STEP_SUMMARY
+          echo "| Status | ${{ job.status }} |" >> $GITHUB_STEP_SUMMARY
