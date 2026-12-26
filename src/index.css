@@ -317,9 +317,5 @@ body {
   .print-page-break { page-break-before: always; }
   tr { page-break-inside: avoid; }
 
-  /* ── Wage bill: landscape A4 override ── */
-  .wage-bill-print @page {
-    size: A4 landscape;
-    margin: 10mm;
-  }
+  /* All prints use A4 portrait — no landscape overrides */
 }

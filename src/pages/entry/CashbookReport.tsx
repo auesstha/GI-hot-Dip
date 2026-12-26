@@ -293,8 +293,8 @@ export default function CashbookReport() {
   // ── Render ────────────────────────────────────────────────────────────────
   return (
     <>
-      {/* Override @page to landscape for this wide table */}
-      <style>{`@media print { @page { size: A4 landscape; margin: 10mm 8mm; } }`}</style>
+      {/* A4 portrait for all prints */}
+      <style>{`@media print { @page { size: A4 portrait; margin: 12mm 14mm 14mm 14mm; } }`}</style>
 
       {/* Controls bar — hidden on print by index.css visibility isolation */}
       <div className="no-print sticky top-0 z-10 bg-white border-b border-gray-200 px-4 py-2 flex items-center gap-3 flex-wrap shadow-sm">
