@@ -757,28 +757,41 @@ ALTER TABLE costing_weekly_snapshots        ENABLE ROW LEVEL SECURITY;
 ALTER TABLE costing_rate_fallback_log       ENABLE ROW LEVEL SECURITY;
 ALTER TABLE costing_temp_reference_rates    ENABLE ROW LEVEL SECURITY;
 
--- View: all active users
-CREATE POLICY IF NOT EXISTS "coh_select" ON costing_overhead_config FOR SELECT USING (fn_is_active(auth.uid()));
-CREATE POLICY IF NOT EXISTS "coh_modify" ON costing_overhead_config FOR ALL
+-- Drop policies first (safe re-run)
+DROP POLICY IF EXISTS "coh_select"  ON costing_overhead_config;
+DROP POLICY IF EXISTS "coh_modify"  ON costing_overhead_config;
+DROP POLICY IF EXISTS "cec_select"  ON costing_expense_classification;
+DROP POLICY IF EXISTS "cec_modify"  ON costing_expense_classification;
+DROP POLICY IF EXISTS "cac_select"  ON costing_aluminium_cycles;
+DROP POLICY IF EXISTS "cac_modify"  ON costing_aluminium_cycles;
+DROP POLICY IF EXISTS "cws_select"  ON costing_weekly_snapshots;
+DROP POLICY IF EXISTS "cws_modify"  ON costing_weekly_snapshots;
+DROP POLICY IF EXISTS "crfl_select" ON costing_rate_fallback_log;
+DROP POLICY IF EXISTS "crfl_insert" ON costing_rate_fallback_log;
+DROP POLICY IF EXISTS "ctrr_select" ON costing_temp_reference_rates;
+DROP POLICY IF EXISTS "ctrr_modify" ON costing_temp_reference_rates;
+
+CREATE POLICY "coh_select" ON costing_overhead_config FOR SELECT USING (fn_is_active(auth.uid()));
+CREATE POLICY "coh_modify" ON costing_overhead_config FOR ALL
   USING (fn_is_active(auth.uid()) AND (SELECT role FROM profiles WHERE id = auth.uid()) = 'super_admin');
 
-CREATE POLICY IF NOT EXISTS "cec_select" ON costing_expense_classification FOR SELECT USING (fn_is_active(auth.uid()));
-CREATE POLICY IF NOT EXISTS "cec_modify" ON costing_expense_classification FOR ALL
+CREATE POLICY "cec_select" ON costing_expense_classification FOR SELECT USING (fn_is_active(auth.uid()));
+CREATE POLICY "cec_modify" ON costing_expense_classification FOR ALL
   USING (fn_is_active(auth.uid()) AND (SELECT role FROM profiles WHERE id = auth.uid()) IN ('super_admin','admin'));
 
-CREATE POLICY IF NOT EXISTS "cac_select" ON costing_aluminium_cycles FOR SELECT USING (fn_is_active(auth.uid()));
-CREATE POLICY IF NOT EXISTS "cac_modify" ON costing_aluminium_cycles FOR ALL
+CREATE POLICY "cac_select" ON costing_aluminium_cycles FOR SELECT USING (fn_is_active(auth.uid()));
+CREATE POLICY "cac_modify" ON costing_aluminium_cycles FOR ALL
   USING (fn_is_active(auth.uid()) AND (SELECT role FROM profiles WHERE id = auth.uid()) IN ('super_admin','admin'));
 
-CREATE POLICY IF NOT EXISTS "cws_select" ON costing_weekly_snapshots FOR SELECT USING (fn_is_active(auth.uid()));
-CREATE POLICY IF NOT EXISTS "cws_modify" ON costing_weekly_snapshots FOR ALL
+CREATE POLICY "cws_select" ON costing_weekly_snapshots FOR SELECT USING (fn_is_active(auth.uid()));
+CREATE POLICY "cws_modify" ON costing_weekly_snapshots FOR ALL
   USING (fn_is_active(auth.uid()) AND (SELECT role FROM profiles WHERE id = auth.uid()) IN ('super_admin','admin'));
 
-CREATE POLICY IF NOT EXISTS "crfl_select" ON costing_rate_fallback_log FOR SELECT USING (fn_is_active(auth.uid()));
-CREATE POLICY IF NOT EXISTS "crfl_insert" ON costing_rate_fallback_log FOR INSERT WITH CHECK (fn_is_active(auth.uid()));
+CREATE POLICY "crfl_select" ON costing_rate_fallback_log FOR SELECT USING (fn_is_active(auth.uid()));
+CREATE POLICY "crfl_insert" ON costing_rate_fallback_log FOR INSERT WITH CHECK (fn_is_active(auth.uid()));
 
-CREATE POLICY IF NOT EXISTS "ctrr_select" ON costing_temp_reference_rates FOR SELECT USING (fn_is_active(auth.uid()));
-CREATE POLICY IF NOT EXISTS "ctrr_modify" ON costing_temp_reference_rates FOR ALL
+CREATE POLICY "ctrr_select" ON costing_temp_reference_rates FOR SELECT USING (fn_is_active(auth.uid()));
+CREATE POLICY "ctrr_modify" ON costing_temp_reference_rates FOR ALL
   USING (fn_is_active(auth.uid()) AND (SELECT role FROM profiles WHERE id = auth.uid()) = 'super_admin');
 
 -- ── 14. Grants ────────────────────────────────────────────────────────────────
