@@ -7,6 +7,7 @@ import PrintStatement from '../../components/print/PrintStatement'
 import EvidenceViewer from '../../components/evidence/EvidenceViewer'
 import type { PrintColumn, PrintRow, SummaryItem } from '../../components/print/PrintStatement'
 import PartyDiary from '../../components/diary/PartyDiary'
+import PrintFilterModal from '../../components/print/PrintFilterModal'
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -64,6 +65,10 @@ export default function OutsideLabourDetail() {
   const [error,    setError]    = useState<string | null>(null)
   const [filter,   setFilter]   = useState<FilterType>('all')
   const [activeTab, setActiveTab] = useState<'ledger'|'diary'>('ledger')
+  const [printModalOpen, setPrintModalOpen] = useState(false)
+  const [printFromDate,  setPrintFromDate]  = useState<string | null>(null)
+  const [printToDate,    setPrintToDate]    = useState<string | null>(null)
+  const [printTypes,     setPrintTypes]     = useState<string[] | null>(null)
 
   const fetchData = useCallback(async () => {
     if (!id) return
@@ -147,7 +152,7 @@ export default function OutsideLabourDetail() {
             </div>
             {!loading && (
               <button
-                onClick={() => window.print()}
+                onClick={() => setPrintModalOpen(true)}
                 className="w-9 h-9 bg-white/20 rounded-full flex items-center justify-center active:bg-white/30 flex-shrink-0"
                 title="প্রিন্ট করুন"
               >
@@ -415,8 +420,29 @@ export default function OutsideLabourDetail() {
       </div>
       )}
 
+      <PrintFilterModal
+        open={printModalOpen}
+        onClose={() => setPrintModalOpen(false)}
+        allRows={ledger as unknown as import('../../components/print/PrintFilterModal').PrintFilterRow[]}
+        firstDate={ledger[0]?.entry_date ?? null}
+        lastDate={ledger[ledger.length-1]?.entry_date ?? null}
+        accentColor="amber"
+        typeOptions={[
+          { key: 'outside_labour_bill',     label: 'বিল' },
+          { key: 'outside_labour_payment',  label: 'পরিশোধ' },
+          { key: 'outside_labour_advance',  label: 'অগ্রিম' },
+        ]}
+        onPrint={(from, to, types) => {
+          setPrintFromDate(from); setPrintToDate(to); setPrintTypes(types)
+          setTimeout(() => window.print(), 100)
+        }}
+      />
+
       {/* ── Print area (hidden on screen, shown on print) ── */}
       {!loading && summary && (() => {
+        const pFrom = printFromDate; const pTo = printToDate; const pTypes = printTypes ? new Set(printTypes) : null
+        const printableRows = (ledger as any[]).filter((r:any) => (!pFrom || r.entry_date >= pFrom) && (!pTo || r.entry_date <= pTo) && (!pTypes || pTypes.has(r.entry_type)))
+
         const printSummary: SummaryItem[] = [
           { label: 'মোট বিল',    value: formatBDT(totalBill) },
           { label: 'পরিশোধিত',  value: formatBDT(totalPaid) },
@@ -446,9 +472,10 @@ export default function OutsideLabourDetail() {
         let prevMonth = ''
         let running = 0
 
+        const filteredBillsForPrint = bills.filter(b => (!pFrom || b.entry_date >= pFrom) && (!pTo || b.entry_date <= pTo))
         const allItems: { date: string; type: 'bill' | 'payment'; bill?: BillRow; ledger?: LedgerRow }[] = [
-          ...bills.map(b => ({ date: b.entry_date, type: 'bill' as const, bill: b })),
-          ...ledger.filter(r => Number(r.credit) > 0).map(r => ({ date: r.entry_date, type: 'payment' as const, ledger: r })),
+          ...filteredBillsForPrint.map(b => ({ date: b.entry_date, type: 'bill' as const, bill: b })),
+          ...printableRows.filter((r:any) => Number(r.credit) > 0).map((r:any) => ({ date: r.entry_date, type: 'payment' as const, ledger: r as LedgerRow })),
         ].sort((a, b) => a.date.localeCompare(b.date))
 
         allItems.forEach((item, idx) => {

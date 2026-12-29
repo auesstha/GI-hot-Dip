@@ -6,6 +6,7 @@ import { formatBDT } from '../../utils/formatBDT'
 import PrintStatement from '../../components/print/PrintStatement'
 import type { PrintColumn, PrintRow, SummaryItem } from '../../components/print/PrintStatement'
 import PartyDiary from '../../components/diary/PartyDiary'
+import PrintFilterModal from '../../components/print/PrintFilterModal'
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -66,6 +67,10 @@ export default function BhattiOwnerDetail() {
   const [error,        setError]        = useState<string | null>(null)
   const [filter,       setFilter]       = useState<FilterType>('all')
   const [activeTab,    setActiveTab]    = useState<'ledger'|'diary'>('ledger')
+  const [printModalOpen, setPrintModalOpen] = useState(false)
+  const [printFromDate,  setPrintFromDate]  = useState<string | null>(null)
+  const [printToDate,    setPrintToDate]    = useState<string | null>(null)
+  const [printTypes,     setPrintTypes]     = useState<string[] | null>(null)
 
   const fetchData = useCallback(async () => {
     if (!id) return
@@ -152,7 +157,7 @@ export default function BhattiOwnerDetail() {
             </div>
             {!loading && (
               <button
-                onClick={() => window.print()}
+                onClick={() => setPrintModalOpen(true)}
                 className="w-9 h-9 bg-white/20 rounded-full flex items-center justify-center active:bg-white/30 flex-shrink-0"
                 title="প্রিন্ট করুন"
               >
@@ -406,8 +411,29 @@ export default function BhattiOwnerDetail() {
       </div>
       )}
 
+      <PrintFilterModal
+        open={printModalOpen}
+        onClose={() => setPrintModalOpen(false)}
+        allRows={rows.map(r => ({ ...r, entry_date: r.send_date, entry_type: r.status })) as unknown as import('../../components/print/PrintFilterModal').PrintFilterRow[]}
+        firstDate={rows[0]?.send_date ?? null}
+        lastDate={rows[rows.length-1]?.send_date ?? null}
+        accentColor="rose"
+        typeOptions={[
+          { key: 'bhatti_send',    label: 'ভাটিতে পাঠানো' },
+          { key: 'bhatti_return',  label: 'ফেরত' },
+          { key: 'bhatti_payment', label: 'পরিশোধ' },
+        ]}
+        onPrint={(from, to, types) => {
+          setPrintFromDate(from); setPrintToDate(to); setPrintTypes(types)
+          setTimeout(() => window.print(), 100)
+        }}
+      />
+
       {/* ── Print area (hidden on screen, shown on print) ── */}
       {!loading && summary && (() => {
+        const pFrom = printFromDate; const pTo = printToDate; void printTypes
+        const printableRows = rows.filter(r => (!pFrom || r.send_date >= pFrom) && (!pTo || r.send_date <= pTo))
+
         const printSummary: SummaryItem[] = [
           { label: 'মোট পাঠানো (KG)', value: `${fmtNum(totalSent)} KG` },
           { label: 'ফেরত (KG)',         value: `${fmtNum(totalReturned)} KG` },
@@ -436,7 +462,7 @@ export default function BhattiOwnerDetail() {
 
         const printRows: PrintRow[] = []
         let prevMonth = ''
-        rows.forEach((r, idx) => {
+        printableRows.forEach((r, idx) => {
           const month = fmtMonth(r.send_date)
           if (month !== prevMonth) {
             printRows.push({ cells: [month], divider: true })

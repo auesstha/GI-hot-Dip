@@ -4,6 +4,7 @@ import { supabase } from '../../supabase'
 import MobileLayout from '../../components/layout/MobileLayout'
 import { formatBDT } from '../../utils/formatBDT'
 import PrintStatement from '../../components/print/PrintStatement'
+import PrintFilterModal from '../../components/print/PrintFilterModal'
 import EvidenceViewer from '../../components/evidence/EvidenceViewer'
 import PartyDiary from '../../components/diary/PartyDiary'
 import type { PrintColumn, PrintRow, SummaryItem } from '../../components/print/PrintStatement'
@@ -88,8 +89,12 @@ export default function CustomerDetail() {
   const [details, setDetails] = useState<Record<string, TxnDetail>>({})
   const [loading, setLoading] = useState(true)
   const [error,   setError]   = useState<string | null>(null)
-  const [filter,  setFilter]  = useState<FilterType>('all')
-  const [activeTab, setActiveTab] = useState<'ledger' | 'diary'>('ledger')
+  const [filter,       setFilter]       = useState<FilterType>('all')
+  const [activeTab,    setActiveTab]    = useState<'ledger' | 'diary'>('ledger')
+  const [printModalOpen, setPrintModalOpen] = useState(false)
+  const [printFromDate,  setPrintFromDate]  = useState<string | null>(null)
+  const [printToDate,    setPrintToDate]    = useState<string | null>(null)
+  const [printTypes,     setPrintTypes]     = useState<string[] | null>(null)
 
   const fetchData = useCallback(async () => {
     if (!id) return
@@ -209,7 +214,7 @@ export default function CustomerDetail() {
             </div>
             {!loading && (
               <button
-                onClick={() => window.print()}
+                onClick={() => setPrintModalOpen(true)}
                 className="w-9 h-9 bg-white/20 rounded-full flex items-center justify-center active:bg-white/30 flex-shrink-0"
                 title="প্রিন্ট করুন"
               >
@@ -540,20 +545,57 @@ export default function CustomerDetail() {
       </div>
       )}
 
+      {/* ── Print filter modal ── */}
+      <PrintFilterModal
+        open={printModalOpen}
+        onClose={() => setPrintModalOpen(false)}
+        allRows={rows as unknown as import('../../components/print/PrintFilterModal').PrintFilterRow[]}
+        firstDate={firstDate}
+        lastDate={lastDate}
+        accentColor="blue"
+        typeOptions={[
+          { key: 'sale',                label: 'বিক্রয়' },
+          { key: 'customer_collection', label: 'আদায়' },
+          { key: 'cash_sale_collection',label: 'নগদ আদায়' },
+          { key: 'customer_advance',    label: 'অগ্রিম' },
+          { key: 'sales_discount',      label: 'বিক্রয় ছাড়' },
+          { key: 'sales_return',        label: 'বিক্রয় ফেরত' },
+          { key: 'opening_balance',     label: 'প্রারম্ভিক' },
+        ]}
+        onPrint={(from, to, types) => {
+          setPrintFromDate(from)
+          setPrintToDate(to)
+          setPrintTypes(types)
+          setTimeout(() => window.print(), 100)
+        }}
+      />
+
       {/* ── Print area (hidden on screen, shown on print) ── */}
       {!loading && party && (() => {
+        // Apply print filters
+        const pFrom  = printFromDate
+        const pTo    = printToDate
+        const pTypes = printTypes ? new Set(printTypes) : null
+        const printableRows = rowsWithBalance.filter(r =>
+          (!pFrom  || r.entry_date >= pFrom) &&
+          (!pTo    || r.entry_date <= pTo) &&
+          (!pTypes || pTypes.has(r.entry_type))
+        )
+        const pDebit  = printableRows.reduce((s,r) => s + Number(r.debit  ?? 0), 0)
+        const pCredit = printableRows.reduce((s,r) => s + Number(r.credit ?? 0), 0)
+        const pBal    = pDebit - pCredit
+        const dateRange = pFrom && pTo ? `${pFrom} থেকে ${pTo}` : ''
+
         const printSummary: SummaryItem[] = [
-          { label: 'মোট বিক্রয়',      value: formatBDT(totalSales) },
-          { label: 'আদায়',              value: formatBDT(totalCollected) },
-          { label: 'বিক্রয় ছাড়',       value: totalDiscounts > 0 ? formatBDT(totalDiscounts) : '—' },
-          { label: 'অগ্রিম',             value: totalAdvance > 0 ? formatBDT(totalAdvance) : '—' },
-          { label: 'মোট বিক্রয় (KG)',  value: totalKg > 0 ? `${fmtNum(totalKg)} কেজি` : '—' },
-          { label: 'মোট লেনদেন',        value: `${rows.length}টি` },
-          { label: 'প্রথম লেনদেন',      value: firstDate ? fmtDate(firstDate) : '—' },
-          { label: 'শেষ লেনদেন',        value: lastDate  ? fmtDate(lastDate)  : '—' },
+          { label: 'মোট বিক্রয়',      value: formatBDT(printableRows.filter(r=>r.entry_type==='sale').reduce((s,r)=>s+Number(r.debit??0),0)) },
+          { label: 'আদায়',              value: formatBDT(printableRows.filter(r=>['customer_collection','cash_sale_collection'].includes(r.entry_type)).reduce((s,r)=>s+Number(r.credit??0),0)) },
+          { label: 'মোট লেনদেন',        value: `${printableRows.length}টি` },
+          ...(dateRange ? [{ label: 'তারিখের সীমা', value: dateRange }] : []),
+          { label: 'প্রথম লেনদেন',      value: printableRows[0]?.entry_date ? fmtDate(printableRows[0].entry_date) : '—' },
+          { label: 'শেষ লেনদেন',        value: printableRows[printableRows.length-1]?.entry_date ? fmtDate(printableRows[printableRows.length-1].entry_date) : '—' },
           {
-            label: 'বর্তমান বকেয়া',
-            value: balance === 0 ? 'পরিশোধিত' : `${formatBDT(Math.abs(balance))} (${balance > 0 ? 'পাওনা' : 'অগ্রিম'})`,
+            label: 'এই পিরিয়ডের ব্যালেন্স',
+            value: pBal === 0 ? 'পরিশোধিত' : `${formatBDT(Math.abs(pBal))} (${pBal > 0 ? 'পাওনা' : 'অগ্রিম'})`,
             highlight: true,
           },
         ]
@@ -577,7 +619,7 @@ export default function CustomerDetail() {
 
         const printRows: PrintRow[] = []
         let prevMonth = ''
-        rowsWithBalance.forEach((r, idx) => {
+        printableRows.forEach((r, idx) => {
           const month = fmtMonth(r.entry_date)
           if (month !== prevMonth) {
             printRows.push({ cells: [month], divider: true })
@@ -611,16 +653,18 @@ export default function CustomerDetail() {
           })
         })
 
+        const pTotalKg   = Object.values(details).filter((_,i) => printableRows[i]).reduce((s,d) => s + Number(d.qty_out_kg ?? 0), 0)
         const printFooter = [
           'সমাপনী', '', '', '',
-          totalKg > 0 ? fmtNum(totalKg) : '',
-          '', formatBDT(totalSales),
-          totalDiscounts > 0 ? formatBDT(totalDiscounts) : '',
-          formatBDT(totalDebit),
-          formatBDT(totalCredit),
+          pTotalKg > 0 ? fmtNum(pTotalKg) : '',
+          '',
+          formatBDT(printableRows.filter(r=>r.entry_type==='sale').reduce((s,r)=>s+Number(r.debit??0),0)),
+          '',
+          formatBDT(pDebit),
+          formatBDT(pCredit),
           '', '',
-          formatBDT(Math.abs(balance)),
-          balance > 0 ? 'পাওনা' : 'অগ্রিম',
+          formatBDT(Math.abs(pBal)),
+          pBal > 0 ? 'পাওনা' : 'অগ্রিম',
         ]
 
         return (

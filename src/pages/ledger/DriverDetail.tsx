@@ -7,6 +7,7 @@ import PrintStatement from '../../components/print/PrintStatement'
 import EvidenceViewer from '../../components/evidence/EvidenceViewer'
 import type { PrintColumn, PrintRow, SummaryItem } from '../../components/print/PrintStatement'
 import PartyDiary from '../../components/diary/PartyDiary'
+import PrintFilterModal from '../../components/print/PrintFilterModal'
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -77,6 +78,10 @@ export default function DriverDetail() {
   const [error,    setError]    = useState<string | null>(null)
   const [filter,   setFilter]   = useState<FilterType>('all')
   const [activeTab, setActiveTab] = useState<'ledger'|'diary'>('ledger')
+  const [printModalOpen, setPrintModalOpen] = useState(false)
+  const [printFromDate,  setPrintFromDate]  = useState<string | null>(null)
+  const [printToDate,    setPrintToDate]    = useState<string | null>(null)
+  const [printTypes,     setPrintTypes]     = useState<string[] | null>(null)
 
   const fetchData = useCallback(async () => {
     if (!id) return
@@ -160,7 +165,7 @@ export default function DriverDetail() {
             </div>
             {!loading && (
               <button
-                onClick={() => window.print()}
+                onClick={() => setPrintModalOpen(true)}
                 className="w-9 h-9 bg-white/20 rounded-full flex items-center justify-center active:bg-white/30 flex-shrink-0"
                 title="প্রিন্ট করুন"
               >
@@ -431,8 +436,30 @@ export default function DriverDetail() {
       </div>
       )}
 
+      <PrintFilterModal
+        open={printModalOpen}
+        onClose={() => setPrintModalOpen(false)}
+        allRows={ledger as unknown as import('../../components/print/PrintFilterModal').PrintFilterRow[]}
+        firstDate={ledger[0]?.entry_date ?? null}
+        lastDate={ledger[ledger.length-1]?.entry_date ?? null}
+        accentColor="slate"
+        typeOptions={[
+          { key: 'trip_fare',      label: 'ট্রিপ ভাড়া' },
+          { key: 'driver_payment', label: 'পরিশোধ' },
+          { key: 'driver_advance', label: 'ড্রাইভার অগ্রিম' },
+        ]}
+        onPrint={(from, to, types) => {
+          setPrintFromDate(from); setPrintToDate(to); setPrintTypes(types)
+          setTimeout(() => window.print(), 100)
+        }}
+      />
+
       {/* ── Print area (hidden on screen, shown on print) ── */}
       {!loading && summary && (() => {
+        const pFrom = printFromDate; const pTo = printToDate; const pTypes = printTypes ? new Set(printTypes) : null
+        const printableRows = (ledger as any[]).filter((r:any) => (!pFrom || r.entry_date >= pFrom) && (!pTo || r.entry_date <= pTo) && (!pTypes || pTypes.has(r.entry_type)))
+        const printableTrips = trips.filter(r => (!pFrom || r.entry_date >= pFrom) && (!pTo || r.entry_date <= pTo))
+
         const printSummary: SummaryItem[] = [
           { label: 'মোট ভাড়া',   value: formatBDT(totalFare) },
           { label: 'পরিশোধিত',   value: formatBDT(totalPaid) },
@@ -462,7 +489,7 @@ export default function DriverDetail() {
         const printRows: PrintRow[] = []
         let prevMonth = ''
 
-        trips.forEach((r, idx) => {
+        printableTrips.forEach((r, idx) => {
           const month = fmtMonth(r.entry_date)
           if (month !== prevMonth) {
             printRows.push({ cells: [month], divider: true })
@@ -486,7 +513,7 @@ export default function DriverDetail() {
           })
         })
 
-        ledger.filter(r => Number(r.credit) > 0).forEach((r, idx) => {
+        printableRows.filter((r:any) => Number(r.credit) > 0).forEach((r:any, idx:number) => {
           printRows.push({
             shade: idx % 2 === 0,
             cells: [
