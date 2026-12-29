@@ -258,96 +258,101 @@ export default function AskAI() {
 
   return (
     <MobileLayout>
-      {/* Header */}
-      <div className="bg-green-900 text-white px-4 pt-4 pb-4 sticky top-0 z-10">
-        <div className="flex items-center gap-3">
-          <button onClick={() => navigate(-1)} className="text-green-200 active:text-white p-1">
-            <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-              <path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" />
-            </svg>
-          </button>
-          <div className="flex-1">
-            <h1 className="text-lg font-bold">AMA Metal AI</h1>
-            <p className="text-green-300 text-xs">ERP ডেটা থেকে সরাসরি উত্তর · কোনো তথ্য তৈরি হয় না</p>
-          </div>
-          <span className={`w-2.5 h-2.5 rounded-full flex-shrink-0 ${answering ? 'bg-yellow-400 animate-pulse' : 'bg-green-400'}`} />
-        </div>
-      </div>
+      {/* Full-height flex column so input stays at bottom without fixed positioning */}
+      <div className="flex flex-col" style={{ height: '100vh' }}>
 
-      {/* Chat messages */}
-      <div className="flex-1 overflow-y-auto px-4 py-4 space-y-3 pb-32">
-        {messages.map((msg, idx) => (
-          <div key={idx} className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}>
-            <div className={`max-w-[85%] rounded-2xl px-4 py-3 text-sm space-y-1 ${
-              msg.role === 'user'
-                ? 'bg-green-700 text-white rounded-br-sm'
-                : 'bg-white border border-gray-100 shadow-sm text-gray-800 rounded-bl-sm'
-            }`}>
-              {msg.role === 'assistant' ? (
-                <div className="space-y-0.5">{renderContent(msg.content)}</div>
-              ) : (
-                <p>{msg.content}</p>
-              )}
-              <p className={`text-xs mt-1 ${msg.role === 'user' ? 'text-green-300' : 'text-gray-400'}`}>
-                {msg.timestamp.toLocaleTimeString('bn-BD', { hour: '2-digit', minute: '2-digit' })}
-              </p>
+        {/* Header */}
+        <div className="bg-green-900 text-white px-4 pt-4 pb-4 flex-shrink-0">
+          <div className="flex items-center gap-3">
+            <button onClick={() => navigate(-1)} className="text-green-200 active:text-white p-1">
+              <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                <path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" />
+              </svg>
+            </button>
+            <div className="flex-1">
+              <h1 className="text-lg font-bold">AMA Metal AI</h1>
+              <p className="text-green-300 text-xs">ERP ডেটা থেকে সরাসরি উত্তর · কোনো তথ্য তৈরি হয় না</p>
             </div>
+            <span className={`w-2.5 h-2.5 rounded-full flex-shrink-0 ${answering ? 'bg-yellow-400 animate-pulse' : 'bg-green-400'}`} />
           </div>
-        ))}
+        </div>
 
-        {answering && (
-          <div className="flex justify-start">
-            <div className="bg-white border border-gray-100 rounded-2xl rounded-bl-sm px-4 py-3 shadow-sm">
-              <div className="flex gap-1">
-                <span className="w-2 h-2 bg-green-400 rounded-full animate-bounce" style={{ animationDelay: '0ms' }} />
-                <span className="w-2 h-2 bg-green-400 rounded-full animate-bounce" style={{ animationDelay: '150ms' }} />
-                <span className="w-2 h-2 bg-green-400 rounded-full animate-bounce" style={{ animationDelay: '300ms' }} />
+        {/* Chat messages — scrollable */}
+        <div className="flex-1 overflow-y-auto px-4 py-4 space-y-3">
+          {messages.map((msg, idx) => (
+            <div key={idx} className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}>
+              <div className={`max-w-[85%] rounded-2xl px-4 py-3 text-sm space-y-1 ${
+                msg.role === 'user'
+                  ? 'bg-green-700 text-white rounded-br-sm'
+                  : 'bg-white border border-gray-100 shadow-sm text-gray-800 rounded-bl-sm'
+              }`}>
+                {msg.role === 'assistant' ? (
+                  <div className="space-y-0.5">{renderContent(msg.content)}</div>
+                ) : (
+                  <p>{msg.content}</p>
+                )}
+                <p className={`text-xs mt-1 ${msg.role === 'user' ? 'text-green-300' : 'text-gray-400'}`}>
+                  {msg.timestamp.toLocaleTimeString('bn-BD', { hour: '2-digit', minute: '2-digit' })}
+                </p>
               </div>
             </div>
-          </div>
-        )}
-
-        <div ref={bottomRef} />
-      </div>
-
-      {/* Quick questions */}
-      <div className="fixed bottom-24 left-0 right-0 px-4">
-        <div className="flex gap-2 overflow-x-auto pb-1 no-scrollbar">
-          {QUICK_QUESTIONS.map((q, i) => (
-            <button
-              key={i}
-              onClick={() => sendMessage(q)}
-              disabled={answering}
-              className="flex-shrink-0 bg-white border border-green-200 text-green-800 text-xs px-3 py-1.5 rounded-full active:bg-green-50 shadow-sm"
-            >
-              {q}
-            </button>
           ))}
-        </div>
-      </div>
 
-      {/* Input */}
-      <div className="fixed bottom-16 left-0 right-0 bg-white border-t border-gray-100 px-4 py-3">
-        <div className="flex gap-2">
-          <input
-            type="text"
-            value={input}
-            onChange={e => setInput(e.target.value)}
-            onKeyDown={e => e.key === 'Enter' && sendMessage(input)}
-            placeholder="প্রশ্ন লিখুন…"
-            disabled={answering}
-            className="flex-1 bg-gray-50 border border-gray-200 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-green-400 disabled:opacity-50"
-          />
-          <button
-            onClick={() => sendMessage(input)}
-            disabled={answering || !input.trim()}
-            className="bg-green-700 text-white w-11 h-11 rounded-xl flex items-center justify-center active:bg-green-800 disabled:opacity-40 flex-shrink-0"
-          >
-            <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-              <path strokeLinecap="round" strokeLinejoin="round" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8" />
-            </svg>
-          </button>
+          {answering && (
+            <div className="flex justify-start">
+              <div className="bg-white border border-gray-100 rounded-2xl rounded-bl-sm px-4 py-3 shadow-sm">
+                <div className="flex gap-1">
+                  <span className="w-2 h-2 bg-green-400 rounded-full animate-bounce" style={{ animationDelay: '0ms' }} />
+                  <span className="w-2 h-2 bg-green-400 rounded-full animate-bounce" style={{ animationDelay: '150ms' }} />
+                  <span className="w-2 h-2 bg-green-400 rounded-full animate-bounce" style={{ animationDelay: '300ms' }} />
+                </div>
+              </div>
+            </div>
+          )}
+
+          <div ref={bottomRef} />
         </div>
+
+        {/* Quick questions */}
+        <div className="flex-shrink-0 px-4 py-2 bg-gray-50 border-t border-gray-100">
+          <div className="flex gap-2 overflow-x-auto pb-1 no-scrollbar">
+            {QUICK_QUESTIONS.map((q, i) => (
+              <button
+                key={i}
+                onClick={() => sendMessage(q)}
+                disabled={answering}
+                className="flex-shrink-0 bg-white border border-green-200 text-green-800 text-xs px-3 py-1.5 rounded-full active:bg-green-50 shadow-sm"
+              >
+                {q}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Input */}
+        <div className="flex-shrink-0 bg-white border-t border-gray-100 px-4 py-3">
+          <div className="flex gap-2">
+            <input
+              type="text"
+              value={input}
+              onChange={e => setInput(e.target.value)}
+              onKeyDown={e => e.key === 'Enter' && sendMessage(input)}
+              placeholder="প্রশ্ন লিখুন…"
+              disabled={answering}
+              className="flex-1 bg-gray-50 border border-gray-200 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-green-400 disabled:opacity-50"
+            />
+            <button
+              onClick={() => sendMessage(input)}
+              disabled={answering || !input.trim()}
+              className="bg-green-700 text-white w-11 h-11 rounded-xl flex items-center justify-center active:bg-green-800 disabled:opacity-40 flex-shrink-0"
+            >
+              <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                <path strokeLinecap="round" strokeLinejoin="round" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8" />
+              </svg>
+            </button>
+          </div>
+        </div>
+
       </div>
     </MobileLayout>
   )
