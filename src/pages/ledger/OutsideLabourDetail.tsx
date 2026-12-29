@@ -6,6 +6,7 @@ import { formatBDT } from '../../utils/formatBDT'
 import PrintStatement from '../../components/print/PrintStatement'
 import EvidenceViewer from '../../components/evidence/EvidenceViewer'
 import type { PrintColumn, PrintRow, SummaryItem } from '../../components/print/PrintStatement'
+import PartyDiary from '../../components/diary/PartyDiary'
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -62,6 +63,7 @@ export default function OutsideLabourDetail() {
   const [loading,  setLoading]  = useState(true)
   const [error,    setError]    = useState<string | null>(null)
   const [filter,   setFilter]   = useState<FilterType>('all')
+  const [activeTab, setActiveTab] = useState<'ledger'|'diary'>('ledger')
 
   const fetchData = useCallback(async () => {
     if (!id) return
@@ -208,7 +210,24 @@ export default function OutsideLabourDetail() {
         </div>
       </div>
 
-      {/* ── Body ── */}
+      {/* Tab switcher */}
+      <div className="bg-white border-b border-gray-200 px-4 flex">
+        {[['ledger','📋 লেজার'],['diary','📒 ডায়েরি']].map(([k,l]) => (
+          <button key={k} onClick={() => setActiveTab(k as 'ledger'|'diary')}
+            className={`flex-1 py-2.5 text-sm font-semibold border-b-2 transition-colors ${activeTab===k ? 'border-amber-600 text-amber-700' : 'border-transparent text-gray-400'}`}>
+            {l}
+          </button>
+        ))}
+      </div>
+
+      {activeTab === 'diary' && id && (
+        <PartyDiary partyId={id} accentColor="amber" contextLabel="বাইরের শ্রমিক"
+          partyName={summary?.party_name}
+          txnRows={ledger.map(r => ({ id: r.id, txn_no: r.txn_no, entry_date: r.entry_date, entry_type: r.entry_type, debit: Number((r as any).debit??0), credit: Number((r as any).credit??0), description: (r as any).description??null }))}
+        />
+      )}
+
+      {activeTab === 'ledger' && (
       <div className="px-3 pt-3 pb-8 space-y-2">
 
         {loading ? (
@@ -394,6 +413,7 @@ export default function OutsideLabourDetail() {
           </>
         )}
       </div>
+      )}
 
       {/* ── Print area (hidden on screen, shown on print) ── */}
       {!loading && summary && (() => {

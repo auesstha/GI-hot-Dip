@@ -5,6 +5,7 @@ import MobileLayout from '../../components/layout/MobileLayout'
 import { formatBDT } from '../../utils/formatBDT'
 import PrintStatement from '../../components/print/PrintStatement'
 import type { PrintColumn, PrintRow, SummaryItem } from '../../components/print/PrintStatement'
+import PartyDiary from '../../components/diary/PartyDiary'
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -64,6 +65,7 @@ export default function BhattiOwnerDetail() {
   const [loading,      setLoading]      = useState(true)
   const [error,        setError]        = useState<string | null>(null)
   const [filter,       setFilter]       = useState<FilterType>('all')
+  const [activeTab,    setActiveTab]    = useState<'ledger'|'diary'>('ledger')
 
   const fetchData = useCallback(async () => {
     if (!id) return
@@ -214,7 +216,24 @@ export default function BhattiOwnerDetail() {
         </div>
       </div>
 
-      {/* ── Body ── */}
+      {/* Tab switcher */}
+      <div className="bg-white border-b border-gray-200 px-4 flex">
+        {[['ledger','📋 লেজার'],['diary','📒 ডায়েরি']].map(([k,l]) => (
+          <button key={k} onClick={() => setActiveTab(k as 'ledger'|'diary')}
+            className={`flex-1 py-2.5 text-sm font-semibold border-b-2 transition-colors ${activeTab===k ? 'border-rose-600 text-rose-700' : 'border-transparent text-gray-400'}`}>
+            {l}
+          </button>
+        ))}
+      </div>
+
+      {activeTab === 'diary' && id && (
+        <PartyDiary partyId={id} accentColor="rose" contextLabel="ভাটি মালিক"
+          partyName={summary?.party_name}
+          txnRows={[]}
+        />
+      )}
+
+      {activeTab === 'ledger' && (
       <div className="px-3 pt-3 pb-8 space-y-2">
 
         {loading ? (
@@ -385,6 +404,7 @@ export default function BhattiOwnerDetail() {
           </>
         )}
       </div>
+      )}
 
       {/* ── Print area (hidden on screen, shown on print) ── */}
       {!loading && summary && (() => {

@@ -4,6 +4,7 @@ import { supabase } from '../../supabase'
 import { useAuth } from '../../contexts/AuthContext'
 import MobileLayout from '../../components/layout/MobileLayout'
 import { formatBDT } from '../../utils/formatBDT'
+import PartyDiary from '../../components/diary/PartyDiary'
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -94,7 +95,7 @@ function fmtNum(n: number | string) {
   return Number(n).toLocaleString('bn-BD', { minimumFractionDigits: 0, maximumFractionDigits: 2 })
 }
 
-type TabKey = 'payroll' | 'salary_history' | 'payments'
+type TabKey = 'payroll' | 'salary_history' | 'payments' | 'diary'
 
 // ── Component ─────────────────────────────────────────────────────────────────
 
@@ -258,6 +259,7 @@ export default function WorkerDetail() {
     { key: 'payroll',        label: payType === 'weekly' ? 'সাপ্তাহিক' : 'মাসিক' },
     { key: 'salary_history', label: 'বেতন ইতিহাস', count: salaryRows.length },
     { key: 'payments',       label: 'পেমেন্ট', count: paymentRows.length },
+    { key: 'diary',          label: '📒 ডায়েরি' },
   ]
 
   return (
@@ -376,6 +378,9 @@ export default function WorkerDetail() {
 
         ) : activeTab === 'salary_history' ? (
           <SalaryHistoryTab rows={salaryRows} isSuperAdmin={isSuperAdmin} onAddIncrement={() => setShowIncrModal(true)} />
+
+        ) : activeTab === 'diary' ? (
+          <PartyDiary partyId={workerProfile?.party_id ?? ''} accentColor="indigo" contextLabel="শ্রমিক" partyName={workerProfile?.worker_name} />
 
         ) : (
           <PaymentsTab rows={paymentRows} />

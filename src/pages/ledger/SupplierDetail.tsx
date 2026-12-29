@@ -5,6 +5,7 @@ import MobileLayout from '../../components/layout/MobileLayout'
 import { formatBDT } from '../../utils/formatBDT'
 import { useAuth } from '../../contexts/AuthContext'
 import EvidenceViewer from '../../components/evidence/EvidenceViewer'
+import PartyDiary from '../../components/diary/PartyDiary'
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -107,6 +108,7 @@ export default function SupplierDetail() {
   const [loading,     setLoading]     = useState(true)
   const [error,       setError]       = useState<string | null>(null)
   const [filter,      setFilter]      = useState<FilterType>('all')
+  const [activeTab,   setActiveTab]   = useState<'ledger'|'diary'>('ledger')
   const [rateModal,   setRateModal]   = useState<RateModal | null>(null)
   const [modalRate,   setModalRate]   = useState('')
   const [modalDisc,   setModalDisc]   = useState('')
@@ -457,7 +459,18 @@ export default function SupplierDetail() {
           )}
         </div>
 
-        {/* Filter tabs */}
+        {/* Tab switcher */}
+        <div className="bg-white border-b border-gray-200 px-4 flex">
+          {[['ledger','📋 লেজার'],['diary','📒 ডায়েরি']] .map(([k,l]) => (
+            <button key={k} onClick={() => setActiveTab(k as 'ledger'|'diary')}
+              className={`flex-1 py-2.5 text-sm font-semibold border-b-2 transition-colors ${activeTab===k ? 'border-orange-600 text-orange-700' : 'border-transparent text-gray-400'}`}>
+              {l}
+            </button>
+          ))}
+        </div>
+
+        {/* Filter tabs — ledger only */}
+        {activeTab === 'ledger' && (
         <div className="bg-white border-b border-gray-100 px-4 py-2 flex gap-2 overflow-x-auto no-scrollbar">
           {([
             ['all',             'সব'],
@@ -481,9 +494,19 @@ export default function SupplierDetail() {
             </button>
           ))}
         </div>
+        )}
       </div>
 
-      {/* ── Body ── */}
+      {/* ── Diary tab ── */}
+      {activeTab === 'diary' && id && (
+        <PartyDiary partyId={id} accentColor="orange" contextLabel="সরবরাহকারী"
+          partyName={party?.name}
+          txnRows={rows.map(r => ({ id: r.id, txn_no: r.txn_no, entry_date: r.entry_date, entry_type: r.entry_type, debit: Number(r.debit??0), credit: Number(r.credit??0), description: r.description }))}
+        />
+      )}
+
+      {/* ── Ledger Body ── */}
+      {activeTab === 'ledger' && (
       <div className="px-3 pt-3 pb-8 space-y-2">
 
         {loading ? (
@@ -809,6 +832,7 @@ export default function SupplierDetail() {
           </>
         )}
       </div>
+      )}
 
       {/* ── Print statement (embedded, hidden on screen) ── */}
       <div id="print-area" style={{ display: 'none' }}>
