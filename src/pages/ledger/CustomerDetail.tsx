@@ -5,6 +5,7 @@ import MobileLayout from '../../components/layout/MobileLayout'
 import { formatBDT } from '../../utils/formatBDT'
 import PrintStatement from '../../components/print/PrintStatement'
 import EvidenceViewer from '../../components/evidence/EvidenceViewer'
+import PartyDiary from '../../components/diary/PartyDiary'
 import type { PrintColumn, PrintRow, SummaryItem } from '../../components/print/PrintStatement'
 
 // ── Types ─────────────────────────────────────────────────────────────────────
@@ -88,6 +89,7 @@ export default function CustomerDetail() {
   const [loading, setLoading] = useState(true)
   const [error,   setError]   = useState<string | null>(null)
   const [filter,  setFilter]  = useState<FilterType>('all')
+  const [activeTab, setActiveTab] = useState<'ledger' | 'diary'>('ledger')
 
   const fetchData = useCallback(async () => {
     if (!id) return
@@ -269,7 +271,32 @@ export default function CustomerDetail() {
           </div>
         )}
 
-        {/* Filter tabs */}
+        {/* Ledger / Diary tab switcher */}
+        <div className="bg-white border-b border-gray-200 px-4 flex">
+          <button
+            onClick={() => setActiveTab('ledger')}
+            className={`flex-1 py-2.5 text-sm font-semibold border-b-2 transition-colors ${
+              activeTab === 'ledger'
+                ? 'border-blue-700 text-blue-700'
+                : 'border-transparent text-gray-400 active:text-gray-600'
+            }`}
+          >
+            📋 লেজার
+          </button>
+          <button
+            onClick={() => setActiveTab('diary')}
+            className={`flex-1 py-2.5 text-sm font-semibold border-b-2 transition-colors ${
+              activeTab === 'diary'
+                ? 'border-blue-700 text-blue-700'
+                : 'border-transparent text-gray-400 active:text-gray-600'
+            }`}
+          >
+            📒 ডায়েরি
+          </button>
+        </div>
+
+        {/* Filter tabs — only on ledger tab */}
+        {activeTab === 'ledger' && (
         <div className="bg-white border-b border-gray-100 px-4 py-2 flex gap-2 overflow-x-auto no-scrollbar">
           {([
             ['all',             'সব'],
@@ -288,9 +315,27 @@ export default function CustomerDetail() {
             </button>
           ))}
         </div>
+        )}
       </div>
 
-      {/* ── Body ── */}
+      {/* ── Diary tab ── */}
+      {activeTab === 'diary' && id && (
+        <PartyDiary
+          partyId={id}
+          txnRows={rows.map(r => ({
+            id: r.id,
+            txn_no: r.txn_no,
+            entry_date: r.entry_date,
+            entry_type: r.entry_type,
+            debit: Number(r.debit ?? 0),
+            credit: Number(r.credit ?? 0),
+            description: r.description,
+          }))}
+        />
+      )}
+
+      {/* ── Ledger Body ── */}
+      {activeTab === 'ledger' && (
       <div className="px-3 pt-3 pb-8 space-y-2">
 
         {loading ? (
@@ -493,6 +538,7 @@ export default function CustomerDetail() {
           </>
         )}
       </div>
+      )}
 
       {/* ── Print area (hidden on screen, shown on print) ── */}
       {!loading && party && (() => {
