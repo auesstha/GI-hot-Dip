@@ -72,6 +72,18 @@ const DRAWER_SECTIONS: NavSection[] = [
     ],
   },
   {
+    header: 'উৎপাদন খরচ',
+    links: [
+      { label: 'খরচ ড্যাশবোর্ড',   path: '/costing',                icon: '🏭', module: 'production' },
+      { label: 'ক্রয়দর বিশ্লেষণ',  path: '/costing/purchase-rates', icon: '📈', module: 'production' },
+      { label: 'সাইজ-ভিত্তিক খরচ', path: '/costing/size-wise',     icon: '🔢', module: 'production' },
+      { label: 'এলুমিনিয়াম চক্র',  path: '/costing/material-cycles', icon: '🔄', module: 'production' },
+      { label: 'খরচ সিমুলেটর',     path: '/costing/simulator',     icon: '🧮', module: 'production' },
+      { label: 'AI খরচ ডাক্তার',   path: '/costing/doctor',        icon: '🩺', module: 'production' },
+      { label: 'AI পরামর্শ',       path: '/costing/ask-ai',        icon: '🤖', module: 'production' },
+    ],
+  },
+  {
     header: 'রিপোর্ট',
     links: [
       { label: 'P&L',       path: '/reports/pl',         icon: '📊', module: 'reports' },

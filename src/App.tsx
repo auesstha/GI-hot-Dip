@@ -1,5 +1,13 @@
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router'
 import { AuthProvider, useAuth } from './contexts/AuthContext'
+import CostingHub from './pages/costing/CostingHub'
+import WeeklyPurchaseRates from './pages/costing/WeeklyPurchaseRates'
+import SizeWiseCost from './pages/costing/SizeWiseCost'
+import MaterialCycles from './pages/costing/MaterialCycles'
+import CostSimulator from './pages/costing/CostSimulator'
+import CostDoctor from './pages/costing/CostDoctor'
+import AskAI from './pages/costing/AskAI'
+import CostSettings from './pages/costing/CostSettings'
 import ProtectedRoute from './components/ProtectedRoute'
 import AdminRoute from './components/AdminRoute'
 import ModuleRoute from './components/ModuleRoute'
@@ -226,6 +234,16 @@ export default function App() {
           <Route path="/finance/loan/new"          element={<ProtectedRoute><ModuleRoute modules="loans"><FinanceLoanForm /></ModuleRoute></ProtectedRoute>} />
           <Route path="/finance/loan/:id"          element={<ProtectedRoute><ModuleRoute modules="loans"><FinanceLoanDetail /></ModuleRoute></ProtectedRoute>} />
           <Route path="/finance/factory-closure"   element={<ProtectedRoute><ModuleRoute modules="loans"><FactoryClosure /></ModuleRoute></ProtectedRoute>} />
+
+          {/* Costing module — AI Production Cost & Factory Intelligence */}
+          <Route path="/costing"               element={<ProtectedRoute><CostingHub /></ProtectedRoute>} />
+          <Route path="/costing/purchase-rates" element={<ProtectedRoute><WeeklyPurchaseRates /></ProtectedRoute>} />
+          <Route path="/costing/size-wise"     element={<ProtectedRoute><SizeWiseCost /></ProtectedRoute>} />
+          <Route path="/costing/material-cycles" element={<ProtectedRoute><MaterialCycles /></ProtectedRoute>} />
+          <Route path="/costing/simulator"     element={<ProtectedRoute><CostSimulator /></ProtectedRoute>} />
+          <Route path="/costing/doctor"        element={<ProtectedRoute><CostDoctor /></ProtectedRoute>} />
+          <Route path="/costing/ask-ai"        element={<ProtectedRoute><AskAI /></ProtectedRoute>} />
+          <Route path="/costing/settings"      element={<ProtectedRoute><SuperAdminRoute><CostSettings /></SuperAdminRoute></ProtectedRoute>} />
 
           <Route path="/help"          element={<ProtectedRoute><SuperAdminRoute><HelpCenter /></SuperAdminRoute></ProtectedRoute>} />
           <Route path="/help/:topicId" element={<ProtectedRoute><SuperAdminRoute><HelpDetail /></SuperAdminRoute></ProtectedRoute>} />

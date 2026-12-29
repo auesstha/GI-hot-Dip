@@ -1,0 +1,347 @@
+import { useState, useEffect, useCallback } from 'react'
+import { useNavigate, useLocation } from 'react-router'
+import { supabase } from '../../supabase'
+import MobileLayout from '../../components/layout/MobileLayout'
+import {
+  getWeekBounds, getWeeksBack, formatWeekLabel,
+  fmtBDT, fmtKg, fmtRate, fmtPct,
+  rateSourceLabel, fetchSizeWiseCost, fetchLabourCost, fetchWeeklyExpenses,
+  allocateByProductionKg, type SizeWiseCostRow,
+} from '../../utils/costingUtils'
+
+export default function SizeWiseCost() {
+  const navigate = useNavigate()
+  const { state } = useLocation() as any
+
+  const availableWeeks = getWeeksBack(13)
+  const initWeek = state?.weekStart
+    ? availableWeeks.find(w => w.weekStart === state.weekStart) ?? getWeekBounds()
+    : getWeekBounds()
+  const [selectedWeek, setSelectedWeek] = useState(initWeek)
+
+  const [rows, setRows] = useState<SizeWiseCostRow[]>([])
+  const [loading, setLoading] = useState(false)
+  const [expandedSize, setExpandedSize] = useState<string | null>(null)
+  const [monthlyRent, setMonthlyRent] = useState(30000)
+
+  useEffect(() => {
+    supabase.from('costing_overhead_config')
+      .select('config_value')
+      .eq('config_key', 'monthly_rent')
+      .single()
+      .then(({ data }) => { if (data?.config_value) setMonthlyRent(Number(data.config_value)) })
+  }, [])
+
+  const loadData = useCallback(async () => {
+    setLoading(true)
+    try {
+      // Fetch base size-wise data
+      let baseRows = await fetchSizeWiseCost(selectedWeek.weekStart, selectedWeek.weekEnd)
+
+      // Fetch overhead costs
+      const [labour, expenses] = await Promise.all([
+        fetchLabourCost(selectedWeek.weekStart, selectedWeek.weekEnd),
+        fetchWeeklyExpenses(selectedWeek.weekStart, selectedWeek.weekEnd),
+      ])
+
+      const totalLabour = labour.totalEarned > 0 ? labour.totalEarned : labour.totalPaid
+
+      // Expense totals
+      const expByGroup: Record<string, number> = {}
+      expenses.forEach(e => { expByGroup[e.plGroup] = e.totalAmount })
+
+      const electricityCost = expByGroup['utilities_rent'] ?? 0
+      const rentCost = monthlyRent / 4.33
+      const transportCost = (expByGroup['truck'] ?? 0) + (expByGroup['local_transport'] ?? 0)
+      const adminCost = (expByGroup['office_other'] ?? 0) + (expByGroup['food'] ?? 0)
+      const maintenanceCost = expByGroup['repairs_spares'] ?? 0
+
+      // Allocate by production KG
+      baseRows = allocateByProductionKg(baseRows, totalLabour, 'labourCost')
+      baseRows = allocateByProductionKg(baseRows, electricityCost, 'electricityCost')
+      baseRows = allocateByProductionKg(baseRows, rentCost, 'rentCost')
+      baseRows = allocateByProductionKg(baseRows, transportCost, 'transportCost')
+      baseRows = allocateByProductionKg(baseRows, adminCost, 'adminCost')
+      baseRows = allocateByProductionKg(baseRows, maintenanceCost, 'otherCost')
+
+      // Compute totals
+      baseRows = baseRows.map(r => {
+        const mfg = r.bwCost + r.zincCost + r.leadCost + r.salaCost
+          + r.labourCost + r.electricityCost + r.rentCost + r.otherCost
+        const full = mfg + r.transportCost + r.adminCost
+        return {
+          ...r,
+          manufacturingCost: mfg,
+          fullyLoadedCost: full,
+          costPerKg: r.outputKg > 0 ? mfg / r.outputKg : 0,
+          fullyLoadedPerKg: r.outputKg > 0 ? full / r.outputKg : 0,
+        }
+      })
+
+      setRows(baseRows)
+    } finally {
+      setLoading(false)
+    }
+  }, [selectedWeek, monthlyRent])
+
+  useEffect(() => { loadData() }, [loadData])
+
+  const totalKg = rows.reduce((s, r) => s + r.outputKg, 0)
+  const totalMfg = rows.reduce((s, r) => s + r.manufacturingCost, 0)
+  const totalFull = rows.reduce((s, r) => s + r.fullyLoadedCost, 0)
+
+  return (
+    <MobileLayout>
+      {/* Header */}
+      <div className="bg-indigo-900 text-white px-4 pt-4 pb-6 sticky top-0 z-10">
+        <div className="flex items-center gap-3 mb-3">
+          <button onClick={() => navigate(-1)} className="text-indigo-200 active:text-white p-1">
+            <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+              <path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" />
+            </svg>
+          </button>
+          <div className="flex-1">
+            <h1 className="text-lg font-bold">সাইজ-ভিত্তিক উৎপাদন খরচ</h1>
+            <p className="text-indigo-300 text-xs">প্রতিটি তারের সাইজে আলাদা হিসাব</p>
+          </div>
+        </div>
+        <select
+          className="w-full bg-indigo-800 text-white text-sm rounded-lg px-3 py-2 border border-indigo-600 focus:outline-none"
+          value={selectedWeek.weekStart}
+          onChange={e => {
+            const w = availableWeeks.find(wk => wk.weekStart === e.target.value)
+            if (w) setSelectedWeek(w)
+          }}
+        >
+          {availableWeeks.map(w => (
+            <option key={w.weekStart} value={w.weekStart}>
+              {w.label} ({formatWeekLabel(w.weekStart, w.weekEnd)})
+            </option>
+          ))}
+        </select>
+      </div>
+
+      <div className="px-4 py-4 space-y-4">
+        {loading && (
+          <div className="flex justify-center py-10">
+            <div className="w-8 h-8 border-4 border-indigo-500 border-t-transparent rounded-full animate-spin" />
+          </div>
+        )}
+
+        {/* Factory-wide totals */}
+        {!loading && rows.length > 0 && (
+          <div className="bg-indigo-900 text-white rounded-2xl p-4">
+            <h2 className="text-xs text-indigo-300 font-medium uppercase mb-2">কারখানা সামগ্রিক</h2>
+            <div className="grid grid-cols-3 gap-2 text-center">
+              <div>
+                <p className="text-xs text-indigo-300">মোট উৎপাদন</p>
+                <p className="font-bold">{(totalKg / 1000).toFixed(1)} টন</p>
+              </div>
+              <div>
+                <p className="text-xs text-indigo-300">উৎপাদন খরচ / KG</p>
+                <p className="font-bold">{fmtRate(totalKg > 0 ? totalMfg / totalKg : 0)}</p>
+              </div>
+              <div>
+                <p className="text-xs text-indigo-300">সম্পূর্ণ খরচ / KG</p>
+                <p className="font-bold">{fmtRate(totalKg > 0 ? totalFull / totalKg : 0)}</p>
+              </div>
+            </div>
+            <p className="text-indigo-400 text-xs mt-2 text-center">
+              ⚠ কারখানা-ভিত্তিক গড় শুধু সামগ্রিক তথ্যের জন্য — প্রতিটি সাইজের আলাদা হিসাব নিচে দেখুন
+            </p>
+          </div>
+        )}
+
+        {!loading && rows.length === 0 && (
+          <div className="bg-gray-50 rounded-xl p-6 text-center text-gray-500">
+            <p className="text-2xl mb-2">🏭</p>
+            <p className="text-sm">এই সপ্তাহে কোনো উৎপাদন তথ্য নেই</p>
+          </div>
+        )}
+
+        {/* Per-size cards */}
+        {!loading && rows.map(row => {
+          const isOpen = expandedSize === row.wireSize
+          const bwBadge = rateSourceLabel(row.bwRateSource)
+          const zincBadge = rateSourceLabel(row.zincRateSource)
+
+          // Zinc variance
+          const zincVariancePct = row.zincStandardCost > 0
+            ? ((row.zincCost - row.zincStandardCost) / row.zincStandardCost) * 100
+            : 0
+
+          return (
+            <div key={row.wireSize + row.productId} className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
+              {/* Summary header */}
+              <button
+                className="w-full text-left p-4 active:bg-gray-50"
+                onClick={() => setExpandedSize(isOpen ? null : row.wireSize)}
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <div className="flex items-center gap-2 mb-1">
+                      <span className="text-2xl font-black text-indigo-900">{row.wireSize}নং</span>
+                      <span className="text-xs text-gray-500 font-normal">{row.productName}</span>
+                    </div>
+                    <p className="text-xs text-gray-500">
+                      উৎপাদন: {fmtKg(row.outputKg)} · {row.bundleCount}টি বান্ডেল
+                    </p>
+                    <p className="text-xs text-gray-500 mt-0.5">
+                      BW ব্যবহার: {fmtKg(row.bwConsumedKg)} · জিংক: {fmtKg(row.zincKg)}
+                    </p>
+                  </div>
+                  <div className="text-right">
+                    <p className="text-xl font-bold text-indigo-900">{fmtRate(row.costPerKg)}</p>
+                    <p className="text-xs text-gray-400">/KG উৎপাদন</p>
+                    <p className="text-sm font-semibold text-purple-700 mt-0.5">{fmtRate(row.fullyLoadedPerKg)}</p>
+                    <p className="text-xs text-gray-400">/KG সম্পূর্ণ</p>
+                    <p className="text-xs text-blue-600 mt-1">{isOpen ? '▲ বন্ধ করুন' : '▼ বিস্তারিত'}</p>
+                  </div>
+                </div>
+
+                {/* Quick cost bar */}
+                <div className="mt-3 h-2 bg-gray-100 rounded-full overflow-hidden flex gap-0.5">
+                  {row.manufacturingCost > 0 && ([
+                    { w: row.bwCost, c: 'bg-blue-500' },
+                    { w: row.zincCost, c: 'bg-purple-500' },
+                    { w: row.leadCost, c: 'bg-pink-500' },
+                    { w: row.labourCost, c: 'bg-orange-500' },
+                    { w: row.electricityCost + row.rentCost + row.otherCost, c: 'bg-gray-400' },
+                  ].map((seg, i) => (
+                    <div
+                      key={i}
+                      className={`${seg.c} h-full`}
+                      style={{ width: `${(seg.w / row.fullyLoadedCost * 100).toFixed(1)}%` }}
+                    />
+                  )))}
+                </div>
+                <div className="flex gap-3 mt-1 text-xs text-gray-400">
+                  <span>🔵 BW</span><span>🟣 জিংক</span><span>🟠 শ্রম</span><span>⚫ ওভারহেড</span>
+                </div>
+              </button>
+
+              {/* Expanded detail */}
+              {isOpen && (
+                <div className="border-t border-gray-100 bg-gray-50 p-4 space-y-3">
+                  {/* BW cost */}
+                  <div className="bg-white rounded-xl p-3 border border-gray-100">
+                    <div className="flex justify-between items-center mb-2">
+                      <h3 className="text-xs font-bold text-gray-700">🧵 ব্ল্যাক ওয়্যার খরচ</h3>
+                      <span className={`text-xs px-2 py-0.5 rounded-full ${bwBadge.color}`}>{bwBadge.label}</span>
+                    </div>
+                    <table className="w-full text-xs text-gray-700">
+                      <tbody>
+                        <tr><td className="text-gray-500 py-0.5">ব্যবহৃত পরিমাণ</td><td className="text-right font-medium">{fmtKg(row.bwConsumedKg)}</td></tr>
+                        <tr><td className="text-gray-500 py-0.5">ক্রয়দর (ভারিত গড়)</td><td className="text-right font-medium">{fmtRate(row.bwPurchaseRate)}</td></tr>
+                        <tr className="font-bold border-t border-gray-100">
+                          <td className="pt-1">BW খরচ</td>
+                          <td className="text-right pt-1 text-blue-700">{fmtBDT(row.bwCost)}</td>
+                        </tr>
+                        <tr><td className="text-gray-500 py-0.5">খরচের অংশ</td>
+                          <td className="text-right">{row.manufacturingCost > 0 ? (row.bwCost / row.manufacturingCost * 100).toFixed(1) : 0}%</td></tr>
+                      </tbody>
+                    </table>
+                  </div>
+
+                  {/* Zinc */}
+                  <div className="bg-white rounded-xl p-3 border border-gray-100">
+                    <div className="flex justify-between items-center mb-2">
+                      <h3 className="text-xs font-bold text-gray-700">⚗️ জিংক খরচ</h3>
+                      <span className={`text-xs px-2 py-0.5 rounded-full ${zincBadge.color}`}>{zincBadge.label}</span>
+                    </div>
+                    <table className="w-full text-xs text-gray-700">
+                      <tbody>
+                        <tr><td className="text-gray-500 py-0.5">প্রকৃত জিংক</td><td className="text-right font-medium">{fmtKg(row.zincKg)}</td></tr>
+                        <tr><td className="text-gray-500 py-0.5">জিংক দর</td><td className="text-right font-medium">{fmtRate(row.zincPurchaseRate)}</td></tr>
+                        <tr><td className="text-gray-500 py-0.5">প্রকৃত জিংক খরচ</td><td className="text-right font-medium text-purple-700">{fmtBDT(row.zincCost)}</td></tr>
+                        {row.zincStandardGrams > 0 && (
+                          <>
+                            <tr className="border-t border-gray-100">
+                              <td className="text-gray-400 py-0.5 pt-1">মানসম্পন্ন জিংক ({row.zincStandardGrams}g/50KG)</td>
+                              <td className="text-right text-gray-500">{fmtBDT(row.zincStandardCost)}</td>
+                            </tr>
+                            <tr>
+                              <td className="text-gray-400 py-0.5">ভ্যারিয়েন্স</td>
+                              <td className={`text-right font-medium ${Math.abs(zincVariancePct) > 10 ? 'text-red-600' : 'text-green-600'}`}>
+                                {fmtPct(zincVariancePct)}
+                              </td>
+                            </tr>
+                          </>
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+
+                  {/* Other materials */}
+                  {(row.leadKg > 0 || row.salaYards > 0) && (
+                    <div className="bg-white rounded-xl p-3 border border-gray-100">
+                      <h3 className="text-xs font-bold text-gray-700 mb-2">🔩 অন্যান্য উপকরণ</h3>
+                      <table className="w-full text-xs text-gray-700">
+                        <tbody>
+                          {row.leadKg > 0 && (
+                            <tr><td className="text-gray-500 py-0.5">শিশা ({fmtKg(row.leadKg)})</td><td className="text-right font-medium">{fmtBDT(row.leadCost)}</td></tr>
+                          )}
+                          {row.salaYards > 0 && (
+                            <tr><td className="text-gray-500 py-0.5">সালা ({row.salaYards.toFixed(1)} yards)</td><td className="text-right font-medium">{fmtBDT(row.salaCost)}</td></tr>
+                          )}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+
+                  {/* Overhead allocation */}
+                  <div className="bg-white rounded-xl p-3 border border-gray-100">
+                    <h3 className="text-xs font-bold text-gray-700 mb-2">📊 ওভারহেড বরাদ্দ (উৎপাদন অনুপাতে)</h3>
+                    <table className="w-full text-xs text-gray-700">
+                      <tbody>
+                        <tr><td className="text-gray-500 py-0.5">👷 শ্রমিক মজুরি</td><td className="text-right font-medium">{fmtBDT(row.labourCost)}</td></tr>
+                        <tr><td className="text-gray-500 py-0.5">⚡ বিদ্যুৎ খরচ</td><td className="text-right font-medium">{fmtBDT(row.electricityCost)}</td></tr>
+                        <tr><td className="text-gray-500 py-0.5">🏭 কারখানা ভাড়া</td><td className="text-right font-medium">{fmtBDT(row.rentCost)}</td></tr>
+                        <tr><td className="text-gray-500 py-0.5">🔧 মেরামত ও রক্ষণাবেক্ষণ</td><td className="text-right font-medium">{fmtBDT(row.otherCost)}</td></tr>
+                      </tbody>
+                    </table>
+                  </div>
+
+                  {/* Summary */}
+                  <div className="bg-indigo-50 rounded-xl p-3 border border-indigo-200">
+                    <h3 className="text-xs font-bold text-indigo-800 mb-2">💰 সারসংক্ষেপ</h3>
+                    <table className="w-full text-xs">
+                      <tbody>
+                        <tr className="font-semibold">
+                          <td className="text-gray-700 py-0.5">উৎপাদন খরচ (মোট)</td>
+                          <td className="text-right text-indigo-900">{fmtBDT(row.manufacturingCost)}</td>
+                        </tr>
+                        <tr><td className="text-gray-500 py-0.5">+ পরিবহন</td><td className="text-right">{fmtBDT(row.transportCost)}</td></tr>
+                        <tr><td className="text-gray-500 py-0.5">+ এডমিন</td><td className="text-right">{fmtBDT(row.adminCost)}</td></tr>
+                        <tr className="font-bold border-t border-indigo-200">
+                          <td className="text-indigo-900 pt-1">সম্পূর্ণ ব্যবসায়িক খরচ</td>
+                          <td className="text-right text-purple-700 pt-1">{fmtBDT(row.fullyLoadedCost)}</td>
+                        </tr>
+                        <tr>
+                          <td className="text-gray-500 py-0.5">উৎপাদন খরচ / KG</td>
+                          <td className="text-right font-bold text-indigo-700">{fmtRate(row.costPerKg)}</td>
+                        </tr>
+                        <tr>
+                          <td className="text-gray-500 py-0.5">সম্পূর্ণ খরচ / KG</td>
+                          <td className="text-right font-bold text-purple-700">{fmtRate(row.fullyLoadedPerKg)}</td>
+                        </tr>
+                        <tr>
+                          <td className="text-gray-500 py-0.5">খরচ / 25 KG বান্ডেল</td>
+                          <td className="text-right font-bold">{fmtBDT(row.costPerKg * 25)}</td>
+                        </tr>
+                        <tr>
+                          <td className="text-gray-500 py-0.5">খরচ / 50 KG বস্তা</td>
+                          <td className="text-right font-bold">{fmtBDT(row.costPerKg * 50)}</td>
+                        </tr>
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
+            </div>
+          )
+        })}
+      </div>
+    </MobileLayout>
+  )
+}

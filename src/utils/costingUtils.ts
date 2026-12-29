@@ -1,0 +1,393 @@
+// Costing utility functions for the AI Production Cost & Factory Intelligence module
+// সাপ্তাহিক উৎপাদন খরচ ও স্মার্ট কারখানা বিশ্লেষণ
+
+import { supabase } from '../supabase'
+
+// ── Week Utilities ────────────────────────────────────────────────────────────
+// AMA Metal week: Saturday → Friday (Asia/Dhaka)
+
+export function getWeekBounds(date: Date = new Date()): { weekStart: string; weekEnd: string } {
+  // Convert to Asia/Dhaka date string
+  const dhakaStr = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Dhaka',
+    year: 'numeric', month: '2-digit', day: '2-digit',
+  }).format(date)
+
+  const d = new Date(dhakaStr + 'T00:00:00')
+  const day = d.getDay() // 0=Sun, 1=Mon ... 6=Sat
+
+  // Days since the most recent Saturday
+  const daysFromSat = day === 6 ? 0 : day + 1
+
+  const saturday = new Date(d)
+  saturday.setDate(d.getDate() - daysFromSat)
+  const friday = new Date(saturday)
+  friday.setDate(saturday.getDate() + 6)
+
+  return {
+    weekStart: formatDateStr(saturday),
+    weekEnd: formatDateStr(friday),
+  }
+}
+
+export function getPrevWeekBounds(weekStart: string): { weekStart: string; weekEnd: string } {
+  const d = new Date(weekStart + 'T00:00:00')
+  d.setDate(d.getDate() - 7)
+  return getWeekBounds(d)
+}
+
+export function getWeeksBack(n: number): Array<{ weekStart: string; weekEnd: string; label: string }> {
+  const weeks: Array<{ weekStart: string; weekEnd: string; label: string }> = []
+  let current = getWeekBounds()
+  for (let i = 0; i < n; i++) {
+    weeks.push({ ...current, label: i === 0 ? 'চলতি সপ্তাহ' : `${i} সপ্তাহ আগে` })
+    current = getPrevWeekBounds(current.weekStart)
+  }
+  return weeks
+}
+
+export function formatDateStr(d: Date): string {
+  return d.toISOString().split('T')[0]
+}
+
+export function formatWeekLabel(weekStart: string, weekEnd: string): string {
+  const s = new Date(weekStart + 'T00:00:00')
+  const e = new Date(weekEnd + 'T00:00:00')
+  const opts: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'short' }
+  return `${s.toLocaleDateString('bn-BD', opts)} – ${e.toLocaleDateString('bn-BD', opts)}`
+}
+
+export function isCurrentWeek(weekStart: string): boolean {
+  return getWeekBounds().weekStart === weekStart
+}
+
+// ── Number Formatting ────────────────────────────────────────────────────────
+export function fmtBDT(n: number, decimals = 0): string {
+  if (!isFinite(n)) return '—'
+  return '৳' + n.toLocaleString('en-IN', {
+    minimumFractionDigits: decimals,
+    maximumFractionDigits: decimals,
+  })
+}
+
+export function fmtKg(n: number, decimals = 1): string {
+  if (!isFinite(n)) return '—'
+  return n.toLocaleString('en-IN', {
+    minimumFractionDigits: decimals,
+    maximumFractionDigits: decimals,
+  }) + ' KG'
+}
+
+export function fmtRate(n: number): string {
+  if (!isFinite(n) || n === 0) return '—'
+  return '৳' + n.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+}
+
+export function fmtPct(n: number): string {
+  if (!isFinite(n)) return '—'
+  const sign = n > 0 ? '+' : ''
+  return sign + n.toFixed(1) + '%'
+}
+
+// ── Weighted Average Calculation ─────────────────────────────────────────────
+export function weightedAvgRate(items: Array<{ qty: number; rate: number }>): number {
+  const totalQty = items.reduce((s, i) => s + i.qty, 0)
+  const totalVal = items.reduce((s, i) => s + i.qty * i.rate, 0)
+  if (totalQty === 0) return 0
+  return totalVal / totalQty
+}
+
+// ── Rate Source Badge ────────────────────────────────────────────────────────
+export function rateSourceLabel(source: string): { label: string; color: string } {
+  switch (source) {
+    case 'current_week': return { label: 'চলতি সপ্তাহ', color: 'bg-green-100 text-green-800' }
+    case 'prev_week':    return { label: 'গত সপ্তাহ', color: 'bg-yellow-100 text-yellow-800' }
+    case 'historical':   return { label: 'পুরোনো দর', color: 'bg-orange-100 text-orange-800' }
+    case 'manual_ref':   return { label: 'অনুমোদিত রেট', color: 'bg-blue-100 text-blue-800' }
+    case 'missing':      return { label: 'পাওয়া যায়নি', color: 'bg-red-100 text-red-800' }
+    default:             return { label: source, color: 'bg-gray-100 text-gray-700' }
+  }
+}
+
+// ── Purchase Data Fetcher ────────────────────────────────────────────────────
+export interface PurchaseRateRow {
+  itemType: 'product' | 'material'
+  itemId: string
+  itemName: string
+  itemSize?: string
+  purchaseCount: number
+  totalQtyKg: number
+  totalValue: number
+  weightedRate: number
+  minRate: number
+  maxRate: number
+  latestRate: number
+  rateSource: string
+  rateSourceWeek?: string
+  ageDays?: number
+}
+
+export async function fetchWeeklyPurchaseRates(
+  weekStart: string,
+  weekEnd: string
+): Promise<PurchaseRateRow[]> {
+  const { data, error } = await supabase.rpc('rpc_weekly_purchase_rates', {
+    p_week_start: weekStart,
+    p_week_end: weekEnd,
+  })
+  if (error) throw error
+  return (data ?? []).map((r: any) => ({
+    itemType: r.item_type,
+    itemId: r.item_id,
+    itemName: r.item_name,
+    itemSize: r.item_size,
+    purchaseCount: Number(r.purchase_count ?? 0),
+    totalQtyKg: Number(r.total_qty_kg ?? 0),
+    totalValue: Number(r.total_value ?? 0),
+    weightedRate: Number(r.weighted_rate ?? 0),
+    minRate: Number(r.min_rate ?? 0),
+    maxRate: Number(r.max_rate ?? 0),
+    latestRate: Number(r.latest_rate ?? 0),
+    rateSource: r.rate_source ?? 'missing',
+    rateSourceWeek: r.rate_source_week,
+    ageDays: r.age_days,
+  }))
+}
+
+// ── Size-wise Cost Fetcher ────────────────────────────────────────────────────
+export interface SizeWiseCostRow {
+  wireSize: string
+  productId: string
+  productName: string
+  outputKg: number
+  bwConsumedKg: number
+  bwPurchaseRate: number
+  bwRateSource: string
+  bwCost: number
+  zincKg: number
+  zincPurchaseRate: number
+  zincRateSource: string
+  zincCost: number
+  zincStandardGrams: number
+  zincStandardCost: number
+  leadKg: number
+  leadCost: number
+  salaYards: number
+  salaCost: number
+  scrapKg: number
+  bundleCount: number
+  // Computed on frontend
+  labourCost: number
+  electricityCost: number
+  rentCost: number
+  transportCost: number
+  adminCost: number
+  otherCost: number
+  manufacturingCost: number
+  fullyLoadedCost: number
+  costPerKg: number
+  fullyLoadedPerKg: number
+}
+
+export async function fetchSizeWiseCost(
+  weekStart: string,
+  weekEnd: string
+): Promise<SizeWiseCostRow[]> {
+  const { data, error } = await supabase.rpc('rpc_size_wise_production_cost', {
+    p_week_start: weekStart,
+    p_week_end: weekEnd,
+  })
+  if (error) throw error
+  return (data ?? []).map((r: any) => ({
+    wireSize: r.wire_size ?? '',
+    productId: r.product_id ?? '',
+    productName: r.product_name ?? '',
+    outputKg: Number(r.output_kg ?? 0),
+    bwConsumedKg: Number(r.bw_consumed_kg ?? 0),
+    bwPurchaseRate: Number(r.bw_purchase_rate ?? 0),
+    bwRateSource: r.bw_rate_source ?? 'missing',
+    bwCost: Number(r.bw_cost ?? 0),
+    zincKg: Number(r.zinc_kg ?? 0),
+    zincPurchaseRate: Number(r.zinc_purchase_rate ?? 0),
+    zincRateSource: r.zinc_rate_source ?? 'missing',
+    zincCost: Number(r.zinc_cost ?? 0),
+    zincStandardGrams: Number(r.zinc_standard_grams ?? 0),
+    zincStandardCost: Number(r.zinc_standard_cost ?? 0),
+    leadKg: Number(r.lead_kg ?? 0),
+    leadCost: Number(r.lead_cost ?? 0),
+    salaYards: Number(r.sala_yards ?? 0),
+    salaCost: Number(r.sala_cost ?? 0),
+    scrapKg: Number(r.scrap_kg ?? 0),
+    bundleCount: Number(r.bundle_count ?? 0),
+    // Overhead: computed by caller after fetching totals
+    labourCost: 0,
+    electricityCost: 0,
+    rentCost: 0,
+    transportCost: 0,
+    adminCost: 0,
+    otherCost: 0,
+    manufacturingCost: 0,
+    fullyLoadedCost: 0,
+    costPerKg: 0,
+    fullyLoadedPerKg: 0,
+  }))
+}
+
+// ── Overhead Allocation ───────────────────────────────────────────────────────
+// Allocates a total overhead amount proportionally across rows by their output_kg
+export function allocateByProductionKg<T extends { outputKg: number }>(
+  rows: T[],
+  totalOverhead: number,
+  field: keyof T
+): T[] {
+  const totalKg = rows.reduce((s, r) => s + r.outputKg, 0)
+  if (totalKg === 0) return rows
+  return rows.map(r => ({
+    ...r,
+    [field]: (r.outputKg / totalKg) * totalOverhead,
+  }))
+}
+
+// ── Cost Doctor Alert ─────────────────────────────────────────────────────────
+export interface CostAlert {
+  severity: 'critical' | 'warning' | 'info'
+  category: string
+  alertCode: string
+  titleBn: string
+  detailBn: string
+  affectedItem: string
+  recommended: string
+}
+
+export async function fetchCostDoctorAlerts(
+  weekStart: string,
+  weekEnd: string
+): Promise<CostAlert[]> {
+  const { data, error } = await supabase.rpc('rpc_cost_doctor_alerts', {
+    p_week_start: weekStart,
+    p_week_end: weekEnd,
+  })
+  if (error) throw error
+  return (data ?? []).map((r: any) => ({
+    severity: r.severity,
+    category: r.category,
+    alertCode: r.alert_code,
+    titleBn: r.title_bn,
+    detailBn: r.detail_bn,
+    affectedItem: r.affected_item,
+    recommended: r.recommended,
+  }))
+}
+
+// ── Labour Cost Fetcher ───────────────────────────────────────────────────────
+export interface LabourCostSummary {
+  totalEarned: number
+  totalPaid: number
+  workerCount: number
+  overtimeCost: number
+  advanceGiven: number
+}
+
+export async function fetchLabourCost(
+  weekStart: string,
+  weekEnd: string
+): Promise<LabourCostSummary> {
+  const { data, error } = await supabase.rpc('rpc_weekly_labour_cost', {
+    p_week_start: weekStart,
+    p_week_end: weekEnd,
+  })
+  if (error) throw error
+  const r = (data ?? [])[0] ?? {}
+  return {
+    totalEarned: Number(r.total_earned ?? 0),
+    totalPaid: Number(r.total_paid ?? 0),
+    workerCount: Number(r.worker_count ?? 0),
+    overtimeCost: Number(r.overtime_cost ?? 0),
+    advanceGiven: Number(r.advance_given ?? 0),
+  }
+}
+
+// ── Expense Category Fetcher ──────────────────────────────────────────────────
+export interface ExpenseCategoryRow {
+  plGroup: string
+  totalAmount: number
+  txnCount: number
+}
+
+export async function fetchWeeklyExpenses(
+  weekStart: string,
+  weekEnd: string
+): Promise<ExpenseCategoryRow[]> {
+  const { data, error } = await supabase.rpc('rpc_weekly_expenses_by_category', {
+    p_week_start: weekStart,
+    p_week_end: weekEnd,
+  })
+  if (error) throw error
+  return (data ?? []).map((r: any) => ({
+    plGroup: r.pl_group ?? '',
+    totalAmount: Number(r.total_amount ?? 0),
+    txnCount: Number(r.txn_count ?? 0),
+  }))
+}
+
+// P&L group → Bengali label
+export const PL_GROUP_BN: Record<string, string> = {
+  repairs_spares: 'মেরামত ও যন্ত্রাংশ',
+  utilities_rent: 'ইউটিলিটি ও ভাড়া',
+  food: 'খাওয়া-দাওয়া',
+  local_transport: 'স্থানীয় পরিবহন',
+  truck: 'ট্রাক পরিবহন',
+  wages_expense: 'মজুরি খরচ',
+  office_other: 'অফিস ও অন্যান্য',
+  finance: 'ফিনান্স খরচ',
+}
+
+// P&L group → costing category mapping (default)
+export const DEFAULT_COSTING_CATEGORY: Record<string, string> = {
+  repairs_spares: 'manufacturing',
+  utilities_rent: 'manufacturing',
+  food: 'admin',
+  local_transport: 'admin',
+  truck: 'admin',
+  wages_expense: 'manufacturing',
+  office_other: 'admin',
+  finance: 'finance',
+}
+
+// ── Aluminium Cycle Helpers ───────────────────────────────────────────────────
+export interface AluminiumCycle {
+  id: string
+  materialId: string
+  cycleNo: number
+  cycleStart: string
+  cycleEnd?: string
+  totalPurchaseKg: number
+  totalPurchaseValue: number
+  eligibleProductionKg?: number
+  costPerKg?: number
+  status: string
+  notes?: string
+}
+
+export async function fetchAluminiumCycles(materialId: string): Promise<AluminiumCycle[]> {
+  const { data, error } = await supabase
+    .from('costing_aluminium_cycles')
+    .select('*')
+    .eq('material_id', materialId)
+    .order('cycle_start', { ascending: false })
+
+  if (error) throw error
+  return (data ?? []).map((r: any) => ({
+    id: r.id,
+    materialId: r.material_id,
+    cycleNo: r.cycle_no,
+    cycleStart: r.cycle_start,
+    cycleEnd: r.cycle_end,
+    totalPurchaseKg: Number(r.total_purchase_kg ?? 0),
+    totalPurchaseValue: Number(r.total_purchase_value ?? 0),
+    eligibleProductionKg: r.eligible_production_kg ? Number(r.eligible_production_kg) : undefined,
+    costPerKg: r.cost_per_kg ? Number(r.cost_per_kg) : undefined,
+    status: r.status ?? 'active',
+    notes: r.notes,
+  }))
+}
