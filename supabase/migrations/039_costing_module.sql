@@ -424,7 +424,7 @@ LANGUAGE sql STABLE SECURITY DEFINER AS $$
       SUM(pd.bw_used_kg)                  AS bw_consumed_kg,
       SUM(pd.zinc_kg)                     AS zinc_kg,
       SUM(pd.lead_kg)                     AS lead_kg,
-      SUM(pd.sala_yards)                  AS sala_yards,
+      0::numeric                          AS sala_yards,
       SUM(pd.scrap_kg)                    AS scrap_kg,
       SUM(pd.bundle_count)::integer       AS bundle_count
     FROM v_production_daily pd
