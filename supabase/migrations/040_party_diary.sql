@@ -8,17 +8,7 @@ CREATE TABLE IF NOT EXISTS party_diary (
   id              uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   party_id        uuid REFERENCES parties(id) ON DELETE CASCADE,   -- nullable for profile-level entries
   profile_id      uuid REFERENCES profiles(id) ON DELETE SET NULL, -- optional: user-specific diary
-  diary_type      text NOT NULL DEFAULT 'note'
-                    CHECK (diary_type IN (
-                      'note',         -- সাধারণ নোট
-                      'complaint',    -- অভিযোগ / সমস্যা
-                      'reminder',     -- রিমাইন্ডার
-                      'financial',    -- আর্থিক মেমো
-                      'action',       -- পদক্ষেপ নেওয়া হয়েছে
-                      'call',         -- ফোন কল রেকর্ড
-                      'visit',        -- সরেজমিন পরিদর্শন
-                      'instruction'   -- নির্দেশনা / আদেশ
-                    )),
+  diary_type      text NOT NULL DEFAULT 'note' CHECK (diary_type IN ('note','complaint','reminder','financial','action','call','visit','instruction')),
   content         text NOT NULL,
   amount          numeric,                           -- optional ৳ amount (financial type)
   txn_id          uuid REFERENCES transactions(id) ON DELETE SET NULL,
