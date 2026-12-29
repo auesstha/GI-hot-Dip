@@ -24,6 +24,7 @@ import ProductionForm from './pages/entry/ProductionForm'
 import ProductionEntryBatch from './pages/entry/ProductionEntryBatch'
 import SmartSalesForm from './pages/entry/SmartSalesForm'
 import SmartPurchaseForm from './pages/entry/SmartPurchaseForm'
+import MaterialPurchaseMultiForm from './pages/entry/MaterialPurchaseMultiForm'
 import BhattiForm from './pages/entry/BhattiForm'
 import PhysicalCountForm from './pages/entry/PhysicalCountForm'
 import ProductStock from './pages/stock/ProductStock'
@@ -144,6 +145,7 @@ export default function App() {
           <Route path="/entry/production-legacy" element={<ProtectedRoute><ModuleRoute modules="production"><ProductionForm /></ModuleRoute></ProtectedRoute>} />
           <Route path="/entry/purchase-multi"    element={<Navigate to="/entry/purchase" replace />} />
           <Route path="/entry/purchase"          element={<ProtectedRoute><ModuleRoute modules={['cashbook','suppliers']}><SmartPurchaseForm /></ModuleRoute></ProtectedRoute>} />
+          <Route path="/entry/material-purchase-multi" element={<ProtectedRoute><ModuleRoute modules={['cashbook','stock']}><MaterialPurchaseMultiForm /></ModuleRoute></ProtectedRoute>} />
           <Route path="/entry/sale-multi"        element={<Navigate to="/entry/sales" replace />} />
           <Route path="/entry/sales"             element={<ProtectedRoute><ModuleRoute modules={['cashbook','customers']}><SmartSalesForm /></ModuleRoute></ProtectedRoute>} />
           <Route path="/entry/bhatti"            element={<ProtectedRoute><ModuleRoute modules="bhatti"><BhattiForm /></ModuleRoute></ProtectedRoute>} />
