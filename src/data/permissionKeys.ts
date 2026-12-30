@@ -689,6 +689,147 @@ export const PERMISSION_TEMPLATES: PermissionTemplate[] = [
     ],
   },
 
+  // ── ব্যবসায়িক অংশীদার (Partner) ────────────────────────────────────────────
+  // Full financial visibility — zero write access.
+  // Backdate & rate-edit are Super Admin only; not included here.
+  {
+    name: 'partner',
+    labelBn: 'অংশীদার',
+    description: 'ব্যবসায়িক অংশীদার — শুধু দেখার অনুমতি, কোনো পরিবর্তন নেই',
+    keys: [
+      // ── Dashboard — সম্পূর্ণ আর্থিক চিত্র ────────────────────────────────
+      'dashboard.view',
+      'dashboard.view_production',
+      'dashboard.view_cash_balance',
+      'dashboard.view_bank_balance',
+      'dashboard.view_receivables',
+      'dashboard.view_payables',
+      'dashboard.view_stock_value',
+      'dashboard.view_pl',
+
+      // ── Cashbook — শুধু দেখা (রেট সহ) ────────────────────────────────────
+      'cashbook.view',
+      'cashbook.view_balance',
+      'cashbook.view_rate',
+      'cashbook.print_voucher',
+      'cashbook.export',
+
+      // ── Sales — দেখা, হার দেখা, প্রিন্ট ──────────────────────────────────
+      'sales.view',
+      'sales.view_rate',
+      'sales.view_discount',
+      'sales.print',
+      'sales.export',
+
+      // ── Orders — দেখা ─────────────────────────────────────────────────────
+      'orders.view',
+      'orders.view_all',
+      'orders.view_delivery',
+      'orders.print',
+
+      // ── Purchase — দেখা, হার দেখা ─────────────────────────────────────────
+      'purchase.view',
+      'purchase.view_rate',
+      'purchase.view_discount',
+      'purchase.print',
+      'purchase.export',
+
+      // ── Customers — লেজার ও বকেয়া দেখা ──────────────────────────────────
+      'customers.view',
+      'customers.view_ledger',
+      'customers.view_outstanding',
+      'customers.export',
+
+      // ── Suppliers — লেজার ও বকেয়া দেখা ──────────────────────────────────
+      'suppliers.view',
+      'suppliers.view_ledger',
+      'suppliers.view_outstanding',
+      'suppliers.export',
+
+      // ── Production — সম্পূর্ণ দেখা (খরচ সহ) ──────────────────────────────
+      'production.view',
+      'production.view_batches',
+      'production.view_cost',
+      'production.view_material_consumption',
+      'production.export',
+
+      // ── Stock — সম্পূর্ণ দেখা (মূল্য সহ) ────────────────────────────────
+      'stock.view',
+      'stock.view_all_products',
+      'stock.view_materials',
+      'stock.view_avg_cost',
+      'stock.pending_rates',
+      'stock.export',
+
+      // ── Workers — মজুরি ও উপস্থিতি দেখা ─────────────────────────────────
+      'workers_payroll.view',
+      'workers_payroll.view_attendance',
+      'workers_payroll.view_advances',
+      'workers_payroll.view_salary',
+      'workers_payroll.salary_history',
+      'workers_payroll.export',
+
+      // ── Outside Labour — দেখা ─────────────────────────────────────────────
+      'outside_labour.view',
+      'outside_labour.view_ledger',
+      'outside_labour.export',
+
+      // ── Trips — দেখা ──────────────────────────────────────────────────────
+      'trips.view',
+      'trips.view_driver_ledger',
+      'trips.view_fare',
+      'trips.export',
+
+      // ── Bhatti — দেখা (ক্ষতি তথ্য সহ) ───────────────────────────────────
+      'bhatti.view',
+      'bhatti.view_owner_ledger',
+      'bhatti.view_loss_data',
+      'bhatti.export',
+
+      // ── Loans — সম্পূর্ণ দেখা ────────────────────────────────────────────
+      'loans.view',
+      'loans.view_installments',
+      'loans.view_outstanding',
+      'loans.export',
+
+      // ── Investors — মূলধন ও রিটার্ন দেখা ────────────────────────────────
+      'investors.view',
+      'investors.view_weekly_bills',
+      'investors.view_capital',
+      'investors.view_rate',
+      'investors.export',
+
+      // ── Assets — সম্পদ ও অবচয় দেখা ──────────────────────────────────────
+      'assets.view',
+      'assets.view_depreciation',
+      'assets.export',
+
+      // ── Reports — সব রিপোর্ট + আর্থিক বিশ্লেষণ ──────────────────────────
+      'reports.view',
+      'reports.cashbook_report',
+      'reports.pl_summary',
+      'reports.production_report',
+      'reports.stock_report',
+      'reports.party_ledger',
+      'reports.worker_report',
+      'reports.payroll_report',
+      'reports.bhatti_report',
+      'reports.trip_report',
+      'reports.assets_report',
+      'reports.investor_report',
+      'reports.loan_report',
+      'reports.order_report',
+      'reports.view_cost_analysis',
+      'reports.view_rate_history',
+      'reports.view_pending_rates',
+      'reports.export_excel',
+
+      // ── Documents — দেখা ও ডাউনলোড ───────────────────────────────────────
+      'documents.view',
+      'documents.export',
+    ],
+  },
+
   // ── শুধু পড়া ──────────────────────────────────────────────────────────────
   {
     name: 'read_only',
