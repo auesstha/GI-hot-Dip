@@ -76,6 +76,138 @@ export const ENTRY_TYPES: EntryTypeMeta[] = [
 
 export const ENTRY_TYPE_MAP = Object.fromEntries(ENTRY_TYPES.map(e => [e.key, e])) as Record<EntryType, EntryTypeMeta>
 
+// ── Category Groups for Category-Wise Cashbook ───────────────────────────────
+// Groups entry_types into business categories for the category filter view.
+export interface CashbookCategoryGroup {
+  key: string
+  label: string
+  icon: string
+  color: string        // Tailwind bg class for chip (selected)
+  textColor: string    // Tailwind text class (selected)
+  chipBg: string       // Tailwind bg class for chip (unselected)
+  types: EntryType[]
+  description?: string
+}
+
+export const CASHBOOK_CATEGORY_GROUPS: CashbookCategoryGroup[] = [
+  {
+    key: 'sales',
+    label: 'বিক্রয়',
+    icon: '📦',
+    color: 'bg-green-700',
+    textColor: 'text-white',
+    chipBg: 'bg-green-50 text-green-800 border border-green-200',
+    types: ['sale', 'sales_discount', 'sales_return'],
+    description: 'পণ্য বিক্রয়, ছাড় ও বিক্রয় ফেরত',
+  },
+  {
+    key: 'collection',
+    label: 'ক্রেতা আদায়',
+    icon: '💰',
+    color: 'bg-emerald-700',
+    textColor: 'text-white',
+    chipBg: 'bg-emerald-50 text-emerald-800 border border-emerald-200',
+    types: ['customer_collection', 'customer_advance'],
+    description: 'ক্রেতার কাছ থেকে নগদ / অগ্রিম আদায়',
+  },
+  {
+    key: 'purchase',
+    label: 'পণ্য ক্রয়',
+    icon: '🏭',
+    color: 'bg-blue-700',
+    textColor: 'text-white',
+    chipBg: 'bg-blue-50 text-blue-800 border border-blue-200',
+    types: ['purchase', 'purchase_discount', 'purchase_return'],
+    description: 'তার ক্রয়, ছাড় ও ক্রয় ফেরত',
+  },
+  {
+    key: 'material_purchase',
+    label: 'কাঁচামাল ক্রয়',
+    icon: '⚗️',
+    color: 'bg-cyan-700',
+    textColor: 'text-white',
+    chipBg: 'bg-cyan-50 text-cyan-800 border border-cyan-200',
+    types: ['material_purchase', 'material_issue'],
+    description: 'জিঙ্ক, সীসা, অ্যালুমিনিয়াম, ভুষি ও অন্যান্য কাঁচামাল',
+  },
+  {
+    key: 'supplier',
+    label: 'সরবরাহকারী',
+    icon: '🤝',
+    color: 'bg-indigo-700',
+    textColor: 'text-white',
+    chipBg: 'bg-indigo-50 text-indigo-800 border border-indigo-200',
+    types: ['purchase_payment', 'supplier_advance'],
+    description: 'সরবরাহকারী পরিশোধ ও অগ্রিম',
+  },
+  {
+    key: 'wages',
+    label: 'মজুরি',
+    icon: '👷',
+    color: 'bg-yellow-700',
+    textColor: 'text-white',
+    chipBg: 'bg-yellow-50 text-yellow-800 border border-yellow-200',
+    types: ['wage_payment', 'worker_advance', 'worker_bonus', 'worker_donation', 'worker_advance_adjustment'],
+    description: 'সাপ্তাহিক মজুরি, অগ্রিম ও বোনাস',
+  },
+  {
+    key: 'outside_labour',
+    label: 'বাইরের শ্রম',
+    icon: '🔧',
+    color: 'bg-orange-700',
+    textColor: 'text-white',
+    chipBg: 'bg-orange-50 text-orange-800 border border-orange-200',
+    types: ['outside_labour_payment', 'outside_labour_advance'],
+    description: 'বাহ্যিক শ্রমিক পরিশোধ ও অগ্রিম',
+  },
+  {
+    key: 'expense',
+    label: 'কারখানা ব্যয়',
+    icon: '🏭',
+    color: 'bg-red-700',
+    textColor: 'text-white',
+    chipBg: 'bg-red-50 text-red-800 border border-red-200',
+    types: ['expense', 'maintenance_expense'],
+    description: 'বিদ্যুৎ, ভাড়া, মেরামত ও কারখানা পরিচালন ব্যয়',
+  },
+  {
+    key: 'transport',
+    label: 'পরিবহন',
+    icon: '🚚',
+    color: 'bg-slate-700',
+    textColor: 'text-white',
+    chipBg: 'bg-slate-50 text-slate-800 border border-slate-200',
+    types: ['job_work_payment', 'job_work_issue', 'job_work_return'],
+    description: 'পরিবহন ও ট্রিপ সংক্রান্ত লেনদেন',
+  },
+  {
+    key: 'finance',
+    label: 'আর্থিক',
+    icon: '🏦',
+    color: 'bg-violet-700',
+    textColor: 'text-white',
+    chipBg: 'bg-violet-50 text-violet-800 border border-violet-200',
+    types: ['loan_received', 'loan_installment', 'investor_capital_receipt', 'investor_capital_refund', 'investor_return_payment'],
+    description: 'ঋণ গ্রহণ, কিস্তি ও বিনিয়োগ',
+  },
+  {
+    key: 'other',
+    label: 'অন্যান্য',
+    icon: '📋',
+    color: 'bg-gray-700',
+    textColor: 'text-white',
+    chipBg: 'bg-gray-50 text-gray-800 border border-gray-200',
+    types: ['other_receipt', 'other_income', 'other_expense', 'other_payment', 'opening_balance'],
+    description: 'অন্যান্য রসিদ, আয়, ব্যয় ও প্রারম্ভিক ব্যালেন্স',
+  },
+]
+
+// Map: entry_type → category group key
+export const ENTRY_TYPE_TO_CATEGORY: Record<string, string> = {}
+CASHBOOK_CATEGORY_GROUPS.forEach(g => {
+  g.types.forEach(t => { ENTRY_TYPE_TO_CATEGORY[t] = g.key })
+})
+
 export const ENTRY_CATEGORIES = [
   {
     key: 'receipt' as EntryCategory,

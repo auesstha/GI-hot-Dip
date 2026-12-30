@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback } from 'react'
 import { useNavigate } from 'react-router'
 import { supabase } from '../../supabase'
 import { useAuth } from '../../contexts/AuthContext'
-import { ENTRY_TYPE_MAP, type EntryType } from './entryTypes'
+import { ENTRY_TYPE_MAP, CASHBOOK_CATEGORY_GROUPS, ENTRY_TYPE_TO_CATEGORY, type EntryType } from './entryTypes'
 import { formatBDT } from '../../utils/formatBDT'
 import MobileLayout from '../../components/layout/MobileLayout'
 import { exportToExcel } from '../../utils/exportUtils'
@@ -140,6 +140,7 @@ export default function CashbookList() {
   const [loading, setLoading] = useState(true)
   const [search, setSearch] = useState('')
   const [filterType, setFilterType] = useState<'all' | 'receipt' | 'payment' | 'noncash'>('all')
+  const [categoryKey, setCategoryKey] = useState<string | null>(null)   // null = show all
   const [dateFrom, setDateFrom] = useState(() => dhakaMonthStart(0))
   const [dateTo, setDateTo]   = useState(() => dhakaMonthEnd(0))
   const [activePreset, setActivePreset] = useState<string>('month')
@@ -363,6 +364,11 @@ export default function CashbookList() {
     }
   })
 
+  // Category group filter
+  const activeCategoryGroup = categoryKey
+    ? CASHBOOK_CATEGORY_GROUPS.find(g => g.key === categoryKey) ?? null
+    : null
+
   // Filter — suppress auto-advance sub-rows and voucher child rows from main list
   const filtered = rows.filter(r => {
     if (isAutoAdvanceSubRow(r)) return false
@@ -370,6 +376,7 @@ export default function CashbookList() {
     if (filterType === 'receipt' && !RECEIPT_TYPES_SET.has(r.entry_type)) return false
     if (filterType === 'payment' && !PAYMENT_TYPES_SET.has(r.entry_type)) return false
     if (filterType === 'noncash' && (RECEIPT_TYPES_SET.has(r.entry_type) || PAYMENT_TYPES_SET.has(r.entry_type))) return false
+    if (categoryKey && ENTRY_TYPE_TO_CATEGORY[r.entry_type] !== categoryKey) return false
     if (search) {
       const s = search.toLowerCase()
       return (
@@ -385,6 +392,36 @@ export default function CashbookList() {
 
   const totalIn  = rows.reduce((s, r) => s + r.cash_in, 0)
   const totalOut = rows.reduce((s, r) => s + r.cash_out, 0)
+
+  // Category-wise counts for chip badges (from all rows in date range)
+  const categoryCountMap = new Map<string, { count: number; in: number; out: number; net: number }>()
+  CASHBOOK_CATEGORY_GROUPS.forEach(g => categoryCountMap.set(g.key, { count: 0, in: 0, out: 0, net: 0 }))
+  rows.forEach(r => {
+    if (isAutoAdvanceSubRow(r) || r.parent_txn_id !== null) return
+    const cat = ENTRY_TYPE_TO_CATEGORY[r.entry_type]
+    if (!cat) return
+    const existing = categoryCountMap.get(cat) ?? { count: 0, in: 0, out: 0, net: 0 }
+    categoryCountMap.set(cat, {
+      count: existing.count + 1,
+      in:    existing.in    + r.cash_in,
+      out:   existing.out   + r.cash_out,
+      net:   existing.net   + r.net,
+    })
+  })
+
+  // Category summary for the selected category (from filtered rows)
+  const catSummary = activeCategoryGroup ? (() => {
+    const catRows = filtered
+    const totalNet   = catRows.reduce((s, r) => s + r.net, 0)
+    const totalCashIn  = catRows.reduce((s, r) => s + r.cash_in, 0)
+    const totalCashOut = catRows.reduce((s, r) => s + r.cash_out, 0)
+    const creditAmt  = catRows.reduce((s, r) => s + (r.payment_account_id ? 0 : r.net), 0)
+    const txnCount   = catRows.length
+    const parties    = new Set(catRows.map(r => r.party_id).filter(Boolean))
+    const totalQtyIn  = catRows.reduce((s, r) => s + r.qty_in_kg, 0)
+    const totalQtyOut = catRows.reduce((s, r) => s + r.qty_out_kg, 0)
+    return { totalNet, totalCashIn, totalCashOut, creditAmt, txnCount, partyCount: parties.size, totalQtyIn, totalQtyOut }
+  })() : null
 
   function handleExport() {
     const exportRows = filtered.map(r => ({
@@ -507,6 +544,98 @@ export default function CashbookList() {
             </button>
           )}
         </div>
+
+        {/* ── Category-Wise Filter ─────────────────────────────────────────── */}
+        <div>
+          <div className="flex items-center justify-between mb-1.5">
+            <p className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">ক্যাটাগরিভিত্তিক হিসাব</p>
+            {categoryKey && (
+              <button onClick={() => setCategoryKey(null)}
+                className="text-[10px] text-blue-600 font-semibold active:opacity-70">
+                সব দেখুন ✕
+              </button>
+            )}
+          </div>
+          <div className="flex gap-1.5 overflow-x-auto scrollbar-none pb-0.5">
+            {CASHBOOK_CATEGORY_GROUPS.map(g => {
+              const stats = categoryCountMap.get(g.key)
+              const isActive = categoryKey === g.key
+              return (
+                <button key={g.key}
+                  onClick={() => setCategoryKey(isActive ? null : g.key)}
+                  className={`flex-shrink-0 flex items-center gap-1 px-2.5 py-1.5 rounded-full text-[11px] font-semibold transition-colors border ${
+                    isActive
+                      ? `${g.color} ${g.textColor} border-transparent`
+                      : g.chipBg
+                  }`}>
+                  <span>{g.icon}</span>
+                  <span>{g.label}</span>
+                  {stats && stats.count > 0 && (
+                    <span className={`ml-0.5 text-[9px] rounded-full px-1 py-px ${isActive ? 'bg-white/30 text-white' : 'bg-gray-200 text-gray-600'}`}>
+                      {stats.count}
+                    </span>
+                  )}
+                </button>
+              )
+            })}
+          </div>
+        </div>
+
+        {/* ── Category Summary Panel ──────────────────────────────────────── */}
+        {activeCategoryGroup && catSummary && (
+          <div className={`rounded-2xl p-3 border ${activeCategoryGroup.chipBg}`}>
+            <div className="flex items-center gap-2 mb-2">
+              <span className="text-lg">{activeCategoryGroup.icon}</span>
+              <div>
+                <p className="text-sm font-bold text-gray-800">{activeCategoryGroup.label}</p>
+                <p className="text-[10px] text-gray-500">{activeCategoryGroup.description}</p>
+              </div>
+            </div>
+            <div className="grid grid-cols-2 gap-1.5">
+              <div className="bg-white/70 rounded-xl px-2.5 py-1.5">
+                <p className="text-[9px] text-gray-500 uppercase tracking-wide">এন্ট্রি সংখ্যা</p>
+                <p className="text-sm font-bold text-gray-800">{catSummary.txnCount}টি</p>
+              </div>
+              {catSummary.totalCashIn > 0 && (
+                <div className="bg-white/70 rounded-xl px-2.5 py-1.5">
+                  <p className="text-[9px] text-gray-500 uppercase tracking-wide">নগদ জমা</p>
+                  <p className="text-sm font-bold text-green-700">{formatBDT(catSummary.totalCashIn)}</p>
+                </div>
+              )}
+              {catSummary.totalCashOut > 0 && (
+                <div className="bg-white/70 rounded-xl px-2.5 py-1.5">
+                  <p className="text-[9px] text-gray-500 uppercase tracking-wide">নগদ পরিশোধ</p>
+                  <p className="text-sm font-bold text-red-700">{formatBDT(catSummary.totalCashOut)}</p>
+                </div>
+              )}
+              {catSummary.creditAmt !== 0 && (
+                <div className="bg-white/70 rounded-xl px-2.5 py-1.5">
+                  <p className="text-[9px] text-gray-500 uppercase tracking-wide">বাকি / ক্রেডিট</p>
+                  <p className="text-sm font-bold text-orange-700">{formatBDT(Math.abs(catSummary.creditAmt))}</p>
+                </div>
+              )}
+              {(catSummary.totalQtyIn > 0 || catSummary.totalQtyOut > 0) && (
+                <div className="bg-white/70 rounded-xl px-2.5 py-1.5">
+                  <p className="text-[9px] text-gray-500 uppercase tracking-wide">পরিমাণ (KG)</p>
+                  <p className="text-sm font-bold text-gray-700">
+                    {catSummary.totalQtyIn > 0 ? `↓ ${catSummary.totalQtyIn.toLocaleString('en-IN')}` : ''}
+                    {catSummary.totalQtyOut > 0 ? `↑ ${catSummary.totalQtyOut.toLocaleString('en-IN')}` : ''}
+                  </p>
+                </div>
+              )}
+              {catSummary.partyCount > 1 && (
+                <div className="bg-white/70 rounded-xl px-2.5 py-1.5">
+                  <p className="text-[9px] text-gray-500 uppercase tracking-wide">পক্ষ সংখ্যা</p>
+                  <p className="text-sm font-bold text-gray-700">{catSummary.partyCount}জন</p>
+                </div>
+              )}
+              <div className="bg-white/70 rounded-xl px-2.5 py-1.5">
+                <p className="text-[9px] text-gray-500 uppercase tracking-wide">মোট মূল্য</p>
+                <p className="text-sm font-bold text-gray-800">{formatBDT(catSummary.totalNet)}</p>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* List */}
