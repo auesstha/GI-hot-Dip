@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback } from 'react'
 import { useNavigate } from 'react-router'
 import { supabase } from '../../supabase'
 import MobileLayout from '../../components/layout/MobileLayout'
-import { formatBDT } from '../../utils/formatBDT'
+
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -13,13 +13,11 @@ interface DailyRow {
   product_type: string
   output_kg: number
   bw_used_kg: number
-  lead_kg: number
+  zinc_kg: number       // lead/zinc for jhar wire (renamed in migration 009)
   coating_used_kg: number
-  bw_cost: number
-  lead_cost: number
-  zinc_cost: number
-  total_production_cost: number
-  // added from production_log join
+  bundle_count: number
+  scrap_kg: number
+  source: string        // 'legacy' | 'batch'
   log_id?: string
   note?: string | null
 }
@@ -93,27 +91,30 @@ export default function ProductionReport() {
     setExpandedDates(new Set())
     setExpandedProducts(new Set())
 
-    // Fetch from v_production_daily which has cost data
-    const { data: prodData } = await supabase
+    // Fetch from v_production_daily (migration 009 columns)
+    const { data: prodData, error: prodErr } = await supabase
       .from('v_production_daily')
-      .select('entry_date, product_id, product_name, product_type, output_kg, bw_used_kg, lead_kg, coating_used_kg, bw_cost, lead_cost, zinc_cost, total_production_cost')
+      .select('entry_date, log_id, product_id, product_name, product_type, output_kg, bw_used_kg, zinc_kg, coating_used_kg, bundle_count, scrap_kg, note, source')
       .gte('entry_date', from)
       .lte('entry_date', to)
       .order('entry_date', { ascending: false })
 
+    if (prodErr) console.error('v_production_daily error:', prodErr)
+
     setRows((prodData ?? []).map((r: any) => ({
-      entry_date:            r.entry_date,
-      product_id:            r.product_id,
-      product_name:          r.product_name ?? '',
-      product_type:          r.product_type ?? '',
-      output_kg:             Number(r.output_kg ?? 0),
-      bw_used_kg:            Number(r.bw_used_kg ?? 0),
-      lead_kg:               Number(r.lead_kg ?? 0),
-      coating_used_kg:       Number(r.coating_used_kg ?? 0),
-      bw_cost:               Number(r.bw_cost ?? 0),
-      lead_cost:             Number(r.lead_cost ?? 0),
-      zinc_cost:             Number(r.zinc_cost ?? 0),
-      total_production_cost: Number(r.total_production_cost ?? 0),
+      entry_date:    r.entry_date,
+      log_id:        r.log_id,
+      product_id:    r.product_id,
+      product_name:  r.product_name ?? '',
+      product_type:  r.product_type ?? '',
+      output_kg:     Number(r.output_kg ?? 0),
+      bw_used_kg:    Number(r.bw_used_kg ?? 0),
+      zinc_kg:       Number(r.zinc_kg ?? 0),
+      coating_used_kg: Number(r.coating_used_kg ?? 0),
+      bundle_count:  Number(r.bundle_count ?? 0),
+      scrap_kg:      Number(r.scrap_kg ?? 0),
+      source:        r.source ?? 'legacy',
+      note:          r.note ?? null,
     })))
 
     // Fetch GI section attendance — workers with section = 'GI' or similar
@@ -151,11 +152,12 @@ export default function ProductionReport() {
     (acc, r) => ({
       output: acc.output + r.output_kg,
       bw:     acc.bw     + r.bw_used_kg,
-      lead:   acc.lead   + r.lead_kg,
+      zinc:   acc.zinc   + r.zinc_kg,
       coat:   acc.coat   + r.coating_used_kg,
-      cost:   acc.cost   + r.total_production_cost,
+      scrap:  acc.scrap  + r.scrap_kg,
+      bundles: acc.bundles + r.bundle_count,
     }),
-    { output: 0, bw: 0, lead: 0, coat: 0, cost: 0 }
+    { output: 0, bw: 0, zinc: 0, coat: 0, scrap: 0, bundles: 0 }
   )
 
   // Group by date
@@ -180,8 +182,6 @@ export default function ProductionReport() {
 
   const productionDays = sortedDates.length
   const totalWorkerDays = attendance.reduce((s, a) => s + a.present, 0)
-  const costPerKg = totals.output > 0 ? totals.cost / totals.output : 0
-  const hasCosts = totals.cost > 0
 
   // ── Date preset handler ────────────────────────────────────────────────────
   function applyPreset(key: string, from: string, to: string) {
@@ -295,17 +295,13 @@ export default function ProductionReport() {
                 </div>
                 <div className="bg-yellow-50 rounded-2xl p-3">
                   <p className="text-xs text-yellow-600">সীসা / জিঙ্ক</p>
-                  <p className="text-base font-bold text-yellow-800">{fmt(totals.lead)} KG</p>
+                  <p className="text-base font-bold text-yellow-800">{fmt(totals.zinc)} KG</p>
                   <p className="text-[10px] text-yellow-500">আবরণ {fmt(totals.coat)} KG</p>
                 </div>
                 <div className="bg-green-50 rounded-2xl p-3">
-                  <p className="text-xs text-green-600">উৎপাদন খরচ</p>
-                  <p className="text-base font-bold text-green-800">
-                    {hasCosts ? formatBDT(totals.cost) : <span className="text-gray-400 text-sm">হিসাব নেই</span>}
-                  </p>
-                  {hasCosts && costPerKg > 0 && (
-                    <p className="text-[10px] text-green-500">{formatBDT(costPerKg)}/KG</p>
-                  )}
+                  <p className="text-xs text-green-600">বান্ডেল / স্ক্র্যাপ</p>
+                  <p className="text-base font-bold text-green-800">{totals.bundles} বান্ডেল</p>
+                  <p className="text-[10px] text-green-500">স্ক্র্যাপ {fmt(totals.scrap)} KG</p>
                 </div>
               </div>
 
@@ -327,17 +323,6 @@ export default function ProductionReport() {
                 </div>
               )}
 
-              {/* Cost unavailable notice */}
-              {!hasCosts && (
-                <div className="bg-orange-50 border border-orange-200 rounded-2xl p-3">
-                  <p className="text-sm font-semibold text-orange-800">⚠️ উৎপাদন খরচ পাওয়া যায়নি</p>
-                  <p className="text-xs text-orange-600 mt-1">
-                    কাঁচামাল ক্রয়ের রেট বা উপকরণ সংযোগ না থাকলে খরচ শূন্য দেখায়।
-                    কাঁচামাল ক্রয় এন্ট্রিতে রেট যোগ করুন।
-                  </p>
-                </div>
-              )}
-
               {/* Product summary table */}
               <div className="bg-white rounded-2xl shadow-sm overflow-x-auto">
                 <div className="px-4 py-2.5 border-b border-gray-100">
@@ -350,16 +335,15 @@ export default function ProductionReport() {
                       <th className="text-right px-4 py-2.5 font-semibold text-gray-600 whitespace-nowrap">উৎপাদন (KG)</th>
                       <th className="text-right px-4 py-2.5 font-semibold text-gray-600 whitespace-nowrap">BW (KG)</th>
                       <th className="text-right px-4 py-2.5 font-semibold text-gray-600 whitespace-nowrap">দক্ষতা</th>
-                      <th className="text-right px-4 py-2.5 font-semibold text-gray-600 whitespace-nowrap">খরচ/KG</th>
+                      <th className="text-right px-4 py-2.5 font-semibold text-gray-600 whitespace-nowrap">বান্ডেল</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-gray-100">
                     {sortedProducts.map(([pid, pg]) => {
-                      const pOut  = pg.rows.reduce((s, r) => s + r.output_kg, 0)
-                      const pBW   = pg.rows.reduce((s, r) => s + r.bw_used_kg, 0)
-                      const pCost = pg.rows.reduce((s, r) => s + r.total_production_cost, 0)
-                      const eff   = pBW > 0 ? pOut / pBW * 100 : 0
-                      const cpk   = pOut > 0 ? pCost / pOut : 0
+                      const pOut     = pg.rows.reduce((s, r) => s + r.output_kg, 0)
+                      const pBW      = pg.rows.reduce((s, r) => s + r.bw_used_kg, 0)
+                      const pBundles = pg.rows.reduce((s, r) => s + r.bundle_count, 0)
+                      const eff      = pBW > 0 ? pOut / pBW * 100 : 0
                       return (
                         <tr key={pid} className="hover:bg-gray-50 cursor-pointer"
                           onClick={() => { setViewMode('product'); toggleProduct(pid) }}>
@@ -372,9 +356,7 @@ export default function ProductionReport() {
                           <td className={`text-right px-4 py-2.5 font-semibold whitespace-nowrap ${eff >= 95 ? 'text-green-700' : eff >= 90 ? 'text-yellow-700' : 'text-red-600'}`}>
                             {fmt(eff)}%
                           </td>
-                          <td className="text-right px-4 py-2.5 text-gray-700 whitespace-nowrap">
-                            {cpk > 0 ? formatBDT(cpk) : <span className="text-gray-300">—</span>}
-                          </td>
+                          <td className="text-right px-4 py-2.5 text-gray-700 whitespace-nowrap">{pBundles}</td>
                         </tr>
                       )
                     })}
@@ -385,21 +367,12 @@ export default function ProductionReport() {
                       <td className="text-right px-4 py-2.5 text-indigo-800 whitespace-nowrap">
                         {totals.bw > 0 ? fmt(totals.output / totals.bw * 100) : '—'}%
                       </td>
-                      <td className="text-right px-4 py-2.5 text-indigo-800 whitespace-nowrap">
-                        {costPerKg > 0 ? formatBDT(costPerKg) : '—'}
-                      </td>
+                      <td className="text-right px-4 py-2.5 text-indigo-800 whitespace-nowrap">{totals.bundles}</td>
                     </tr>
                   </tbody>
                 </table>
               </div>
 
-              {/* Total cost */}
-              <div className="bg-white rounded-2xl shadow-sm p-4 flex justify-between items-center">
-                <span className="text-sm font-semibold text-gray-700">মোট উৎপাদন খরচ</span>
-                <span className={`text-sm font-bold ${hasCosts ? 'text-green-700' : 'text-gray-400'}`}>
-                  {hasCosts ? formatBDT(totals.cost) : 'হিসাব নেই'}
-                </span>
-              </div>
             </>
           )}
 
@@ -420,7 +393,6 @@ export default function ProductionReport() {
                 const dateRows = byDate.get(date) ?? []
                 const dateOut  = dateRows.reduce((s, r) => s + r.output_kg, 0)
                 const dateBW   = dateRows.reduce((s, r) => s + r.bw_used_kg, 0)
-                const dateCost = dateRows.reduce((s, r) => s + r.total_production_cost, 0)
                 const att      = attByDate.get(date)
                 const isOpen   = expandedDates.has(date)
 
@@ -441,9 +413,6 @@ export default function ProductionReport() {
                           </div>
                         </div>
                         <div className="text-right flex-shrink-0">
-                          <p className="text-xs font-bold text-gray-700">
-                            {dateCost > 0 ? formatBDT(dateCost) : <span className="text-gray-300">—</span>}
-                          </p>
                           <p className="text-[10px] text-gray-400">{dateRows.length}টি পণ্য</p>
                           <span className="text-gray-400 text-sm">{isOpen ? '▲' : '▼'}</span>
                         </div>
@@ -473,7 +442,6 @@ export default function ProductionReport() {
                         {/* Product rows */}
                         {dateRows.map((r, i) => {
                           const eff = r.bw_used_kg > 0 ? r.output_kg / r.bw_used_kg * 100 : 0
-                          const cpk = r.output_kg > 0 ? r.total_production_cost / r.output_kg : 0
                           return (
                             <div key={i} className={`px-3 py-2.5 ${i < dateRows.length - 1 ? 'border-b border-gray-100' : ''}`}>
                               <div className="flex items-center justify-between gap-2">
@@ -484,8 +452,11 @@ export default function ProductionReport() {
                                     {r.coating_used_kg > 0 && (
                                       <span className="text-xs text-yellow-600">জিঙ্ক {fmt(r.coating_used_kg)} KG</span>
                                     )}
-                                    {r.lead_kg > 0 && (
-                                      <span className="text-xs text-orange-600">সীসা {fmt(r.lead_kg)} KG</span>
+                                    {r.zinc_kg > 0 && r.coating_used_kg === 0 && (
+                                      <span className="text-xs text-orange-600">সীসা {fmt(r.zinc_kg)} KG</span>
+                                    )}
+                                    {r.bundle_count > 0 && (
+                                      <span className="text-xs text-green-600">{r.bundle_count} বান্ডেল</span>
                                     )}
                                     <span className={`text-xs font-semibold ${eff >= 100 ? 'text-green-600' : 'text-yellow-600'}`}>
                                       {fmt(eff)}%
@@ -494,26 +465,11 @@ export default function ProductionReport() {
                                 </div>
                                 <div className="text-right flex-shrink-0">
                                   <p className="text-sm font-bold text-indigo-800">{fmt(r.output_kg)} KG</p>
-                                  {cpk > 0 && (
-                                    <p className="text-[10px] text-gray-500">{formatBDT(cpk)}/KG</p>
+                                  {r.scrap_kg > 0 && (
+                                    <p className="text-[10px] text-red-500">স্ক্র্যাপ {fmt(r.scrap_kg)} KG</p>
                                   )}
                                 </div>
                               </div>
-
-                              {/* Cost breakdown mini */}
-                              {r.total_production_cost > 0 && (
-                                <div className="mt-1.5 flex gap-2 flex-wrap">
-                                  {r.bw_cost > 0 && (
-                                    <span className="text-[10px] bg-blue-50 text-blue-700 px-2 py-0.5 rounded-full">BW {formatBDT(r.bw_cost)}</span>
-                                  )}
-                                  {r.zinc_cost > 0 && (
-                                    <span className="text-[10px] bg-yellow-50 text-yellow-700 px-2 py-0.5 rounded-full">জিঙ্ক {formatBDT(r.zinc_cost)}</span>
-                                  )}
-                                  {r.lead_cost > 0 && (
-                                    <span className="text-[10px] bg-orange-50 text-orange-700 px-2 py-0.5 rounded-full">সীসা {formatBDT(r.lead_cost)}</span>
-                                  )}
-                                </div>
-                              )}
                             </div>
                           )
                         })}
@@ -523,9 +479,7 @@ export default function ProductionReport() {
                           <span className="text-xs font-bold text-indigo-700">
                             মোট: {fmt(dateOut)} KG ({dateRows.length}টি পণ্য)
                           </span>
-                          {dateCost > 0 && (
-                            <span className="text-xs font-bold text-green-700">{formatBDT(dateCost)}</span>
-                          )}
+                          <span className="text-xs text-gray-500">BW {fmt(dateBW)} KG</span>
                         </div>
                       </div>
                     )}
@@ -549,13 +503,12 @@ export default function ProductionReport() {
               </div>
 
               {sortedProducts.map(([pid, pg]) => {
-                const pOut   = pg.rows.reduce((s, r) => s + r.output_kg, 0)
-                const pBW    = pg.rows.reduce((s, r) => s + r.bw_used_kg, 0)
-                const pCost  = pg.rows.reduce((s, r) => s + r.total_production_cost, 0)
-                const pDays  = new Set(pg.rows.map(r => r.entry_date)).size
-                const eff    = pBW > 0 ? pOut / pBW * 100 : 0
-                const cpk    = pOut > 0 ? pCost / pOut : 0
-                const isOpen = expandedProducts.has(pid)
+                const pOut     = pg.rows.reduce((s, r) => s + r.output_kg, 0)
+                const pBW      = pg.rows.reduce((s, r) => s + r.bw_used_kg, 0)
+                const pBundles = pg.rows.reduce((s, r) => s + r.bundle_count, 0)
+                const pDays    = new Set(pg.rows.map(r => r.entry_date)).size
+                const eff      = pBW > 0 ? pOut / pBW * 100 : 0
+                const isOpen   = expandedProducts.has(pid)
 
                 // Group this product's rows by date
                 const prodByDate = new Map<string, DailyRow[]>()
@@ -581,9 +534,7 @@ export default function ProductionReport() {
                           </div>
                         </div>
                         <div className="text-right flex-shrink-0">
-                          <p className="text-xs font-bold text-gray-700">
-                            {cpk > 0 ? formatBDT(cpk) + '/KG' : <span className="text-gray-300">—</span>}
-                          </p>
+                          <p className="text-xs font-bold text-indigo-700">{pBundles > 0 ? `${pBundles} বান্ডেল` : ''}</p>
                           <p className="text-[10px] text-gray-400">{pg.rows.length}টি এন্ট্রি</p>
                           <span className="text-gray-400 text-sm">{isOpen ? '▲' : '▼'}</span>
                         </div>
@@ -597,7 +548,6 @@ export default function ProductionReport() {
                           const dRows  = prodByDate.get(date) ?? []
                           const dOut   = dRows.reduce((s, r) => s + r.output_kg, 0)
                           const dBW    = dRows.reduce((s, r) => s + r.bw_used_kg, 0)
-                          const dCost  = dRows.reduce((s, r) => s + r.total_production_cost, 0)
                           const att    = attByDate.get(date)
                           return (
                             <div key={date} className="px-3 py-2.5">
@@ -611,7 +561,6 @@ export default function ProductionReport() {
                                 </div>
                                 <div className="text-right">
                                   <p className="text-sm font-bold text-indigo-800">{fmt(dOut)} KG</p>
-                                  {dCost > 0 && <p className="text-[10px] text-gray-500">{formatBDT(dCost)}</p>}
                                 </div>
                               </div>
                             </div>
@@ -619,7 +568,7 @@ export default function ProductionReport() {
                         })}
                         <div className="bg-indigo-50 px-3 py-2 flex justify-between">
                           <span className="text-xs font-bold text-indigo-700">মোট: {fmt(pOut)} KG</span>
-                          {pCost > 0 && <span className="text-xs font-bold text-green-700">{formatBDT(pCost)}</span>}
+                          <span className="text-xs text-gray-500">BW {fmt(pBW)} KG</span>
                         </div>
                       </div>
                     )}

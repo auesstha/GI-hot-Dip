@@ -67,8 +67,10 @@ function weeksInMonth(ym: string): { sat: string; fri: string }[] {
 }
 
 function fmtShort(d: string) {
-  return new Date(d + 'T00:00:00').toLocaleDateString('bn-BD', {
-    day: 'numeric', month: 'short', timeZone: 'UTC',
+  // Parse as local date (no timezone shift) by using UTC noon
+  const [y, m, day] = d.split('-').map(Number)
+  return new Date(y, m - 1, day).toLocaleDateString('bn-BD', {
+    day: 'numeric', month: 'short',
   })
 }
 
