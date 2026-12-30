@@ -546,97 +546,89 @@ export default function CashbookList() {
         </div>
 
         {/* ── Category-Wise Filter ─────────────────────────────────────────── */}
-        <div>
-          <div className="flex items-center justify-between mb-1.5">
-            <p className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">ক্যাটাগরিভিত্তিক হিসাব</p>
-            {categoryKey && (
-              <button onClick={() => setCategoryKey(null)}
-                className="text-[10px] text-blue-600 font-semibold active:opacity-70">
-                সব দেখুন ✕
+        <div className="flex gap-1.5 overflow-x-auto scrollbar-none -mx-4 px-4 pb-0.5">
+          {/* "সব" reset chip */}
+          <button
+            onClick={() => setCategoryKey(null)}
+            className={`flex-shrink-0 flex items-center gap-1 px-3 py-1.5 rounded-full text-[11px] font-semibold border transition-colors ${
+              !categoryKey ? 'bg-blue-700 text-white border-transparent' : 'bg-gray-100 text-gray-500 border-gray-200'
+            }`}>
+            সব ক্যাটাগরি
+          </button>
+          {CASHBOOK_CATEGORY_GROUPS.map(g => {
+            const stats = categoryCountMap.get(g.key)
+            if (!stats || stats.count === 0) return null   // hide empty categories
+            const isActive = categoryKey === g.key
+            return (
+              <button key={g.key}
+                onClick={() => setCategoryKey(isActive ? null : g.key)}
+                className={`flex-shrink-0 flex items-center gap-1 px-2.5 py-1.5 rounded-full text-[11px] font-semibold border transition-colors ${
+                  isActive ? `${g.color} ${g.textColor} border-transparent` : g.chipBg
+                }`}>
+                <span>{g.icon}</span>
+                <span>{g.label}</span>
+                <span className={`text-[9px] rounded-full px-1.5 py-px ml-0.5 ${isActive ? 'bg-white/30' : 'bg-black/10'}`}>
+                  {stats.count}
+                </span>
               </button>
-            )}
+            )
+          })}
+        </div>
+      </div>
+
+      {/* ── Category Summary Strip (shows below filter bar when category active) ── */}
+      {activeCategoryGroup && catSummary && (
+        <div className={`mx-4 mt-2 rounded-2xl overflow-hidden border ${activeCategoryGroup.chipBg}`}>
+          {/* Header row */}
+          <div className={`flex items-center justify-between px-3 py-2 ${activeCategoryGroup.color}`}>
+            <div className="flex items-center gap-1.5">
+              <span className="text-base">{activeCategoryGroup.icon}</span>
+              <span className="text-sm font-bold text-white">{activeCategoryGroup.label}</span>
+              <span className="text-[10px] text-white/70 bg-white/20 rounded-full px-1.5 py-px">{catSummary.txnCount}টি</span>
+            </div>
+            <button onClick={() => setCategoryKey(null)} className="text-white/80 active:text-white text-xs font-semibold">✕ বন্ধ</button>
           </div>
-          <div className="flex gap-1.5 overflow-x-auto scrollbar-none pb-0.5">
-            {CASHBOOK_CATEGORY_GROUPS.map(g => {
-              const stats = categoryCountMap.get(g.key)
-              const isActive = categoryKey === g.key
-              return (
-                <button key={g.key}
-                  onClick={() => setCategoryKey(isActive ? null : g.key)}
-                  className={`flex-shrink-0 flex items-center gap-1 px-2.5 py-1.5 rounded-full text-[11px] font-semibold transition-colors border ${
-                    isActive
-                      ? `${g.color} ${g.textColor} border-transparent`
-                      : g.chipBg
-                  }`}>
-                  <span>{g.icon}</span>
-                  <span>{g.label}</span>
-                  {stats && stats.count > 0 && (
-                    <span className={`ml-0.5 text-[9px] rounded-full px-1 py-px ${isActive ? 'bg-white/30 text-white' : 'bg-gray-200 text-gray-600'}`}>
-                      {stats.count}
-                    </span>
-                  )}
-                </button>
-              )
-            })}
+          {/* Stats scrollable row */}
+          <div className="flex gap-2 overflow-x-auto scrollbar-none px-3 py-2">
+            {catSummary.totalCashIn > 0 && (
+              <div className="flex-shrink-0 text-center bg-white/70 rounded-xl px-3 py-1.5 min-w-[80px]">
+                <p className="text-[9px] text-gray-500">↓ নগদ জমা</p>
+                <p className="text-xs font-bold text-green-700">{formatBDT(catSummary.totalCashIn)}</p>
+              </div>
+            )}
+            {catSummary.totalCashOut > 0 && (
+              <div className="flex-shrink-0 text-center bg-white/70 rounded-xl px-3 py-1.5 min-w-[80px]">
+                <p className="text-[9px] text-gray-500">↑ নগদ পরিশোধ</p>
+                <p className="text-xs font-bold text-red-700">{formatBDT(catSummary.totalCashOut)}</p>
+              </div>
+            )}
+            {catSummary.creditAmt !== 0 && (
+              <div className="flex-shrink-0 text-center bg-white/70 rounded-xl px-3 py-1.5 min-w-[80px]">
+                <p className="text-[9px] text-gray-500">বাকি</p>
+                <p className="text-xs font-bold text-orange-700">{formatBDT(Math.abs(catSummary.creditAmt))}</p>
+              </div>
+            )}
+            {(catSummary.totalQtyIn > 0 || catSummary.totalQtyOut > 0) && (
+              <div className="flex-shrink-0 text-center bg-white/70 rounded-xl px-3 py-1.5 min-w-[80px]">
+                <p className="text-[9px] text-gray-500">পরিমাণ KG</p>
+                <p className="text-xs font-bold text-gray-700">
+                  {catSummary.totalQtyIn > 0 ? catSummary.totalQtyIn.toLocaleString('en-IN') : catSummary.totalQtyOut.toLocaleString('en-IN')}
+                </p>
+              </div>
+            )}
+            {catSummary.partyCount > 1 && (
+              <div className="flex-shrink-0 text-center bg-white/70 rounded-xl px-3 py-1.5 min-w-[72px]">
+                <p className="text-[9px] text-gray-500">পক্ষ</p>
+                <p className="text-xs font-bold text-gray-700">{catSummary.partyCount}জন</p>
+              </div>
+            )}
+            <div className="flex-shrink-0 text-center bg-white/70 rounded-xl px-3 py-1.5 min-w-[80px]">
+              <p className="text-[9px] text-gray-500">মোট মূল্য</p>
+              <p className="text-xs font-bold text-gray-800">{formatBDT(catSummary.totalNet)}</p>
+            </div>
           </div>
         </div>
-
-        {/* ── Category Summary Panel ──────────────────────────────────────── */}
-        {activeCategoryGroup && catSummary && (
-          <div className={`rounded-2xl p-3 border ${activeCategoryGroup.chipBg}`}>
-            <div className="flex items-center gap-2 mb-2">
-              <span className="text-lg">{activeCategoryGroup.icon}</span>
-              <div>
-                <p className="text-sm font-bold text-gray-800">{activeCategoryGroup.label}</p>
-                <p className="text-[10px] text-gray-500">{activeCategoryGroup.description}</p>
-              </div>
-            </div>
-            <div className="grid grid-cols-2 gap-1.5">
-              <div className="bg-white/70 rounded-xl px-2.5 py-1.5">
-                <p className="text-[9px] text-gray-500 uppercase tracking-wide">এন্ট্রি সংখ্যা</p>
-                <p className="text-sm font-bold text-gray-800">{catSummary.txnCount}টি</p>
-              </div>
-              {catSummary.totalCashIn > 0 && (
-                <div className="bg-white/70 rounded-xl px-2.5 py-1.5">
-                  <p className="text-[9px] text-gray-500 uppercase tracking-wide">নগদ জমা</p>
-                  <p className="text-sm font-bold text-green-700">{formatBDT(catSummary.totalCashIn)}</p>
-                </div>
-              )}
-              {catSummary.totalCashOut > 0 && (
-                <div className="bg-white/70 rounded-xl px-2.5 py-1.5">
-                  <p className="text-[9px] text-gray-500 uppercase tracking-wide">নগদ পরিশোধ</p>
-                  <p className="text-sm font-bold text-red-700">{formatBDT(catSummary.totalCashOut)}</p>
-                </div>
-              )}
-              {catSummary.creditAmt !== 0 && (
-                <div className="bg-white/70 rounded-xl px-2.5 py-1.5">
-                  <p className="text-[9px] text-gray-500 uppercase tracking-wide">বাকি / ক্রেডিট</p>
-                  <p className="text-sm font-bold text-orange-700">{formatBDT(Math.abs(catSummary.creditAmt))}</p>
-                </div>
-              )}
-              {(catSummary.totalQtyIn > 0 || catSummary.totalQtyOut > 0) && (
-                <div className="bg-white/70 rounded-xl px-2.5 py-1.5">
-                  <p className="text-[9px] text-gray-500 uppercase tracking-wide">পরিমাণ (KG)</p>
-                  <p className="text-sm font-bold text-gray-700">
-                    {catSummary.totalQtyIn > 0 ? `↓ ${catSummary.totalQtyIn.toLocaleString('en-IN')}` : ''}
-                    {catSummary.totalQtyOut > 0 ? `↑ ${catSummary.totalQtyOut.toLocaleString('en-IN')}` : ''}
-                  </p>
-                </div>
-              )}
-              {catSummary.partyCount > 1 && (
-                <div className="bg-white/70 rounded-xl px-2.5 py-1.5">
-                  <p className="text-[9px] text-gray-500 uppercase tracking-wide">পক্ষ সংখ্যা</p>
-                  <p className="text-sm font-bold text-gray-700">{catSummary.partyCount}জন</p>
-                </div>
-              )}
-              <div className="bg-white/70 rounded-xl px-2.5 py-1.5">
-                <p className="text-[9px] text-gray-500 uppercase tracking-wide">মোট মূল্য</p>
-                <p className="text-sm font-bold text-gray-800">{formatBDT(catSummary.totalNet)}</p>
-              </div>
-            </div>
-          </div>
-        )}
-      </div>
+      )}
 
       {/* List */}
       <div className="px-4 py-3 space-y-2">
