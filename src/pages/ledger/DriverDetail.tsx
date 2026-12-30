@@ -39,7 +39,6 @@ interface Summary {
   total_fare: number
   total_paid: number
   balance: number
-  trip_count: number
 }
 
 type FilterType = 'all' | 'trip' | 'payment'
@@ -88,7 +87,7 @@ export default function DriverDetail() {
     setLoading(true); setError(null)
     const [{ data: sumData, error: sumErr }, { data: tripData }, { data: ledgerData }] = await Promise.all([
       supabase.from('v_driver_ledger')
-        .select('party_name, total_fare, total_paid, balance, trip_count')
+        .select('party_name, total_fare, total_paid, balance')
         .eq('party_id', id).single(),
       supabase.from('trips')
         .select('id, entry_date, vehicle, from_location, to_location, goods, weight_kg, trip_count, fare_per_trip')
@@ -108,7 +107,6 @@ export default function DriverDetail() {
         total_fare:  Number(s.total_fare ?? 0),
         total_paid:  Number(s.total_paid ?? 0),
         balance:     Number(s.balance ?? 0),
-        trip_count:  Number(s.trip_count ?? 0),
       })
     }
     setTrips((tripData ?? []) as TripRow[])
