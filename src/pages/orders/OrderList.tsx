@@ -211,8 +211,14 @@ function OrderCard({
           </>
         )}
         <button onClick={onCopy}
-          className="px-4 py-2.5 text-sm font-semibold text-gray-600 active:bg-gray-50 flex items-center gap-1">
-          {copiedId === order.id ? '✓' : '📋'}
+          className={`px-4 py-2.5 text-sm font-semibold flex items-center gap-1.5 transition-colors ${
+            copiedId === order.id ? 'text-green-600' : 'text-indigo-600 active:bg-indigo-50'
+          }`}>
+          {copiedId === order.id ? (
+            <>✓ কপি হয়েছে</>
+          ) : (
+            <>📋 কপি করুন</>
+          )}
         </button>
       </div>
     </div>
