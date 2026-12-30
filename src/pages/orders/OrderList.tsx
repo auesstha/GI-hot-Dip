@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
-import { useNavigate } from 'react-router'
+import { useNavigate, useLocation } from 'react-router'
 import { supabase } from '../../supabase'
 import MobileLayout from '../../components/layout/MobileLayout'
 
@@ -223,6 +223,7 @@ function OrderCard({
 
 export default function OrderList() {
   const navigate = useNavigate()
+  const location = useLocation()
 
   // Mode
   const [mode, setMode] = useState<Mode>('daily')
@@ -308,6 +309,24 @@ export default function OrderList() {
   // Daily mode: auto-fetch on date change
   useEffect(() => {
     if (mode === 'daily') fetchDaily()
+  }, [mode, fetchDaily])
+
+  // Re-fetch when navigating back to this page (location.key changes on each navigation)
+  useEffect(() => {
+    if (mode === 'daily') fetchDaily()
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [location.key])
+
+  // Re-fetch when tab/window regains focus (handles back-navigation from OrderNew/OrderDetail)
+  useEffect(() => {
+    function onFocus() { if (mode === 'daily') fetchDaily() }
+    function onVisible() { if (document.visibilityState === 'visible' && mode === 'daily') fetchDaily() }
+    window.addEventListener('focus', onFocus)
+    document.addEventListener('visibilitychange', onVisible)
+    return () => {
+      window.removeEventListener('focus', onFocus)
+      document.removeEventListener('visibilitychange', onVisible)
+    }
   }, [mode, fetchDaily])
 
   // Search mode: debounce on text change, immediate on other filter changes
