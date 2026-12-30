@@ -132,8 +132,8 @@ export default function WorkerDetail() {
     setLoading(true); setError(null)
 
     const [
-      { data: ledger,  error: ledgerErr },
-      { data: wdet },
+      { data: ledgerRows, error: ledgerErr },
+      { data: wdetRows },
       { data: weeks },
       { data: months },
       { data: salary },
@@ -141,10 +141,10 @@ export default function WorkerDetail() {
     ] = await Promise.all([
       supabase.from('v_worker_ledger')
         .select('worker_id, party_id, worker_name, pay_type, designation, team, status, total_bill, cash_paid, advance_given, balance')
-        .eq('worker_id', id).single(),
+        .eq('worker_id', id).limit(1),
       supabase.from('workers')
         .select('section, joining_date, default_duty_minutes, overtime_rate_multiplier')
-        .eq('id', id).single(),
+        .eq('id', id).limit(1),
       supabase.from('v_weekly_payroll')
         .select('week_start, week_end, daily_rate, days_worked, friday_extra_days, bonus, bill, cash_paid, advance, balance, has_midweek_change, salary_at_start, salary_at_end, old_rate_days, new_rate_days')
         .eq('worker_id', id).order('week_start', { ascending: true }).limit(1000),
@@ -167,6 +167,9 @@ export default function WorkerDetail() {
     ])
 
     if (ledgerErr) { setError(ledgerErr.message); setLoading(false); return }
+
+    const ledger = Array.isArray(ledgerRows) ? ledgerRows[0] ?? null : ledgerRows
+    const wdet   = Array.isArray(wdetRows)   ? wdetRows[0]   ?? null : wdetRows
 
     setWorkerProfile(ledger as WorkerProfile)
     if (wdet) setWorkerDetails(wdet as WorkerDetails)
