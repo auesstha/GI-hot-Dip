@@ -22,10 +22,16 @@ interface DailyRow {
   note?: string | null
 }
 
+interface AttendanceWorker {
+  name: string
+  is_present: boolean
+}
+
 interface AttendanceDay {
   attendance_date: string
   present: number
-  total: number  // workers assigned to GI section
+  total: number
+  workers: AttendanceWorker[]
 }
 
 type ViewMode = 'summary' | 'daily' | 'product'
@@ -83,6 +89,8 @@ export default function ProductionReport() {
   const [loading, setLoading]   = useState(false)
   const [expandedDates, setExpandedDates] = useState<Set<string>>(new Set())
   const [expandedProducts, setExpandedProducts] = useState<Set<string>>(new Set())
+  // Which date's worker popup is open
+  const [workerPopupDate, setWorkerPopupDate] = useState<string | null>(null)
 
   // ── Fetch ──────────────────────────────────────────────────────────────────
 
@@ -117,28 +125,36 @@ export default function ProductionReport() {
       note:          r.note ?? null,
     })))
 
-    // Fetch GI section attendance — workers with section = 'GI' or similar
+    // Fetch GI section attendance with worker names
     const { data: attData } = await supabase
       .from('daily_attendance')
-      .select('attendance_date, is_present, workers!inner(section)')
+      .select('attendance_date, is_present, workers!inner(section, parties!inner(name))')
       .gte('attendance_date', from)
       .lte('attendance_date', to)
 
     if (attData) {
-      // Group by date, count present GI workers
-      const byDate = new Map<string, { present: number; total: number }>()
+      const byDate = new Map<string, { present: number; total: number; workers: AttendanceWorker[] }>()
       for (const rec of attData as any[]) {
         const sec: string = rec.workers?.section ?? ''
         const isGI = sec.toLowerCase().includes('gi') || sec.toLowerCase().includes('জিআই') || sec === ''
-        if (!isGI) continue   // only GI section workers
+        if (!isGI) continue
         const d = rec.attendance_date as string
-        const existing = byDate.get(d) ?? { present: 0, total: 0 }
+        const existing = byDate.get(d) ?? { present: 0, total: 0, workers: [] }
+        const workerName: string = rec.workers?.parties?.name ?? 'অজানা'
+        existing.workers.push({ name: workerName, is_present: rec.is_present })
         byDate.set(d, {
           present: existing.present + (rec.is_present ? 1 : 0),
           total:   existing.total + 1,
+          workers: existing.workers,
         })
       }
-      setAttendance(Array.from(byDate.entries()).map(([attendance_date, v]) => ({ attendance_date, ...v })))
+      setAttendance(Array.from(byDate.entries()).map(([attendance_date, v]) => ({
+        attendance_date, ...v,
+        // Sort: present first, then alphabetical
+        workers: v.workers.sort((a, b) =>
+          Number(b.is_present) - Number(a.is_present) || a.name.localeCompare(b.name)
+        ),
+      })))
     }
 
     setLoading(false)
@@ -404,11 +420,19 @@ export default function ProductionReport() {
                       <div className="flex items-start justify-between gap-2">
                         <div className="flex-1 min-w-0">
                           <p className="text-sm font-bold text-gray-800">{fmtDate(date)}</p>
-                          <div className="flex flex-wrap gap-x-3 gap-y-0.5 mt-0.5">
+                          <div className="flex flex-wrap gap-x-3 gap-y-0.5 mt-0.5 items-center">
                             <span className="text-xs text-indigo-700 font-semibold">↑ {fmt(dateOut)} KG</span>
                             <span className="text-xs text-blue-600">BW {fmt(dateBW)} KG</span>
                             {att && (
-                              <span className="text-xs text-purple-600">👷 {att.present} জন</span>
+                              <button
+                                onClick={e => { e.stopPropagation(); setWorkerPopupDate(date) }}
+                                className="flex items-center gap-1 text-xs font-semibold text-purple-700 bg-purple-100 border border-purple-200 rounded-full px-2 py-0.5 active:bg-purple-200"
+                              >
+                                👷 {att.present} জন
+                                {att.total > att.present && (
+                                  <span className="text-red-500 ml-0.5">({att.total - att.present} অনুপস্থিত)</span>
+                                )}
+                              </button>
                             )}
                           </div>
                         </div>
@@ -422,16 +446,20 @@ export default function ProductionReport() {
                     {/* Expanded: products on this date */}
                     {isOpen && (
                       <div className="border-t border-gray-100">
-                        {/* Attendance row */}
+                        {/* Attendance row — click to see names */}
                         {att && (
-                          <div className="px-3 py-2 bg-purple-50 flex items-center gap-2 border-b border-purple-100">
+                          <button
+                            onClick={() => setWorkerPopupDate(date)}
+                            className="w-full px-3 py-2 bg-purple-50 flex items-center gap-2 border-b border-purple-100 active:bg-purple-100 text-left"
+                          >
                             <span className="text-sm">👷</span>
-                            <span className="text-xs text-purple-700 font-semibold">GI সেকশন হাজিরা:</span>
+                            <span className="text-xs text-purple-700 font-semibold">GI হাজিরা:</span>
                             <span className="text-xs text-purple-800 font-bold">{att.present} উপস্থিত</span>
                             {att.total > att.present && (
                               <span className="text-xs text-red-500">{att.total - att.present} অনুপস্থিত</span>
                             )}
-                          </div>
+                            <span className="ml-auto text-xs text-purple-500 font-semibold">বিস্তারিত →</span>
+                          </button>
                         )}
                         {!att && (
                           <div className="px-3 py-2 bg-orange-50 border-b border-orange-100">
@@ -581,6 +609,106 @@ export default function ProductionReport() {
           <div className="h-4" />
         </div>
       )}
+
+      {/* ── Worker Attendance Popup ───────────────────────────────────────── */}
+      {workerPopupDate && (() => {
+        const popupAtt = attByDate.get(workerPopupDate)
+        if (!popupAtt) return null
+        const presentWorkers = popupAtt.workers.filter(w => w.is_present)
+        const absentWorkers  = popupAtt.workers.filter(w => !w.is_present)
+        return (
+          <>
+            {/* Backdrop */}
+            <div
+              className="fixed inset-0 bg-black/50 z-50"
+              onClick={() => setWorkerPopupDate(null)}
+            />
+            {/* Sheet */}
+            <div className="fixed inset-x-0 bottom-0 z-[60] bg-white rounded-t-3xl shadow-2xl max-h-[80vh] flex flex-col">
+              {/* Handle */}
+              <div className="flex justify-center pt-3 pb-1">
+                <div className="w-10 h-1 bg-gray-300 rounded-full" />
+              </div>
+
+              {/* Header */}
+              <div className="px-5 pb-3 border-b border-gray-100">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <p className="text-base font-bold text-gray-900">
+                      {new Date(workerPopupDate + 'T00:00:00').toLocaleDateString('bn-BD', {
+                        weekday: 'long', day: 'numeric', month: 'long'
+                      })}
+                    </p>
+                    <p className="text-xs text-gray-500 mt-0.5">GI সেকশন হাজিরা</p>
+                  </div>
+                  <button
+                    onClick={() => setWorkerPopupDate(null)}
+                    className="w-8 h-8 flex items-center justify-center rounded-full bg-gray-100 text-gray-500"
+                  >✕</button>
+                </div>
+
+                {/* Summary chips */}
+                <div className="flex gap-2 mt-3">
+                  <span className="flex items-center gap-1.5 bg-green-50 border border-green-200 text-green-700 text-xs font-semibold px-3 py-1.5 rounded-full">
+                    <span className="w-2 h-2 bg-green-500 rounded-full" />
+                    উপস্থিত: {presentWorkers.length} জন
+                  </span>
+                  {absentWorkers.length > 0 && (
+                    <span className="flex items-center gap-1.5 bg-red-50 border border-red-200 text-red-600 text-xs font-semibold px-3 py-1.5 rounded-full">
+                      <span className="w-2 h-2 bg-red-400 rounded-full" />
+                      অনুপস্থিত: {absentWorkers.length} জন
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              {/* Worker list */}
+              <div className="overflow-y-auto flex-1 px-5 py-4 space-y-5">
+
+                {/* Present workers */}
+                {presentWorkers.length > 0 && (
+                  <div>
+                    <p className="text-[11px] font-bold text-green-700 uppercase tracking-widest mb-2.5">
+                      ✅ উপস্থিত ({presentWorkers.length} জন)
+                    </p>
+                    <div className="grid grid-cols-2 gap-2">
+                      {presentWorkers.map((w, i) => (
+                        <div key={i} className="flex items-center gap-2.5 bg-green-50 border border-green-100 rounded-xl px-3 py-2.5">
+                          <div className="w-8 h-8 bg-green-500 rounded-full flex items-center justify-center text-white text-xs font-bold flex-shrink-0">
+                            {w.name.charAt(0)}
+                          </div>
+                          <p className="text-sm font-semibold text-gray-800 leading-tight truncate">{w.name}</p>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* Absent workers */}
+                {absentWorkers.length > 0 && (
+                  <div>
+                    <p className="text-[11px] font-bold text-red-500 uppercase tracking-widest mb-2.5">
+                      ❌ অনুপস্থিত ({absentWorkers.length} জন)
+                    </p>
+                    <div className="grid grid-cols-2 gap-2">
+                      {absentWorkers.map((w, i) => (
+                        <div key={i} className="flex items-center gap-2.5 bg-red-50 border border-red-100 rounded-xl px-3 py-2.5 opacity-70">
+                          <div className="w-8 h-8 bg-red-300 rounded-full flex items-center justify-center text-white text-xs font-bold flex-shrink-0">
+                            {w.name.charAt(0)}
+                          </div>
+                          <p className="text-sm font-semibold text-gray-600 leading-tight truncate">{w.name}</p>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                <div className="h-2" />
+              </div>
+            </div>
+          </>
+        )
+      })()}
     </MobileLayout>
   )
 }
