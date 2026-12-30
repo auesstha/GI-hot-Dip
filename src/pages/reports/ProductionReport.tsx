@@ -101,7 +101,7 @@ export default function ProductionReport() {
       ) : (
         <div className="px-4 py-3 space-y-3">
           {/* Summary cards */}
-          <div className="grid grid-cols-2 gap-2">
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
             <div className="bg-indigo-50 rounded-2xl p-3">
               <p className="text-xs text-indigo-500">মোট উৎপাদন</p>
               <p className="text-base font-bold text-indigo-800">{fmt(totals.output, 1)} KG</p>
@@ -121,15 +121,15 @@ export default function ProductionReport() {
           </div>
 
           {/* Per-product table */}
-          <div className="bg-white rounded-2xl shadow-sm overflow-hidden">
-            <table className="w-full text-xs">
+          <div className="bg-white rounded-2xl shadow-sm overflow-x-auto">
+            <table className="w-full text-xs min-w-[420px]">
               <thead className="bg-gray-50 border-b border-gray-200">
                 <tr>
-                  <th className="text-left px-3 py-2 font-semibold text-gray-600">পণ্য</th>
-                  <th className="text-right px-3 py-2 font-semibold text-gray-600">উৎপাদন</th>
-                  <th className="text-right px-3 py-2 font-semibold text-gray-600">BW</th>
-                  <th className="text-right px-3 py-2 font-semibold text-gray-600">দক্ষতা</th>
-                  <th className="text-right px-3 py-2 font-semibold text-gray-600">খরচ/KG</th>
+                  <th className="text-left px-4 py-2.5 font-semibold text-gray-600 whitespace-nowrap">পণ্য</th>
+                  <th className="text-right px-4 py-2.5 font-semibold text-gray-600 whitespace-nowrap">উৎপাদন (KG)</th>
+                  <th className="text-right px-4 py-2.5 font-semibold text-gray-600 whitespace-nowrap">BW (KG)</th>
+                  <th className="text-right px-4 py-2.5 font-semibold text-gray-600 whitespace-nowrap">দক্ষতা</th>
+                  <th className="text-right px-4 py-2.5 font-semibold text-gray-600 whitespace-nowrap">খরচ/KG</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-100">
@@ -138,28 +138,28 @@ export default function ProductionReport() {
                   const costPerKg = r.total_output_kg > 0 ? r.total_cost / r.total_output_kg : 0
                   return (
                     <tr key={r.product_id} className="hover:bg-gray-50">
-                      <td className="px-3 py-2">
-                        <p className="font-semibold text-gray-800">{r.product_code}</p>
-                        <p className="text-gray-400 text-[10px]">{r.product_name}</p>
+                      <td className="px-4 py-2.5">
+                        <p className="font-semibold text-gray-800 whitespace-nowrap">{r.product_name}</p>
+                        <p className="text-gray-400 text-[10px]">{r.product_code}</p>
                       </td>
-                      <td className="text-right px-3 py-2 text-gray-700">{fmt(r.total_output_kg, 1)}</td>
-                      <td className="text-right px-3 py-2 text-gray-700">{fmt(r.total_bw_used_kg, 1)}</td>
-                      <td className={`text-right px-3 py-2 font-semibold ${eff >= 95 ? 'text-green-700' : eff >= 90 ? 'text-yellow-700' : 'text-red-600'}`}>
+                      <td className="text-right px-4 py-2.5 text-gray-700 whitespace-nowrap">{fmt(r.total_output_kg, 1)}</td>
+                      <td className="text-right px-4 py-2.5 text-gray-700 whitespace-nowrap">{fmt(r.total_bw_used_kg, 1)}</td>
+                      <td className={`text-right px-4 py-2.5 font-semibold whitespace-nowrap ${eff >= 95 ? 'text-green-700' : eff >= 90 ? 'text-yellow-700' : 'text-red-600'}`}>
                         {fmt(eff, 1)}%
                       </td>
-                      <td className="text-right px-3 py-2 text-gray-700">{formatBDT(costPerKg)}</td>
+                      <td className="text-right px-4 py-2.5 text-gray-700 whitespace-nowrap">{formatBDT(costPerKg)}</td>
                     </tr>
                   )
                 })}
                 {/* Totals row */}
                 <tr className="bg-indigo-50 font-bold">
-                  <td className="px-3 py-2 text-gray-800">মোট</td>
-                  <td className="text-right px-3 py-2 text-indigo-800">{fmt(totals.output, 1)}</td>
-                  <td className="text-right px-3 py-2 text-indigo-800">{fmt(totals.bw, 1)}</td>
-                  <td className="text-right px-3 py-2 text-indigo-800">
+                  <td className="px-4 py-2.5 text-gray-800">মোট</td>
+                  <td className="text-right px-4 py-2.5 text-indigo-800 whitespace-nowrap">{fmt(totals.output, 1)}</td>
+                  <td className="text-right px-4 py-2.5 text-indigo-800 whitespace-nowrap">{fmt(totals.bw, 1)}</td>
+                  <td className="text-right px-4 py-2.5 text-indigo-800 whitespace-nowrap">
                     {totals.bw > 0 ? fmt((totals.output / totals.bw) * 100, 1) : '—'}%
                   </td>
-                  <td className="text-right px-3 py-2 text-indigo-800">
+                  <td className="text-right px-4 py-2.5 text-indigo-800 whitespace-nowrap">
                     {totals.output > 0 ? formatBDT(totals.cost / totals.output) : '—'}
                   </td>
                 </tr>
