@@ -8,6 +8,7 @@ import CostSimulator from './pages/costing/CostSimulator'
 import CostDoctor from './pages/costing/CostDoctor'
 import AskAI from './pages/costing/AskAI'
 import CostSettings from './pages/costing/CostSettings'
+import AcidCycles from './pages/costing/AcidCycles'
 import ProtectedRoute from './components/ProtectedRoute'
 import AdminRoute from './components/AdminRoute'
 import ModuleRoute from './components/ModuleRoute'
@@ -246,6 +247,7 @@ export default function App() {
           <Route path="/costing/doctor"        element={<ProtectedRoute><CostDoctor /></ProtectedRoute>} />
           <Route path="/costing/ask-ai"        element={<ProtectedRoute><AskAI /></ProtectedRoute>} />
           <Route path="/costing/settings"      element={<ProtectedRoute><SuperAdminRoute><CostSettings /></SuperAdminRoute></ProtectedRoute>} />
+          <Route path="/costing/acid-cycles"   element={<ProtectedRoute><AcidCycles /></ProtectedRoute>} />
 
           <Route path="/help"          element={<ProtectedRoute><SuperAdminRoute><HelpCenter /></SuperAdminRoute></ProtectedRoute>} />
           <Route path="/help/:topicId" element={<ProtectedRoute><SuperAdminRoute><HelpDetail /></SuperAdminRoute></ProtectedRoute>} />

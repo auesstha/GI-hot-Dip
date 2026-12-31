@@ -65,9 +65,11 @@ const emptyForm = {
   wire_size: '',
   product_id: '',
   reference_output_kg: '50',
-  zinc_grams: '',
-  lead_grams: '',
+  // ── Zinc: stored in DB as grams, entered/displayed in KG ──
+  zinc_kg: '',      // KG per reference_output_kg (multiply × 1000 → zinc_grams for DB)
+  lead_kg: '',      // KG per reference_output_kg (multiply × 1000 → lead_grams for DB)
   lead_mode: 'cost_only',
+  sala_yards_per_hontor: '',
   scrap_rate_pct: '',
   effective_from: new Date().toLocaleDateString('en-CA'),
   effective_to: '',
@@ -140,19 +142,23 @@ export default function ConsumptionStandards() {
   function openEdit(s: Standard) {
     setEditId(s.id)
     setForm({
-      wire_size:          s.wire_size,
-      product_id:         s.product_id ?? '',
-      reference_output_kg: String(s.reference_output_kg),
-      zinc_grams:         s.zinc_grams !== null ? String(s.zinc_grams) : '',
-      lead_grams:         s.lead_grams !== null ? String(s.lead_grams) : '',
-      lead_mode:          s.lead_mode,
-      scrap_rate_pct:     s.scrap_rate_pct !== null ? String(s.scrap_rate_pct) : '',
-      effective_from:     s.effective_from,
-      effective_to:       s.effective_to ?? '',
-      review_interval:    s.review_interval,
-      next_review_date:   s.next_review_date ?? '',
-      change_reason:      s.change_reason ?? '',
-      supporting_evidence: s.supporting_evidence ?? '',
+      wire_size:            s.wire_size,
+      product_id:           s.product_id ?? '',
+      reference_output_kg:  String(s.reference_output_kg),
+      // Convert grams → KG for display
+      zinc_kg:              s.zinc_grams !== null ? String(s.zinc_grams / 1000) : '',
+      lead_kg:              s.lead_grams !== null ? String(s.lead_grams / 1000) : '',
+      lead_mode:            s.lead_mode,
+      sala_yards_per_hontor: (s as Standard & { sala_yards_per_hontor?: number | null }).sala_yards_per_hontor != null
+                              ? String((s as Standard & { sala_yards_per_hontor?: number | null }).sala_yards_per_hontor)
+                              : '',
+      scrap_rate_pct:       s.scrap_rate_pct !== null ? String(s.scrap_rate_pct) : '',
+      effective_from:       s.effective_from,
+      effective_to:         s.effective_to ?? '',
+      review_interval:      s.review_interval,
+      next_review_date:     s.next_review_date ?? '',
+      change_reason:        s.change_reason ?? '',
+      supporting_evidence:  s.supporting_evidence ?? '',
     })
     setError(null)
     setShowForm(true)
@@ -172,13 +178,15 @@ export default function ConsumptionStandards() {
     }
 
     const payload = {
-      wire_size:           form.wire_size.trim(),
-      product_id:          form.product_id || null,
-      reference_output_kg: parseFloat(form.reference_output_kg) || 50,
-      zinc_grams:          form.zinc_grams !== '' ? parseFloat(form.zinc_grams) : null,
-      lead_grams:          form.lead_grams !== '' ? parseFloat(form.lead_grams) : null,
-      lead_mode:           form.lead_mode,
-      scrap_rate_pct:      form.scrap_rate_pct !== '' ? parseFloat(form.scrap_rate_pct) : null,
+      wire_size:              form.wire_size.trim(),
+      product_id:             form.product_id || null,
+      reference_output_kg:    parseFloat(form.reference_output_kg) || 50,
+      // Convert KG → grams for DB storage (1 KG = 1000 g)
+      zinc_grams:             form.zinc_kg !== '' ? parseFloat(form.zinc_kg) * 1000 : null,
+      lead_grams:             form.lead_kg !== '' ? parseFloat(form.lead_kg) * 1000 : null,
+      lead_mode:              form.lead_mode,
+      sala_yards_per_hontor:  form.sala_yards_per_hontor !== '' ? parseFloat(form.sala_yards_per_hontor) : null,
+      scrap_rate_pct:         form.scrap_rate_pct !== '' ? parseFloat(form.scrap_rate_pct) : null,
       effective_from:      form.effective_from,
       effective_to:        form.effective_to || null,
       review_interval:     form.review_interval,
@@ -237,10 +245,27 @@ export default function ConsumptionStandards() {
     else load()
   }
 
-  // ── Auto zinc/ton preview ──────────────────────────────────────────────────
-  const previewZinc = form.zinc_grams && form.reference_output_kg
-    ? (parseFloat(form.zinc_grams) / parseFloat(form.reference_output_kg) * 1000).toFixed(1)
-    : null
+  // ── Zinc KG/ton preview + sanity check ────────────────────────────────────
+  const zinc_kg_num  = parseFloat(form.zinc_kg) || 0
+  const ref_kg_num   = parseFloat(form.reference_output_kg) || 50
+  const zincPerTon   = zinc_kg_num > 0 ? zinc_kg_num / ref_kg_num * 1000 : 0
+  const previewZinc  = form.zinc_kg ? zincPerTon.toFixed(2) : null
+  // Sanity: typical GI wire zinc coating 10–45 KG/ton; outside that range = suspicious
+  const zincSanity: 'ok' | 'warn' | 'error' | null = form.zinc_kg ? (
+    zincPerTon < 0.5    ? 'error' :   // < 0.5 KG/ton = almost certainly a unit error (grams entered as KG)
+    zincPerTon < 5      ? 'warn'  :   // 0.5–5 KG/ton = unusually low
+    zincPerTon > 100    ? 'error' :   // > 100 KG/ton = definitely wrong
+    zincPerTon > 60     ? 'warn'  :   // 60–100 KG/ton = very high
+    'ok'
+  ) : null
+  const zincSanityMsg: Record<string, string> = {
+    error: zincPerTon < 5
+      ? `⚠ অতিরিক্ত কম (${zincPerTon.toFixed(3)} KG/টন) — মান ভুল হতে পারে। গ্রাম ইউনিটে লেখা হয়েছে কি? (যেমন: 1.5 KG এর বদলে 1.5 গ্রাম)`
+      : `⚠ অতিরিক্ত বেশি (${zincPerTon.toFixed(1)} KG/টন) — মান যাচাই করুন`,
+    warn: zincPerTon < 10
+      ? `⚠ কম মনে হচ্ছে (${zincPerTon.toFixed(2)} KG/টন) — সাধারণত ১০–৪৫ KG/টন হয়`
+      : `⚠ বেশি মনে হচ্ছে (${zincPerTon.toFixed(1)} KG/টন) — সাধারণত ১০–৪৫ KG/টন হয়`,
+  }
 
   // ── Size summary cards ─────────────────────────────────────────────────────
   const allSizes = [...new Set([...sizes, ...['10','12','14','16']])].sort()
@@ -290,21 +315,25 @@ export default function ConsumptionStandards() {
                       <div className="flex justify-between">
                         <span className="text-gray-500">Zinc</span>
                         <span className="font-semibold">
-                          {approved.zinc_grams !== null ? `${approved.zinc_grams}g / ${approved.reference_output_kg}KG` : 'Not configured'}
+                          {approved.zinc_grams !== null
+                            ? `${(approved.zinc_grams/1000).toFixed(3)} KG / ${approved.reference_output_kg}KG`
+                            : 'Not configured'}
                         </span>
                       </div>
                       <div className="flex justify-between">
                         <span className="text-gray-500">Per ton</span>
                         <span className="font-semibold text-blue-700">
                           {approved.zinc_grams !== null
-                            ? `${(approved.zinc_grams / approved.reference_output_kg * 1000 / 1000).toFixed(1)} KG`
+                            ? `${(approved.zinc_grams / approved.reference_output_kg).toFixed(1)} KG`
                             : '—'}
                         </span>
                       </div>
                       <div className="flex justify-between">
                         <span className="text-gray-500">Lead</span>
                         <span className="font-semibold">
-                          {approved.lead_grams !== null ? `${approved.lead_grams}g / ${approved.reference_output_kg}KG` : 'Not configured'}
+                          {approved.lead_grams !== null
+                            ? `${(approved.lead_grams/1000).toFixed(3)} KG / ${approved.reference_output_kg}KG`
+                            : 'Not configured'}
                         </span>
                       </div>
                       {approved.scrap_rate_pct !== null && (
@@ -347,8 +376,12 @@ export default function ConsumptionStandards() {
                     </span>
                   </div>
                   <div className="text-xs text-gray-500 space-y-0.5">
-                    <p>Zinc: {s.zinc_grams !== null ? `${s.zinc_grams}g per ${s.reference_output_kg}KG` : 'Not configured'}</p>
-                    <p>Lead: {s.lead_grams !== null ? `${s.lead_grams}g per ${s.reference_output_kg}KG` : 'Not configured'}</p>
+                    <p>Zinc: {s.zinc_grams !== null
+                      ? `${(s.zinc_grams/1000).toFixed(3)} KG per ${s.reference_output_kg}KG (${(s.zinc_grams/s.reference_output_kg).toFixed(1)} KG/টন)`
+                      : 'Not configured'}</p>
+                    <p>Lead: {s.lead_grams !== null
+                      ? `${(s.lead_grams/1000).toFixed(3)} KG per ${s.reference_output_kg}KG`
+                      : 'Not configured'}</p>
                     <p>Effective: {fmtDate(s.effective_from)} → {s.effective_to ? fmtDate(s.effective_to) : 'ongoing'}</p>
                     {s.change_reason && <p>Reason: {s.change_reason}</p>}
                   </div>
@@ -405,9 +438,16 @@ export default function ConsumptionStandards() {
                         </span>
                       </div>
                       <div className="grid grid-cols-2 gap-x-4 gap-y-0.5 text-xs text-gray-600">
-                        <span>Zinc: {s.zinc_grams !== null ? `${s.zinc_grams}g/${s.reference_output_kg}KG` : <span className="text-orange-600">Not configured</span>}</span>
+                        <span>Zinc: {s.zinc_grams !== null
+                          ? <><span className="font-semibold">{(s.zinc_grams/1000).toFixed(3)} KG</span>/{s.reference_output_kg}KG{' '}
+                              <span className="text-blue-600">({(s.zinc_grams/s.reference_output_kg).toFixed(1)} KG/টন)</span></>
+                          : <span className="text-orange-600">Not configured</span>}
+                        </span>
                         <span>Per ton: {zinc_per_ton(s.zinc_grams, s.reference_output_kg)}</span>
-                        <span>Lead: {s.lead_grams !== null ? `${s.lead_grams}g/${s.reference_output_kg}KG` : <span className="text-gray-400">Not configured</span>}</span>
+                        <span>Lead: {s.lead_grams !== null
+                          ? `${(s.lead_grams/1000).toFixed(3)} KG/${s.reference_output_kg}KG`
+                          : <span className="text-gray-400">Not configured</span>}
+                        </span>
                         <span>Lead mode: {s.lead_mode === 'cost_only' ? 'Cost only' : 'Weight + Cost'}</span>
                         {s.scrap_rate_pct !== null && <span>Scrap: {s.scrap_rate_pct}%</span>}
                         <span className="col-span-2 text-gray-400">
@@ -484,36 +524,76 @@ export default function ConsumptionStandards() {
                 </select>
               </div>
 
-              {/* Zinc */}
+              {/* Zinc — input in KG, stored as grams (×1000) */}
               <div className="bg-blue-50 border border-blue-100 rounded-xl p-3 space-y-2">
-                <p className="text-xs font-bold text-blue-700">Zinc Standard</p>
+                <p className="text-xs font-bold text-blue-700">জিংক মান (Zinc Standard)</p>
                 <div>
                   <label className="text-xs font-semibold text-gray-500 block mb-1">
-                    Zinc (grams per {form.reference_output_kg || 50} KG output) — leave blank if not configured
+                    জিংক — <span className="text-blue-700 font-bold">KG</span> per {form.reference_output_kg || 50} KG উৎপাদন
+                    <span className="text-gray-400 font-normal ml-1">(খালি রাখুন = নির্ধারিত নয়)</span>
                   </label>
-                  <input type="number" value={form.zinc_grams}
-                    onChange={e => setForm(f=>({...f,zinc_grams:e.target.value}))}
-                    placeholder="e.g. 1000 for Size 12"
-                    className="w-full border border-gray-300 rounded-xl px-3 py-2 text-sm bg-white focus:outline-none focus:border-blue-500"/>
+                  <div className="relative">
+                    <input type="number" step="0.001" value={form.zinc_kg}
+                      onChange={e => setForm(f=>({...f,zinc_kg:e.target.value}))}
+                      placeholder={`যেমন: Size 12 → 1 KG, Size 16 → 1.7 KG`}
+                      className={`w-full border rounded-xl px-3 py-2 text-sm bg-white focus:outline-none ${
+                        zincSanity === 'error' ? 'border-red-400 focus:border-red-500' :
+                        zincSanity === 'warn'  ? 'border-yellow-400 focus:border-yellow-500' :
+                        'border-gray-300 focus:border-blue-500'
+                      }`}/>
+                    <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-bold text-blue-600">KG</span>
+                  </div>
+                  {/* Sanity warning */}
+                  {zincSanity === 'error' && form.zinc_kg && (
+                    <div className="mt-1 bg-red-50 border border-red-200 rounded-lg px-3 py-2 text-xs text-red-700">
+                      {zincSanityMsg.error}
+                    </div>
+                  )}
+                  {zincSanity === 'warn' && form.zinc_kg && (
+                    <div className="mt-1 bg-yellow-50 border border-yellow-200 rounded-lg px-3 py-2 text-xs text-yellow-800">
+                      {zincSanityMsg.warn}
+                    </div>
+                  )}
+                  {/* Multi-level preview */}
                   {previewZinc && (
-                    <p className="text-xs text-blue-700 mt-1 font-medium">
-                      = {previewZinc} KG per ton of GI output
-                    </p>
+                    <div className="mt-2 bg-white rounded-lg px-3 py-2 space-y-1 text-xs">
+                      <div className="flex justify-between text-gray-600">
+                        <span>{form.reference_output_kg || 50} KG উৎপাদন</span>
+                        <span className="font-semibold">{form.zinc_kg} KG জিংক</span>
+                      </div>
+                      <div className="flex justify-between text-gray-600">
+                        <span>৫০০ KG উৎপাদন</span>
+                        <span className="font-semibold">{(zinc_kg_num / ref_kg_num * 500).toFixed(2)} KG জিংক</span>
+                      </div>
+                      <div className="flex justify-between font-bold text-blue-700 border-t border-blue-100 pt-1">
+                        <span>প্রতি টন (১০০০ KG)</span>
+                        <span>{previewZinc} KG/টন</span>
+                      </div>
+                    </div>
                   )}
                 </div>
               </div>
 
-              {/* Lead */}
+              {/* Lead — input in KG, stored as grams (×1000) */}
               <div className="bg-orange-50 border border-orange-100 rounded-xl p-3 space-y-2">
-                <p className="text-xs font-bold text-orange-700">Lead Standard</p>
+                <p className="text-xs font-bold text-orange-700">সীসা মান (Lead Standard)</p>
                 <div>
                   <label className="text-xs font-semibold text-gray-500 block mb-1">
-                    Lead (grams per {form.reference_output_kg || 50} KG output) — leave blank if not configured
+                    সীসা — <span className="text-orange-700 font-bold">KG</span> per {form.reference_output_kg || 50} KG উৎপাদন
+                    <span className="text-gray-400 font-normal ml-1">(খালি রাখুন = নির্ধারিত নয়)</span>
                   </label>
-                  <input type="number" value={form.lead_grams}
-                    onChange={e => setForm(f=>({...f,lead_grams:e.target.value}))}
-                    placeholder="Leave blank = not configured"
-                    className="w-full border border-gray-300 rounded-xl px-3 py-2 text-sm bg-white focus:outline-none focus:border-blue-500"/>
+                  <div className="relative">
+                    <input type="number" step="0.001" value={form.lead_kg}
+                      onChange={e => setForm(f=>({...f,lead_kg:e.target.value}))}
+                      placeholder="KG লিখুন (না থাকলে খালি)"
+                      className="w-full border border-gray-300 rounded-xl px-3 py-2 text-sm bg-white focus:outline-none focus:border-orange-400"/>
+                    <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-bold text-orange-600">KG</span>
+                  </div>
+                  {form.lead_kg && (
+                    <p className="text-xs text-orange-700 font-medium mt-1">
+                      = {(parseFloat(form.lead_kg)/ref_kg_num*1000).toFixed(2)} KG/টন
+                    </p>
+                  )}
                 </div>
                 <div>
                   <label className="text-xs font-semibold text-gray-500 block mb-1">Lead Accounting Mode</label>
@@ -527,6 +607,25 @@ export default function ConsumptionStandards() {
                       ? 'Recommended default until factory confirms incorporation.'
                       : 'Use only when Lead physically becomes part of the wire weight.'}
                   </p>
+                </div>
+              </div>
+
+              {/* Sala-Chot */}
+              <div className="bg-green-50 border border-green-100 rounded-xl p-3 space-y-2">
+                <p className="text-xs font-bold text-green-700">সালা-চট মান (Sala-Chot Standard)</p>
+                <div>
+                  <label className="text-xs font-semibold text-gray-500 block mb-1">
+                    সালা — গজ (yards) per হন্টর
+                    <span className="text-gray-400 font-normal ml-1">(খালি রাখুন = নির্ধারিত নয়)</span>
+                  </label>
+                  <div className="relative">
+                    <input type="number" step="0.1" value={form.sala_yards_per_hontor}
+                      onChange={e => setForm(f=>({...f,sala_yards_per_hontor:e.target.value}))}
+                      placeholder="যেমন: 1 গজ per হন্টর"
+                      className="w-full border border-gray-300 rounded-xl px-3 py-2 text-sm bg-white focus:outline-none focus:border-green-400"/>
+                    <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-bold text-green-600">গজ</span>
+                  </div>
+                  <p className="text-xs text-gray-400 mt-1">সব সাইজের জন্য মান প্রয়োগ করতে Wire Size = ALL লিখুন</p>
                 </div>
               </div>
 

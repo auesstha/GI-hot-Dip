@@ -415,7 +415,8 @@ export default function CostingHub() {
               { label: 'ক্রয়দর বিশ্লেষণ', path: '/costing/purchase-rates', icon: '📈', color: 'bg-blue-50 text-blue-800' },
               { label: 'সাইজ-ভিত্তিক খরচ', path: '/costing/size-wise', icon: '🔢', color: 'bg-indigo-50 text-indigo-800' },
               { label: 'এলুমিনিয়াম চক্র', path: '/costing/material-cycles', icon: '🔄', color: 'bg-purple-50 text-purple-800' },
-              { label: 'খরচ সিমুলেটর', path: '/costing/simulator', icon: '🧮', color: 'bg-teal-50 text-teal-800' },
+              { label: 'এসিড চক্র', path: '/costing/acid-cycles', icon: '🧪', color: 'bg-teal-50 text-teal-800' },
+              { label: 'খরচ সিমুলেটর', path: '/costing/simulator', icon: '🧮', color: 'bg-cyan-50 text-cyan-800' },
               { label: 'AI খরচ ডাক্তার', path: '/costing/doctor', icon: '🩺', color: 'bg-red-50 text-red-800' },
               { label: 'AI পরামর্শ', path: '/costing/ask-ai', icon: '🤖', color: 'bg-green-50 text-green-800' },
             ].map(item => (

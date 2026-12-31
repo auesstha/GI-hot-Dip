@@ -337,6 +337,17 @@ export default function ProductionEntryBatch() {
         if (inp.productId && (!inp.consumedKg || parseFloat(inp.consumedKg) <= 0)) {
           setError(`আইটেম ${n}: কাঁচামালের পরিমাণ দিন।`); return }
       }
+      // ── Mandatory zinc check: required for all wire EXCEPT Jhar Wire size 10 ──
+      const fp = finishedGoods.find(p => p.id === item.productId)
+      const isExemptFromZinc = fp?.type === 'jhar_wire' && fp?.size === '10'
+      if (!isExemptFromZinc) {
+        if (finalZinc(item) <= 0) {
+          setError(`আইটেম ${n}: জিংক পরিমাণ দিন। (ঝার ওয়্যার সাইজ ১০ ছাড়া সব পণ্যে জিংক বাধ্যতামূলক।)`); return
+        }
+        if (!item.zincMaterialId) {
+          setError(`আইটেম ${n}: জিংক উপকরণ বাছাই করুন।`); return
+        }
+      }
     }
 
     setSaving(true)
@@ -431,7 +442,9 @@ export default function ProductionEntryBatch() {
     const changePct  = inputTotal > 0 ? (netChange / inputTotal) * 100 : 0
     const isGain     = netChange >= 0
     const finProd    = finishedGoods.find(p => p.id === item.productId)
-    const isJhar     = finProd?.type === 'jhar_wire'
+    // Jhar Wire size 10 is the ONLY product exempt from mandatory zinc
+    const isJharWire10 = finProd?.type === 'jhar_wire' && finProd?.size === '10'
+    const isJhar       = isJharWire10  // alias: only size-10 jhar hides zinc
     const std        = item.standard
     const hontorN    = parseInt(item.hontor) || 0
     const hontorW    = parseFloat(item.hontorWeight) || 50
@@ -496,7 +509,9 @@ export default function ProductionEntryBatch() {
                       মান v{std.version} — সাইজ {std.wire_size}
                     </span>
                     <span className="text-gray-400">
-                      জিংক: {std.zinc_grams !== null ? `${std.zinc_grams}g/${std.reference_output_kg}KG` : 'নির্ধারিত নয়'}
+                      জিংক: {std.zinc_grams !== null
+                        ? `${(std.zinc_grams/1000).toFixed(3)} KG/${std.reference_output_kg}KG`
+                        : 'নির্ধারিত নয়'}
                     </span>
                   </div>
                 ) : (
@@ -613,7 +628,7 @@ export default function ProductionEntryBatch() {
               </div>
             </div>
 
-            {/* ── Zinc — hidden for Jhar wire (zinc not used; only lead) ── */}
+            {/* ── Zinc — hidden ONLY for Jhar Wire size 10 (spec §12) ── */}
             {!isJhar && (() => {
               const hasStd = std !== null && std.zinc_grams !== null
               const isAutoMode = item.zincMode === 'auto'
@@ -625,7 +640,7 @@ export default function ProductionEntryBatch() {
                 <div className="bg-indigo-50 border border-indigo-100 rounded-xl p-3 space-y-2">
                   {/* Header row */}
                   <div className="flex items-center justify-between">
-                    <p className="text-[11px] font-bold text-indigo-700">জিংক</p>
+                    <p className="text-[11px] font-bold text-indigo-700">জিংক <span className="text-red-500">*</span></p>
                     <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${
                       hasStd && isAutoMode
                         ? 'bg-green-100 text-green-700'
@@ -644,7 +659,7 @@ export default function ProductionEntryBatch() {
                       </div>
                       <div className="flex justify-between text-gray-500">
                         <span>মান (সাইজ {std!.wire_size})</span>
-                        <span>{std!.zinc_grams}g / {std!.reference_output_kg} KG</span>
+                        <span>{(std!.zinc_grams!/1000).toFixed(3)} KG / {std!.reference_output_kg} KG</span>
                       </div>
                       <div className="flex justify-between font-semibold text-indigo-700 border-t border-indigo-100 pt-1">
                         <span>হিসাব করা জিংক</span>
@@ -718,8 +733,9 @@ export default function ProductionEntryBatch() {
                   {/* Material selector */}
                   <select value={item.zincMaterialId}
                     onChange={e => updateItem(item._key, { zincMaterialId: e.target.value })}
-                    className="w-full border border-indigo-200 rounded-lg px-2 py-1.5 text-xs bg-white focus:outline-none">
-                    <option value="">— জিংক উপকরণ (ঐচ্ছিক) —</option>
+                    className={`w-full border rounded-lg px-2 py-1.5 text-xs bg-white focus:outline-none ${
+                      !item.zincMaterialId ? 'border-red-300' : 'border-indigo-200'}`}>
+                    <option value="">— জিংক উপকরণ বাছাই করুন * —</option>
                     {zincMaterials.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
                   </select>
 
