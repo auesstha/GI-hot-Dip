@@ -171,6 +171,8 @@ export default function NewReading() {
     setSaving(true)
     setError('')
     try {
+      const { data: { user } } = await supabase.auth.getUser()
+      if (!user) throw new Error('লগইন করুন')
       const timeStr = readingTime || '00:00'
       const payload: Record<string, unknown> = {
         meter_id: meterId,
@@ -190,6 +192,7 @@ export default function NewReading() {
         consumption_since_prev_t2:
           prevReading != null ? v182 - prevReading.reg_1_8_2 : null,
         verified: false,
+        created_by: user.id,
       }
 
       const { error: insertErr } = await supabase
