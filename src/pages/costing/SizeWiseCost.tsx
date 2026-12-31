@@ -257,7 +257,7 @@ export default function SizeWiseCost() {
                         {row.zincStandardGrams > 0 && (
                           <>
                             <tr className="border-t border-gray-100">
-                              <td className="text-gray-400 py-0.5 pt-1">মানসম্পন্ন জিংক ({row.zincStandardGrams}g/50KG)</td>
+                              <td className="text-gray-400 py-0.5 pt-1">মানসম্পন্ন জিংক ({(row.zincStandardGrams / row.zincStandardRefKg).toFixed(1)} KG/টন)</td>
                               <td className="text-right text-gray-500">{fmtBDT(row.zincStandardCost)}</td>
                             </tr>
                             <tr>

@@ -169,6 +169,7 @@ export interface SizeWiseCostRow {
   zincRateSource: string
   zincCost: number
   zincStandardGrams: number
+  zincStandardRefKg: number
   zincStandardCost: number
   leadKg: number
   leadCost: number
@@ -212,6 +213,7 @@ export async function fetchSizeWiseCost(
     zincRateSource: r.zinc_rate_source ?? 'missing',
     zincCost: Number(r.zinc_cost ?? 0),
     zincStandardGrams: Number(r.zinc_standard_grams ?? 0),
+    zincStandardRefKg: Number(r.zinc_standard_ref_kg ?? 50),
     zincStandardCost: Number(r.zinc_standard_cost ?? 0),
     leadKg: Number(r.lead_kg ?? 0),
     leadCost: Number(r.lead_cost ?? 0),

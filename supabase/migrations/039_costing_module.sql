@@ -808,3 +808,142 @@ GRANT EXECUTE ON FUNCTION rpc_size_wise_production_cost(date, date)    TO authen
 GRANT EXECUTE ON FUNCTION rpc_weekly_labour_cost(date, date)           TO authenticated;
 GRANT EXECUTE ON FUNCTION rpc_weekly_expenses_by_category(date, date)  TO authenticated;
 GRANT EXECUTE ON FUNCTION rpc_cost_doctor_alerts(date, date)           TO authenticated;
+
+-- =============================================================================
+-- FIX: Add zinc_standard_ref_kg to rpc_size_wise_production_cost return.
+-- Run this block in Supabase SQL editor.
+-- =============================================================================
+CREATE OR REPLACE FUNCTION rpc_size_wise_production_cost(
+  p_week_start date,
+  p_week_end   date
+)
+RETURNS TABLE (
+  wire_size             text,
+  product_id            uuid,
+  product_name          text,
+  output_kg             numeric,
+  bw_consumed_kg        numeric,
+  bw_purchase_rate      numeric,
+  bw_rate_source        text,
+  bw_cost               numeric,
+  zinc_kg               numeric,
+  zinc_purchase_rate    numeric,
+  zinc_rate_source      text,
+  zinc_cost             numeric,
+  zinc_standard_grams   numeric,
+  zinc_standard_ref_kg  numeric,
+  zinc_standard_cost    numeric,
+  lead_kg               numeric,
+  lead_cost             numeric,
+  sala_yards            numeric,
+  sala_cost             numeric,
+  scrap_kg              numeric,
+  bundle_count          integer
+)
+LANGUAGE sql STABLE SECURITY DEFINER AS $$
+  WITH
+  prod AS (
+    SELECT
+      p.size                              AS wire_size,
+      pd.product_id,
+      pd.product_name,
+      SUM(pd.output_kg)                   AS output_kg,
+      SUM(pd.bw_used_kg)                  AS bw_consumed_kg,
+      SUM(pd.zinc_kg)                     AS zinc_kg,
+      SUM(pd.lead_kg)                     AS lead_kg,
+      0::numeric                          AS sala_yards,
+      SUM(pd.scrap_kg)                    AS scrap_kg,
+      SUM(pd.bundle_count)::integer       AS bundle_count
+    FROM v_production_log pd
+    JOIN products p ON p.id = pd.product_id
+    WHERE pd.entry_date BETWEEN p_week_start AND p_week_end
+      AND p.type IN ('gi_wire','jhar_wire')
+    GROUP BY p.size, pd.product_id, pd.product_name
+  ),
+  bw_rates AS (
+    SELECT p.size,
+      SUM(t.qty_in_kg * COALESCE(t.rate,0)) / NULLIF(SUM(t.qty_in_kg),0) AS rate,
+      'week_purchase'::text AS source
+    FROM transactions t
+    JOIN products p ON p.id = t.product_id
+    WHERE t.entry_type IN ('purchase','material_purchase')
+      AND t.is_deleted = false AND t.qty_in_kg > 0 AND t.rate > 0
+      AND p.type IN ('black_wire','black_wire_pora')
+      AND t.entry_date BETWEEN p_week_start AND p_week_end
+    GROUP BY p.size
+  ),
+  zinc_rates AS (
+    SELECT SUM(t.qty_in_kg * COALESCE(t.rate,0)) / NULLIF(SUM(t.qty_in_kg),0) AS rate,
+      'week_purchase'::text AS source
+    FROM transactions t
+    JOIN materials m ON m.id = t.material_id
+    WHERE t.entry_type IN ('purchase','material_purchase')
+      AND t.is_deleted = false AND t.qty_in_kg > 0 AND t.rate > 0
+      AND (LOWER(m.name) LIKE '%zinc%' OR LOWER(m.name) LIKE '%জিংক%' OR LOWER(m.name) LIKE '%জিঙ্ক%')
+      AND t.entry_date BETWEEN p_week_start AND p_week_end
+  ),
+  lead_rates AS (
+    SELECT SUM(t.qty_in_kg * COALESCE(t.rate,0)) / NULLIF(SUM(t.qty_in_kg),0) AS rate
+    FROM transactions t
+    JOIN materials m ON m.id = t.material_id
+    WHERE t.entry_type IN ('purchase','material_purchase')
+      AND t.is_deleted = false AND t.qty_in_kg > 0 AND t.rate > 0
+      AND (LOWER(m.name) LIKE '%lead%' OR LOWER(m.name) LIKE '%সীসা%')
+      AND t.entry_date BETWEEN p_week_start AND p_week_end
+  ),
+  sala_rates AS (
+    SELECT SUM(t.qty_in_kg * COALESCE(t.rate,0)) / NULLIF(SUM(t.qty_in_kg),0) AS rate
+    FROM transactions t
+    JOIN materials m ON m.id = t.material_id
+    WHERE t.entry_type IN ('purchase','material_purchase')
+      AND t.is_deleted = false AND t.qty_in_kg > 0 AND t.rate > 0
+      AND (LOWER(m.name) LIKE '%sala%' OR LOWER(m.name) LIKE '%সালা%' OR LOWER(m.name) LIKE '%cloth%')
+      AND t.entry_date BETWEEN p_week_start AND p_week_end
+  ),
+  zinc_std AS (
+    SELECT DISTINCT ON (wire_size)
+      wire_size, zinc_grams, reference_output_kg
+    FROM consumption_standards
+    WHERE status = 'approved' AND zinc_grams IS NOT NULL
+      AND effective_from <= p_week_end
+      AND (effective_to IS NULL OR effective_to >= p_week_start)
+    ORDER BY wire_size, effective_from DESC
+  )
+  SELECT
+    pr.wire_size, pr.product_id, pr.product_name, pr.output_kg,
+    pr.bw_consumed_kg,
+    COALESCE(bwr.rate,
+      (SELECT SUM(t.qty_in_kg * COALESCE(t.rate,0)) / NULLIF(SUM(t.qty_in_kg),0)
+       FROM transactions t JOIN products p2 ON p2.id = t.product_id
+       WHERE t.entry_type IN ('purchase','material_purchase') AND t.is_deleted = false
+         AND t.qty_in_kg > 0 AND t.rate > 0
+         AND p2.type IN ('black_wire','black_wire_pora')
+         AND t.entry_date BETWEEN p_week_start AND p_week_end)
+    )                               AS bw_purchase_rate,
+    COALESCE(bwr.source, 'missing') AS bw_rate_source,
+    pr.bw_consumed_kg * COALESCE(bwr.rate, 0) AS bw_cost,
+    pr.zinc_kg,
+    COALESCE(zr.rate, 0)            AS zinc_purchase_rate,
+    COALESCE(zr.source, 'missing')  AS zinc_rate_source,
+    pr.zinc_kg * COALESCE(zr.rate, 0) AS zinc_cost,
+    COALESCE(zs.zinc_grams, 0)      AS zinc_standard_grams,
+    COALESCE(zs.reference_output_kg, 50) AS zinc_standard_ref_kg,
+    CASE WHEN COALESCE(zs.reference_output_kg,0) > 0 THEN
+      (pr.output_kg / zs.reference_output_kg) * (COALESCE(zs.zinc_grams,0)/1000.0) * COALESCE(zr.rate,0)
+    ELSE 0 END                      AS zinc_standard_cost,
+    pr.lead_kg,
+    pr.lead_kg * COALESCE(lr.rate, 0) AS lead_cost,
+    pr.sala_yards,
+    pr.sala_yards * COALESCE(sr.rate, 0) AS sala_cost,
+    pr.scrap_kg,
+    pr.bundle_count
+  FROM prod pr
+  LEFT JOIN bw_rates bwr ON bwr.size = pr.wire_size
+  LEFT JOIN zinc_rates zr ON true
+  LEFT JOIN lead_rates lr ON true
+  LEFT JOIN sala_rates sr ON true
+  LEFT JOIN zinc_std zs ON zs.wire_size = pr.wire_size
+  ORDER BY pr.wire_size;
+$$;
+
+GRANT EXECUTE ON FUNCTION rpc_size_wise_production_cost(date, date) TO authenticated;

@@ -457,11 +457,11 @@ INSERT INTO consumption_standards
   (wire_size, reference_output_kg, zinc_grams, lead_grams,
    sala_yards_per_hontor, status, change_reason, effective_from, review_interval)
 VALUES
-  ('8',  50, 500,  NULL, 1, 'approved', 'সঠিক মান — FIX 2', '2026-01-01', '6_months'),
-  ('10', 50, 700,  NULL, 1, 'approved', 'সঠিক মান — FIX 2', '2026-01-01', '6_months'),
-  ('12', 50, 1000, NULL, 1, 'approved', 'সঠিক মান — FIX 2', '2026-01-01', '6_months'),
-  ('14', 50, 1400, NULL, 1, 'approved', 'সঠিক মান — FIX 2', '2026-01-01', '6_months'),
-  ('16', 50, 1700, NULL, 1, 'approved', 'সঠিক মান — FIX 2', '2026-01-01', '6_months')
+  ('8',  1000, 15000, NULL, 1, 'approved', 'সঠিক মান — FIX 2', '2026-01-01', '6_months'),
+  ('10', 1000, 18000, NULL, 1, 'approved', 'সঠিক মান — FIX 2', '2026-01-01', '6_months'),
+  ('12', 1000, 19000, NULL, 1, 'approved', 'সঠিক মান — FIX 2', '2026-01-01', '6_months'),
+  ('14', 1000, 23000, NULL, 1, 'approved', 'সঠিক মান — FIX 2', '2026-01-01', '6_months'),
+  ('16', 1000, 30000, NULL, 1, 'approved', 'সঠিক মান — FIX 2', '2026-01-01', '6_months')
 ON CONFLICT DO NOTHING;
 
 -- Recompute production_items.zinc_kg with corrected standards
