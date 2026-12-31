@@ -947,3 +947,123 @@ LANGUAGE sql STABLE SECURITY DEFINER AS $$
 $$;
 
 GRANT EXECUTE ON FUNCTION rpc_size_wise_production_cost(date, date) TO authenticated;
+
+-- ── FIX: rpc_weekly_labour_cost — read from daily_attendance + attendance_weekly ─
+-- Replaces the old version that only read attendance_weekly (which is often empty).
+-- Strategy: use daily_attendance (individual rows) when available; fall back to
+-- attendance_weekly (aggregate) for workers not in daily_attendance for that week.
+DROP FUNCTION IF EXISTS rpc_weekly_labour_cost(date, date) CASCADE;
+
+CREATE OR REPLACE FUNCTION rpc_weekly_labour_cost(
+  p_week_start date,
+  p_week_end   date
+)
+RETURNS TABLE (
+  total_earned  numeric,
+  total_paid    numeric,
+  worker_count  bigint,
+  overtime_cost numeric,
+  advance_given numeric
+)
+LANGUAGE sql STABLE SECURITY DEFINER AS $$
+  WITH
+
+  -- Daily attendance in the week: count present days per worker
+  daily_agg AS (
+    SELECT
+      da.worker_id,
+      COUNT(*) FILTER (WHERE da.is_present = true)        AS days_worked,
+      COALESCE(SUM(da.overtime_minutes) FILTER (WHERE da.is_present = true), 0) AS total_ot_minutes
+    FROM daily_attendance da
+    WHERE da.attendance_date BETWEEN p_week_start AND p_week_end
+    GROUP BY da.worker_id
+  ),
+
+  -- attendance_weekly aggregate (old system)
+  weekly_agg AS (
+    SELECT
+      aw.worker_id,
+      aw.days_worked,
+      aw.friday_extra_days,
+      aw.bonus
+    FROM attendance_weekly aw
+    WHERE aw.week_start = p_week_start
+  ),
+
+  -- Merge: prefer daily_attendance; fall back to attendance_weekly
+  merged AS (
+    SELECT
+      COALESCE(da.worker_id, wa.worker_id)              AS worker_id,
+      COALESCE(da.days_worked, wa.days_worked, 0)       AS days_worked,
+      COALESCE(da.total_ot_minutes, 0)                  AS total_ot_minutes,
+      COALESCE(wa.friday_extra_days, 0)                 AS friday_extra_days,
+      COALESCE(wa.bonus, 0)                             AS bonus
+    FROM daily_agg da
+    FULL OUTER JOIN weekly_agg wa ON wa.worker_id = da.worker_id
+  ),
+
+  -- Compute earned wage per worker using latest salary_history
+  earned AS (
+    SELECT
+      m.worker_id,
+      m.days_worked,
+      m.total_ot_minutes,
+      m.friday_extra_days,
+      m.bonus,
+      COALESCE((
+        SELECT sh.salary / NULLIF(sh.work_days_per_week, 0)
+        FROM salary_history sh
+        WHERE sh.worker_id = m.worker_id
+          AND sh.effective_from <= p_week_end
+        ORDER BY sh.effective_from DESC
+        LIMIT 1
+      ), 0) AS daily_rate,
+      COALESCE((
+        SELECT sh.overtime_rate_multiplier
+        FROM salary_history sh
+        WHERE sh.worker_id = m.worker_id
+          AND sh.effective_from <= p_week_end
+        ORDER BY sh.effective_from DESC
+        LIMIT 1
+      ), 1.0) AS ot_multiplier
+    FROM merged m
+    JOIN workers w ON w.id = m.worker_id
+    WHERE w.pay_type = 'weekly'
+  )
+
+  SELECT
+    -- Regular earned wages
+    COALESCE(SUM(
+      e.days_worked * e.daily_rate + e.bonus
+    ), 0)                                                 AS total_earned,
+
+    -- Cash paid via cashbook
+    (SELECT COALESCE(SUM(COALESCE(amount_input, 0)), 0)
+     FROM transactions
+     WHERE entry_type = 'wage_payment'
+       AND is_deleted = false
+       AND entry_date BETWEEN p_week_start AND p_week_end
+    )                                                     AS total_paid,
+
+    COUNT(DISTINCT e.worker_id)                           AS worker_count,
+
+    -- Overtime: OT minutes from daily_attendance + friday_extra_days from attendance_weekly
+    COALESCE(SUM(
+      -- OT minutes (daily_attendance)
+      (e.total_ot_minutes / 60.0) * e.daily_rate * e.ot_multiplier
+      -- Friday extra days (attendance_weekly legacy)
+      + e.friday_extra_days * e.daily_rate
+    ), 0)                                                 AS overtime_cost,
+
+    -- Worker advances
+    (SELECT COALESCE(SUM(COALESCE(amount_input, 0)), 0)
+     FROM transactions
+     WHERE entry_type = 'worker_advance'
+       AND is_deleted = false
+       AND entry_date BETWEEN p_week_start AND p_week_end
+    )                                                     AS advance_given
+
+  FROM earned e;
+$$;
+
+GRANT EXECUTE ON FUNCTION rpc_weekly_labour_cost(date, date) TO authenticated;
