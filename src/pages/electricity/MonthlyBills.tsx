@@ -6,20 +6,23 @@ interface Bill {
   id: string
   bill_month: string
   meter_id: string
-  reading_start_id: string | null
-  reading_end_id: string | null
-  kwh_total: number
-  kwh_t1: number
-  kwh_t2: number
-  rate_t1: number
-  rate_t2: number
-  amount_before_vat: number
+  start_reading_id: string | null
+  end_reading_id: string | null
+  total_kwh: number
+  t1_kwh: number
+  t2_kwh: number
+  t1_rate: number | null
+  t2_rate: number | null
+  t1_amount: number
+  t2_amount: number
+  subtotal: number
   vat_amount: number
-  total_amount: number
+  total_bill: number
+  final_bill: number
   status: string
   approved_by: string | null
   approved_at: string | null
-  transaction_id: string | null
+  cashbook_txn_id: string | null
   notes: string | null
   created_at: string
 }
@@ -28,13 +31,13 @@ interface ReadingOption {
   id: string
   reading_date: string
   reading_time: string | null
-  obis_1_8_0: number
+  reg_1_8_0: number
 }
 
 interface ActiveTariff {
   id: string
-  name: string
-  type: string
+  tariff_name: string
+  tariff_type: string
   rate_per_kwh: number
   vat_pct: number
 }
@@ -128,6 +131,7 @@ export default function MonthlyBills() {
       setMeterId(meterData.id)
 
       await fetchBills(meterData.id)
+
       await fetchReadingsForForm(meterData.id)
       await fetchActiveTariffs()
     } catch (err: unknown) {
@@ -139,7 +143,7 @@ export default function MonthlyBills() {
 
   async function fetchBills(mId: string) {
     const { data, error: billErr } = await supabase
-      .from('electricity_bills')
+      .from('electricity_monthly_bills')
       .select('*')
       .eq('meter_id', mId)
       .order('bill_month', { ascending: false })
@@ -151,7 +155,7 @@ export default function MonthlyBills() {
   async function fetchReadingsForForm(mId: string) {
     const { data } = await supabase
       .from('electricity_readings')
-      .select('id, reading_date, reading_time, obis_1_8_0')
+      .select('id, reading_date, reading_time, reg_1_8_0')
       .eq('meter_id', mId)
       .order('reading_date', { ascending: false })
       .order('reading_time', { ascending: false })
@@ -163,7 +167,7 @@ export default function MonthlyBills() {
   async function fetchActiveTariffs() {
     const { data } = await supabase
       .from('electricity_tariffs')
-      .select('id, name, type, rate_per_kwh, vat_pct')
+      .select('id, tariff_name, tariff_type, rate_per_kwh, vat_pct')
       .eq('status', 'active')
 
     setActiveTariffs(data || [])
@@ -175,12 +179,12 @@ export default function MonthlyBills() {
 
   const computedKwh =
     startReading && endReading
-      ? endReading.obis_1_8_0 - startReading.obis_1_8_0
+      ? endReading.reg_1_8_0 - startReading.reg_1_8_0
       : null
 
-  const peakTariff = activeTariffs.find((t) => t.type === 'peak')
-  const offPeakTariff = activeTariffs.find((t) => t.type === 'off_peak')
-  const flatTariff = activeTariffs.find((t) => t.type === 'flat')
+  const peakTariff = activeTariffs.find((t) => t.tariff_type === 'peak')
+  const offPeakTariff = activeTariffs.find((t) => t.tariff_type === 'off_peak')
+  const flatTariff = activeTariffs.find((t) => t.tariff_type === 'flat')
   const effectiveTariff = peakTariff || flatTariff || activeTariffs[0]
 
   async function handleCreateBill(e: React.FormEvent) {
@@ -195,12 +199,12 @@ export default function MonthlyBills() {
       setCreateError('রিডিং তথ্য পাওয়া যায়নি')
       return
     }
-    if (endReading.obis_1_8_0 <= startReading.obis_1_8_0) {
+    if (endReading.reg_1_8_0 <= startReading.reg_1_8_0) {
       setCreateError('শেষ রিডিং শুরু রিডিং থেকে বেশি হতে হবে')
       return
     }
 
-    const kwhTotal = endReading.obis_1_8_0 - startReading.obis_1_8_0
+    const kwhTotal = endReading.reg_1_8_0 - startReading.reg_1_8_0
     const rateT1 = peakTariff?.rate_per_kwh ?? effectiveTariff?.rate_per_kwh ?? 0
     const rateT2 = offPeakTariff?.rate_per_kwh ?? rateT1
     const vatPct = effectiveTariff?.vat_pct ?? 15
@@ -211,20 +215,23 @@ export default function MonthlyBills() {
     setCreating(true)
     try {
       const { error: insertErr } = await supabase
-        .from('electricity_bills')
+        .from('electricity_monthly_bills')
         .insert({
           meter_id: meterId,
           bill_month: createMonth + '-01',
-          reading_start_id: startReadingId,
-          reading_end_id: endReadingId,
-          kwh_total: kwhTotal,
-          kwh_t1: kwhTotal,
-          kwh_t2: 0,
-          rate_t1: rateT1,
-          rate_t2: rateT2,
-          amount_before_vat: amountBeforeVat,
+          start_reading_id: startReadingId,
+          end_reading_id: endReadingId,
+          total_kwh: kwhTotal,
+          t1_kwh: kwhTotal,
+          t2_kwh: 0,
+          t1_rate: rateT1,
+          t2_rate: rateT2,
+          t1_amount: amountBeforeVat,
+          t2_amount: 0,
+          subtotal: amountBeforeVat,
           vat_amount: vatAmount,
-          total_amount: totalAmount,
+          total_bill: totalAmount,
+          final_bill: totalAmount,
           status: 'draft',
         })
 
@@ -248,7 +255,7 @@ export default function MonthlyBills() {
       try {
         const { data: { user } } = await supabase.auth.getUser()
         const { error: updateErr } = await supabase
-          .from('electricity_bills')
+          .from('electricity_monthly_bills')
           .update({
             status: 'approved',
             approved_by: user?.id ?? null,
@@ -340,7 +347,7 @@ export default function MonthlyBills() {
                   <option value="">নির্বাচন করুন</option>
                   {readings.map((r) => (
                     <option key={r.id} value={r.id}>
-                      {r.reading_date} — {r.obis_1_8_0.toFixed(1)} kWh
+                      {r.reading_date} — {r.reg_1_8_0.toFixed(1)} kWh
                     </option>
                   ))}
                 </select>
@@ -359,7 +366,7 @@ export default function MonthlyBills() {
                   <option value="">নির্বাচন করুন</option>
                   {readings.map((r) => (
                     <option key={r.id} value={r.id}>
-                      {r.reading_date} — {r.obis_1_8_0.toFixed(1)} kWh
+                      {r.reading_date} — {r.reg_1_8_0.toFixed(1)} kWh
                     </option>
                   ))}
                 </select>
@@ -432,13 +439,13 @@ export default function MonthlyBills() {
                           {formatMonthLabel(bill.bill_month.substring(0, 7))}
                         </p>
                         <p className="text-xs text-gray-500 mt-0.5">
-                          {bill.kwh_total.toFixed(1)} kWh
+                          {bill.total_kwh.toFixed(1)} kWh
                         </p>
                       </div>
                       <div className="flex items-center gap-2">
                         <div className="text-right">
                           <p className="font-bold text-gray-800">
-                            ৳{bill.total_amount.toFixed(0)}
+                            ৳{bill.final_bill.toFixed(0)}
                           </p>
                         </div>
                         <span
@@ -463,19 +470,19 @@ export default function MonthlyBills() {
                           <div className="bg-white rounded-lg p-2 text-center">
                             <p className="text-xs text-gray-500">মোট</p>
                             <p className="font-bold text-gray-800 text-sm">
-                              {bill.kwh_total.toFixed(1)}
+                              {bill.total_kwh.toFixed(1)}
                             </p>
                           </div>
                           <div className="bg-blue-50 rounded-lg p-2 text-center">
                             <p className="text-xs text-blue-500">T1 পিক</p>
                             <p className="font-bold text-blue-700 text-sm">
-                              {bill.kwh_t1.toFixed(1)}
+                              {bill.t1_kwh.toFixed(1)}
                             </p>
                           </div>
                           <div className="bg-indigo-50 rounded-lg p-2 text-center">
                             <p className="text-xs text-indigo-500">T2 অফ-পিক</p>
                             <p className="font-bold text-indigo-700 text-sm">
-                              {bill.kwh_t2.toFixed(1)}
+                              {bill.t2_kwh.toFixed(1)}
                             </p>
                           </div>
                         </div>
@@ -487,25 +494,25 @@ export default function MonthlyBills() {
                         <div className="space-y-1 text-xs">
                           <div className="flex justify-between">
                             <span className="text-gray-600">
-                              T1: {bill.kwh_t1.toFixed(1)} kWh × ৳{bill.rate_t1.toFixed(4)}
+                              T1: {bill.t1_kwh.toFixed(1)} kWh × ৳{(bill.t1_rate ?? 0).toFixed(4)}
                             </span>
                             <span className="font-medium">
-                              ৳{(bill.kwh_t1 * bill.rate_t1).toFixed(0)}
+                              ৳{bill.t1_amount.toFixed(0)}
                             </span>
                           </div>
-                          {bill.kwh_t2 > 0 && (
+                          {bill.t2_kwh > 0 && (
                             <div className="flex justify-between">
                               <span className="text-gray-600">
-                                T2: {bill.kwh_t2.toFixed(1)} kWh × ৳{bill.rate_t2.toFixed(4)}
+                                T2: {bill.t2_kwh.toFixed(1)} kWh × ৳{(bill.t2_rate ?? 0).toFixed(4)}
                               </span>
                               <span className="font-medium">
-                                ৳{(bill.kwh_t2 * bill.rate_t2).toFixed(0)}
+                                ৳{bill.t2_amount.toFixed(0)}
                               </span>
                             </div>
                           )}
                           <div className="flex justify-between pt-1 border-t border-gray-100">
                             <span className="text-gray-600">VAT আগে</span>
-                            <span className="font-medium">৳{bill.amount_before_vat.toFixed(0)}</span>
+                            <span className="font-medium">৳{bill.subtotal.toFixed(0)}</span>
                           </div>
                           <div className="flex justify-between">
                             <span className="text-gray-600">VAT</span>
@@ -513,19 +520,19 @@ export default function MonthlyBills() {
                           </div>
                           <div className="flex justify-between pt-1 border-t border-gray-200 font-bold text-gray-800">
                             <span>মোট</span>
-                            <span>৳{bill.total_amount.toFixed(0)}</span>
+                            <span>৳{bill.final_bill.toFixed(0)}</span>
                           </div>
                         </div>
                       </div>
 
                       {/* Transaction link */}
-                      {bill.transaction_id && (
+                      {bill.cashbook_txn_id && (
                         <div className="bg-green-50 border border-green-200 rounded-lg p-3">
                           <p className="text-xs text-green-700 font-medium">
                             ক্যাশবুকে এন্ট্রি আছে
                           </p>
                           <p className="text-xs text-green-600 mt-0.5">
-                            Txn ID: {bill.transaction_id.substring(0, 8)}...
+                            Txn ID: {bill.cashbook_txn_id.substring(0, 8)}...
                           </p>
                         </div>
                       )}

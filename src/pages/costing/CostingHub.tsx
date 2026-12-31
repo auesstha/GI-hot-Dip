@@ -420,6 +420,8 @@ export default function CostingHub() {
               { label: 'খরচ সিমুলেটর', path: '/costing/simulator', icon: '🧮', color: 'bg-cyan-50 text-cyan-800' },
               { label: 'AI খরচ ডাক্তার', path: '/costing/doctor', icon: '🩺', color: 'bg-red-50 text-red-800' },
               { label: 'AI পরামর্শ', path: '/costing/ask-ai', icon: '🤖', color: 'bg-green-50 text-green-800' },
+              { label: 'খরচ যাচাই কেন্দ্র', path: '/costing/completeness', icon: '✅', color: 'bg-emerald-50 text-emerald-800' },
+              { label: 'যুক্ত হয়নি', path: '/costing/unmapped', icon: '⚠️', color: 'bg-orange-50 text-orange-800' },
             ].map(item => (
               <button
                 key={item.path}

@@ -180,14 +180,18 @@ export interface SizeWiseCostRow {
   // Computed on frontend
   labourCost: number
   electricityCost: number
+  electricitySource: string
   rentCost: number
   transportCost: number
   adminCost: number
-  otherCost: number
+  otherCost: number          // maintenance/repairs
+  acidCost: number           // from acid cycle allocations
+  acidIsProvisional: boolean
   manufacturingCost: number
   fullyLoadedCost: number
   costPerKg: number
   fullyLoadedPerKg: number
+  costStatus: 'complete' | 'partial' | 'minimal'
 }
 
 export async function fetchSizeWiseCost(
@@ -224,14 +228,18 @@ export async function fetchSizeWiseCost(
     // Overhead: computed by caller after fetching totals
     labourCost: 0,
     electricityCost: 0,
+    electricitySource: '',
     rentCost: 0,
     transportCost: 0,
     adminCost: 0,
     otherCost: 0,
+    acidCost: 0,
+    acidIsProvisional: false,
     manufacturingCost: 0,
     fullyLoadedCost: 0,
     costPerKg: 0,
     fullyLoadedPerKg: 0,
+    costStatus: 'minimal' as const,
   }))
 }
 
@@ -390,6 +398,171 @@ export async function fetchAluminiumCycles(materialId: string): Promise<Aluminiu
     eligibleProductionKg: r.eligible_production_kg ? Number(r.eligible_production_kg) : undefined,
     costPerKg: r.cost_per_kg ? Number(r.cost_per_kg) : undefined,
     status: r.status ?? 'active',
+    notes: r.notes,
+  }))
+}
+
+// ── Acid Cost By Size ─────────────────────────────────────────────────────────
+export interface AcidCostBySizeRow {
+  wireSize: string
+  acidCost: number
+  isProvisional: boolean
+  cycleCount: number
+}
+
+export async function fetchAcidCostBySize(
+  weekStart: string,
+  weekEnd: string
+): Promise<AcidCostBySizeRow[]> {
+  const { data, error } = await supabase.rpc('rpc_weekly_acid_cost_by_size', {
+    p_week_start: weekStart,
+    p_week_end: weekEnd,
+  })
+  if (error) throw error
+  return (data ?? []).map((r: any) => ({
+    wireSize: r.wire_size ?? '',
+    acidCost: Number(r.acid_cost ?? 0),
+    isProvisional: Boolean(r.is_provisional),
+    cycleCount: Number(r.cycle_count ?? 0),
+  }))
+}
+
+// ── Electricity Weekly Cost (with fallback) ───────────────────────────────────
+export interface ElectricityWeeklyResult {
+  totalAmount: number
+  totalKwh: number
+  source: 'electricity_module' | 'cashbook_utilities' | 'missing'
+}
+
+export async function fetchElectricityWeekly(
+  weekStart: string,
+  weekEnd: string
+): Promise<ElectricityWeeklyResult> {
+  const { data, error } = await supabase.rpc('rpc_electricity_weekly_with_fallback', {
+    p_week_start: weekStart,
+    p_week_end: weekEnd,
+  })
+  if (error) throw error
+  const r = (data ?? [])[0] ?? {}
+  return {
+    totalAmount: Number(r.total_amount ?? 0),
+    totalKwh: Number(r.total_kwh ?? 0),
+    source: (r.source ?? 'missing') as ElectricityWeeklyResult['source'],
+  }
+}
+
+// ── Cost Completeness ─────────────────────────────────────────────────────────
+export interface CostCompletenessItem {
+  component: string
+  componentBn: string
+  status: 'ok' | 'missing' | 'estimated' | 'pending'
+  amount: number
+  source: string
+  noteBn: string
+}
+
+export async function fetchCostCompleteness(
+  weekStart: string,
+  weekEnd: string
+): Promise<CostCompletenessItem[]> {
+  const { data, error } = await supabase.rpc('rpc_cost_completeness', {
+    p_week_start: weekStart,
+    p_week_end: weekEnd,
+  })
+  if (error) throw error
+  return (data ?? []).map((r: any) => ({
+    component: r.component ?? '',
+    componentBn: r.component_bn ?? '',
+    status: (r.status ?? 'missing') as CostCompletenessItem['status'],
+    amount: Number(r.amount ?? 0),
+    source: r.source ?? '',
+    noteBn: r.note_bn ?? '',
+  }))
+}
+
+// ── Unmapped Expenses ─────────────────────────────────────────────────────────
+export interface UnmappedExpenseRow {
+  txnId: string
+  txnNo: string
+  entryDate: string
+  partyName: string
+  expenseName: string
+  plGroup: string
+  amount: number
+  hasClassification: boolean
+  costingCategory: string
+  suggestedCategory: string
+}
+
+export async function fetchUnmappedExpenses(
+  weekStart: string,
+  weekEnd: string
+): Promise<UnmappedExpenseRow[]> {
+  const { data, error } = await supabase.rpc('rpc_unmapped_expenses', {
+    p_week_start: weekStart,
+    p_week_end: weekEnd,
+  })
+  if (error) throw error
+  return (data ?? []).map((r: any) => ({
+    txnId: r.txn_id ?? '',
+    txnNo: r.txn_no ?? '',
+    entryDate: r.entry_date ?? '',
+    partyName: r.party_name ?? '—',
+    expenseName: r.expense_name ?? '—',
+    plGroup: r.pl_group ?? '',
+    amount: Number(r.amount ?? 0),
+    hasClassification: Boolean(r.has_classification),
+    costingCategory: r.costing_category ?? '',
+    suggestedCategory: r.suggested_category ?? 'unknown',
+  }))
+}
+
+// ── Material Cycle Helpers ────────────────────────────────────────────────────
+export interface MaterialCycleRow {
+  id: string
+  materialId: string
+  cycleNo: number
+  cycleType: string
+  cycleStart: string
+  cycleEnd?: string
+  totalPurchaseKg: number
+  totalPurchaseValue: number
+  consumedKg?: number
+  consumedValue?: number
+  remainingKg: number
+  eligibleProductionKg?: number
+  costPerKg?: number
+  allocationMethod: string
+  status: string
+  notes?: string
+}
+
+export async function fetchMaterialCycles(materialId?: string): Promise<MaterialCycleRow[]> {
+  let q = supabase
+    .from('costing_material_cycles')
+    .select('*')
+    .order('cycle_start', { ascending: false })
+
+  if (materialId) q = q.eq('material_id', materialId)
+
+  const { data, error } = await q
+  if (error) throw error
+  return (data ?? []).map((r: any) => ({
+    id: r.id,
+    materialId: r.material_id,
+    cycleNo: r.cycle_no,
+    cycleType: r.cycle_type ?? 'purchase_to_purchase',
+    cycleStart: r.cycle_start,
+    cycleEnd: r.cycle_end,
+    totalPurchaseKg: Number(r.total_purchase_kg ?? 0),
+    totalPurchaseValue: Number(r.total_purchase_value ?? 0),
+    consumedKg: r.consumed_kg ? Number(r.consumed_kg) : undefined,
+    consumedValue: r.consumed_value ? Number(r.consumed_value) : undefined,
+    remainingKg: Number(r.remaining_kg ?? 0),
+    eligibleProductionKg: r.eligible_production_kg ? Number(r.eligible_production_kg) : undefined,
+    costPerKg: r.cost_per_kg ? Number(r.cost_per_kg) : undefined,
+    allocationMethod: r.allocation_method ?? 'production_kg',
+    status: r.status ?? 'open',
     notes: r.notes,
   }))
 }

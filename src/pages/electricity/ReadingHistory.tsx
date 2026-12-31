@@ -6,16 +6,16 @@ interface Reading {
   id: string
   reading_date: string
   reading_time: string | null
-  obis_1_8_0: number
-  obis_1_8_1: number
-  obis_1_8_2: number
+  reg_1_8_0: number
+  reg_1_8_1: number
+  reg_1_8_2: number
   consumption_since_prev_total: number | null
   consumption_since_prev_t1: number | null
   consumption_since_prev_t2: number | null
   reading_type: string
   verified: boolean
   is_baseline: boolean
-  notes: string | null
+  note: string | null
 }
 
 const PAGE_SIZE = 25
@@ -98,7 +98,7 @@ export default function ReadingHistory() {
         let query = supabase
           .from('electricity_readings')
           .select(
-            'id, reading_date, reading_time, obis_1_8_0, obis_1_8_1, obis_1_8_2, consumption_since_prev_total, consumption_since_prev_t1, consumption_since_prev_t2, reading_type, verified, is_baseline, notes',
+            'id, reading_date, reading_time, reg_1_8_0, reg_1_8_1, reg_1_8_2, consumption_since_prev_total, consumption_since_prev_t1, consumption_since_prev_t2, reading_type, verified, is_baseline, note',
             { count: 'exact' }
           )
           .eq('meter_id', mId)
@@ -257,15 +257,15 @@ export default function ReadingHistory() {
                 <div className="grid grid-cols-3 gap-2 mb-2">
                   <div className="bg-gray-50 rounded-lg p-2 text-center">
                     <p className="text-xs text-gray-500">১.৮.০</p>
-                    <p className="font-bold text-gray-800 text-sm">{r.obis_1_8_0.toFixed(1)}</p>
+                    <p className="font-bold text-gray-800 text-sm">{r.reg_1_8_0.toFixed(1)}</p>
                   </div>
                   <div className="bg-blue-50 rounded-lg p-2 text-center">
                     <p className="text-xs text-blue-500">১.৮.১ T1</p>
-                    <p className="font-bold text-blue-700 text-sm">{r.obis_1_8_1.toFixed(1)}</p>
+                    <p className="font-bold text-blue-700 text-sm">{r.reg_1_8_1.toFixed(1)}</p>
                   </div>
                   <div className="bg-indigo-50 rounded-lg p-2 text-center">
                     <p className="text-xs text-indigo-500">১.৮.২ T2</p>
-                    <p className="font-bold text-indigo-700 text-sm">{r.obis_1_8_2.toFixed(1)}</p>
+                    <p className="font-bold text-indigo-700 text-sm">{r.reg_1_8_2.toFixed(1)}</p>
                   </div>
                 </div>
 
@@ -284,8 +284,8 @@ export default function ReadingHistory() {
                   </div>
                 )}
 
-                {r.notes && (
-                  <p className="text-xs text-gray-500 mt-2 italic">"{r.notes}"</p>
+                {r.note && (
+                  <p className="text-xs text-gray-500 mt-2 italic">"{r.note}"</p>
                 )}
               </div>
             ))}

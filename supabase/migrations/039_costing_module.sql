@@ -1067,3 +1067,385 @@ LANGUAGE sql STABLE SECURITY DEFINER AS $$
 $$;
 
 GRANT EXECUTE ON FUNCTION rpc_weekly_labour_cost(date, date) TO authenticated;
+
+-- ═══════════════════════════════════════════════════════════════════════════
+-- PHASE 2 — Universal Material Cycles, Acid Cost Weekly RPC, Electricity
+--           Fallback, Cost Completeness Center, Unmapped Expense Detection
+-- Append this to 039_costing_module.sql and run in Supabase SQL Editor
+-- ═══════════════════════════════════════════════════════════════════════════
+
+-- ── 1. Universal Material Cycles ─────────────────────────────────────────────
+CREATE TABLE IF NOT EXISTS costing_material_cycles (
+  id                    uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  material_id           uuid NOT NULL REFERENCES materials(id),
+  cycle_type            text NOT NULL DEFAULT 'purchase_to_purchase'
+                        CHECK (cycle_type IN (
+                          'purchase_to_purchase','usage_start_to_next',
+                          'manual','fixed_period','opening_closing'
+                        )),
+  cycle_no              int NOT NULL,
+  cycle_start           date NOT NULL,
+  cycle_end             date,
+  start_txn_id          uuid REFERENCES transactions(id),
+  end_txn_id            uuid REFERENCES transactions(id),
+  total_purchase_kg     numeric DEFAULT 0,
+  total_purchase_value  numeric DEFAULT 0,
+  consumed_kg           numeric,
+  consumed_value        numeric,
+  remaining_kg          numeric DEFAULT 0,
+  eligible_production_kg numeric,
+  cost_per_kg           numeric,
+  allocation_method     text DEFAULT 'production_kg'
+                        CHECK (allocation_method IN (
+                          'production_kg','direct','manual','fixed_period',
+                          'purchase_to_purchase','size_ratio'
+                        )),
+  size_ratios           jsonb,
+  status                text NOT NULL DEFAULT 'open'
+                        CHECK (status IN ('open','closed','estimated','revised','cancelled')),
+  override_reason       text,
+  override_by           uuid REFERENCES profiles(id),
+  override_at           timestamptz,
+  notes                 text,
+  created_by            uuid REFERENCES profiles(id),
+  created_at            timestamptz DEFAULT now(),
+  updated_at            timestamptz DEFAULT now(),
+  UNIQUE (material_id, cycle_no)
+);
+
+CREATE TABLE IF NOT EXISTS costing_material_cycle_allocations (
+  id              uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  cycle_id        uuid NOT NULL REFERENCES costing_material_cycles(id) ON DELETE CASCADE,
+  production_date date NOT NULL,
+  wire_size       text,
+  production_kg   numeric NOT NULL DEFAULT 0,
+  allocated_cost  numeric NOT NULL DEFAULT 0,
+  cost_per_kg     numeric,
+  is_provisional  boolean DEFAULT true,
+  finalized_at    timestamptz,
+  created_at      timestamptz DEFAULT now()
+);
+
+ALTER TABLE costing_material_cycles ENABLE ROW LEVEL SECURITY;
+ALTER TABLE costing_material_cycle_allocations ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "mat_cycles_all" ON costing_material_cycles;
+CREATE POLICY "mat_cycles_all" ON costing_material_cycles FOR ALL
+  USING (EXISTS (SELECT 1 FROM profiles WHERE id = auth.uid() AND status = 'active'));
+DROP POLICY IF EXISTS "mat_cycle_alloc_all" ON costing_material_cycle_allocations;
+CREATE POLICY "mat_cycle_alloc_all" ON costing_material_cycle_allocations FOR ALL
+  USING (EXISTS (SELECT 1 FROM profiles WHERE id = auth.uid() AND status = 'active'));
+
+-- ── 2. RPC: Acid cost per wire size for a week ────────────────────────────────
+DROP FUNCTION IF EXISTS rpc_weekly_acid_cost_by_size(date, date);
+CREATE OR REPLACE FUNCTION rpc_weekly_acid_cost_by_size(
+  p_week_start date,
+  p_week_end   date
+)
+RETURNS TABLE (
+  wire_size       text,
+  acid_cost       numeric,
+  is_provisional  boolean,
+  cycle_count     bigint
+)
+LANGUAGE sql STABLE SECURITY DEFINER AS $$
+  SELECT
+    aca.wire_size,
+    SUM(aca.allocated_cost)       AS acid_cost,
+    bool_or(aca.is_provisional)   AS is_provisional,
+    COUNT(DISTINCT aca.cycle_id)  AS cycle_count
+  FROM acid_cycle_allocations aca
+  WHERE aca.production_date BETWEEN p_week_start AND p_week_end
+  GROUP BY aca.wire_size;
+$$;
+GRANT EXECUTE ON FUNCTION rpc_weekly_acid_cost_by_size(date, date) TO authenticated;
+
+-- ── 3. RPC: Universal material cycle cost by wire size for a week ────────────
+DROP FUNCTION IF EXISTS rpc_weekly_material_cycle_cost_by_size(date, date, uuid);
+CREATE OR REPLACE FUNCTION rpc_weekly_material_cycle_cost_by_size(
+  p_week_start  date,
+  p_week_end    date,
+  p_material_id uuid DEFAULT NULL
+)
+RETURNS TABLE (
+  material_id     uuid,
+  material_name   text,
+  wire_size       text,
+  allocated_cost  numeric,
+  is_provisional  boolean
+)
+LANGUAGE sql STABLE SECURITY DEFINER AS $$
+  SELECT
+    mc.material_id,
+    m.name AS material_name,
+    mca.wire_size,
+    SUM(mca.allocated_cost) AS allocated_cost,
+    bool_or(mca.is_provisional) AS is_provisional
+  FROM costing_material_cycle_allocations mca
+  JOIN costing_material_cycles mc ON mc.id = mca.cycle_id
+  JOIN materials m ON m.id = mc.material_id
+  WHERE mca.production_date BETWEEN p_week_start AND p_week_end
+    AND (p_material_id IS NULL OR mc.material_id = p_material_id)
+  GROUP BY mc.material_id, m.name, mca.wire_size;
+$$;
+GRANT EXECUTE ON FUNCTION rpc_weekly_material_cycle_cost_by_size(date, date, uuid) TO authenticated;
+
+-- ── 4. RPC: Electricity weekly cost with fallback ────────────────────────────
+DROP FUNCTION IF EXISTS rpc_electricity_weekly_with_fallback(date, date);
+CREATE OR REPLACE FUNCTION rpc_electricity_weekly_with_fallback(
+  p_week_start date,
+  p_week_end   date
+)
+RETURNS TABLE (
+  total_amount  numeric,
+  total_kwh     numeric,
+  source        text
+)
+LANGUAGE plpgsql STABLE SECURITY DEFINER AS $$
+DECLARE
+  v_alloc_amount numeric := 0;
+  v_alloc_kwh    numeric := 0;
+  v_cashbook     numeric := 0;
+BEGIN
+  SELECT COALESCE(SUM(ewa.total_amount), 0),
+         COALESCE(SUM(ewa.total_kwh), 0)
+  INTO v_alloc_amount, v_alloc_kwh
+  FROM electricity_weekly_allocations ewa
+  WHERE ewa.week_start = p_week_start
+    AND ewa.is_finalized = true;
+
+  IF v_alloc_amount > 0 THEN
+    RETURN QUERY SELECT v_alloc_amount, v_alloc_kwh, 'electricity_module'::text;
+    RETURN;
+  END IF;
+
+  SELECT COALESCE(SUM(COALESCE(t.amount_input,
+    CASE WHEN t.qty_in_kg > 0 AND t.rate IS NOT NULL
+         THEN t.qty_in_kg * t.rate ELSE 0 END)), 0)
+  INTO v_cashbook
+  FROM transactions t
+  JOIN expense_items ei ON ei.id = t.expense_item_id
+  WHERE ei.pl_group = 'utilities_rent'
+    AND t.is_deleted = false
+    AND t.entry_date BETWEEN p_week_start AND p_week_end;
+
+  RETURN QUERY SELECT
+    v_cashbook,
+    0::numeric,
+    CASE WHEN v_cashbook > 0 THEN 'cashbook_utilities' ELSE 'missing' END::text;
+END;
+$$;
+GRANT EXECUTE ON FUNCTION rpc_electricity_weekly_with_fallback(date, date) TO authenticated;
+
+-- ── 5. RPC: Cost Completeness Center ─────────────────────────────────────────
+DROP FUNCTION IF EXISTS rpc_cost_completeness(date, date);
+CREATE OR REPLACE FUNCTION rpc_cost_completeness(
+  p_week_start date,
+  p_week_end   date
+)
+RETURNS TABLE (
+  component     text,
+  component_bn  text,
+  status        text,
+  amount        numeric,
+  source        text,
+  note_bn       text
+)
+LANGUAGE plpgsql STABLE SECURITY DEFINER AS $$
+DECLARE
+  v_prod_kg      numeric;
+  v_labour       numeric := 0;
+  v_elec_alloc   numeric;
+  v_utilities    numeric;
+  v_transport    numeric;
+  v_admin        numeric;
+  v_maintenance  numeric;
+  v_acid         numeric;
+  v_rent         numeric;
+  v_zinc_missing int;
+BEGIN
+  SELECT COALESCE(SUM(output_kg),0) INTO v_prod_kg
+  FROM production_log WHERE entry_date BETWEEN p_week_start AND p_week_end;
+
+  -- Labour from daily_attendance
+  SELECT COALESCE(SUM(
+    COALESCE((SELECT sh.salary / NULLIF(sh.work_days_per_week,0)
+      FROM salary_history sh
+      WHERE sh.worker_id = da_agg.worker_id AND sh.effective_from <= p_week_end
+      ORDER BY sh.effective_from DESC LIMIT 1), 0)
+    * da_agg.days_w
+  ), 0) INTO v_labour
+  FROM (
+    SELECT worker_id, COUNT(*) FILTER (WHERE is_present) AS days_w
+    FROM daily_attendance
+    WHERE attendance_date BETWEEN p_week_start AND p_week_end
+    GROUP BY worker_id
+  ) da_agg
+  JOIN workers w ON w.id = da_agg.worker_id WHERE w.pay_type = 'weekly';
+
+  IF v_labour = 0 THEN
+    SELECT COALESCE(SUM(
+      COALESCE((SELECT sh.salary / NULLIF(sh.work_days_per_week,0)
+        FROM salary_history sh WHERE sh.worker_id = aw.worker_id
+        AND sh.effective_from <= p_week_end ORDER BY sh.effective_from DESC LIMIT 1), 0)
+      * aw.days_worked
+    ), 0) INTO v_labour
+    FROM attendance_weekly aw
+    JOIN workers w ON w.id = aw.worker_id
+    WHERE aw.week_start = p_week_start AND w.pay_type = 'weekly';
+  END IF;
+
+  SELECT COALESCE(SUM(total_amount), 0) INTO v_elec_alloc
+  FROM electricity_weekly_allocations
+  WHERE week_start = p_week_start AND is_finalized = true;
+
+  SELECT COALESCE(SUM(COALESCE(t.amount_input,0)), 0) INTO v_utilities
+  FROM transactions t JOIN expense_items ei ON ei.id = t.expense_item_id
+  WHERE ei.pl_group = 'utilities_rent' AND t.is_deleted = false
+    AND t.entry_date BETWEEN p_week_start AND p_week_end;
+
+  SELECT COALESCE(SUM(COALESCE(t.amount_input,0)), 0) INTO v_transport
+  FROM transactions t JOIN expense_items ei ON ei.id = t.expense_item_id
+  WHERE ei.pl_group IN ('truck','local_transport') AND t.is_deleted = false
+    AND t.entry_date BETWEEN p_week_start AND p_week_end;
+
+  SELECT COALESCE(SUM(COALESCE(t.amount_input,0)), 0) INTO v_admin
+  FROM transactions t JOIN expense_items ei ON ei.id = t.expense_item_id
+  WHERE ei.pl_group IN ('office_other','food') AND t.is_deleted = false
+    AND t.entry_date BETWEEN p_week_start AND p_week_end;
+
+  SELECT COALESCE(SUM(COALESCE(t.amount_input,0)), 0) INTO v_maintenance
+  FROM transactions t JOIN expense_items ei ON ei.id = t.expense_item_id
+  WHERE ei.pl_group = 'repairs_spares' AND t.is_deleted = false
+    AND t.entry_date BETWEEN p_week_start AND p_week_end;
+
+  SELECT COALESCE(SUM(allocated_cost), 0) INTO v_acid
+  FROM acid_cycle_allocations
+  WHERE production_date BETWEEN p_week_start AND p_week_end;
+
+  SELECT COALESCE((config_value::numeric) / 4.33, 30000.0/4.33) INTO v_rent
+  FROM costing_overhead_config WHERE config_key = 'monthly_rent';
+
+  SELECT COUNT(*) INTO v_zinc_missing
+  FROM production_log pl
+  JOIN products p ON p.id = pl.product_id
+  WHERE pl.entry_date BETWEEN p_week_start AND p_week_end
+    AND p.type = 'gi_wire'
+    AND NOT EXISTS (
+      SELECT 1 FROM transactions t
+      WHERE t.material_id IS NOT NULL
+        AND t.entry_type = 'material_issue'
+        AND t.reference = pl.id::text
+    );
+
+  component := 'production'; component_bn := 'উৎপাদন';
+  status := CASE WHEN v_prod_kg > 0 THEN 'ok' ELSE 'missing' END;
+  amount := v_prod_kg; source := 'production_log';
+  note_bn := CASE WHEN v_prod_kg > 0 THEN round(v_prod_kg)::text || ' KG উৎপাদন' ELSE 'এই সপ্তাহে কোনো উৎপাদন নেই' END;
+  RETURN NEXT;
+
+  component := 'labour'; component_bn := 'শ্রমিক মজুরি';
+  status := CASE WHEN v_labour > 0 THEN 'ok' ELSE 'missing' END;
+  amount := v_labour; source := 'daily_attendance';
+  note_bn := CASE WHEN v_labour > 0 THEN '৳' || round(v_labour)::text || ' মজুরি হিসাব হয়েছে' ELSE 'উপস্থিতি রেকর্ড বা মজুরি ইতিহাস নেই' END;
+  RETURN NEXT;
+
+  component := 'electricity'; component_bn := 'বিদ্যুৎ খরচ';
+  status := CASE WHEN v_elec_alloc > 0 THEN 'ok' WHEN v_utilities > 0 THEN 'ok' ELSE 'missing' END;
+  amount := GREATEST(v_elec_alloc, v_utilities);
+  source := CASE WHEN v_elec_alloc > 0 THEN 'electricity_module' WHEN v_utilities > 0 THEN 'cashbook' ELSE 'none' END;
+  note_bn := CASE WHEN v_elec_alloc > 0 THEN 'বিদ্যুৎ মডিউল থেকে ফাইনালাইজড' WHEN v_utilities > 0 THEN 'ক্যাশবুক utilities_rent থেকে' ELSE 'বিদ্যুৎ বিল বা utilities_rent ক্যাশবুক এন্ট্রি নেই' END;
+  RETURN NEXT;
+
+  component := 'rent'; component_bn := 'কারখানা ভাড়া';
+  status := 'estimated';
+  amount := COALESCE(v_rent, 0); source := 'costing_config';
+  note_bn := 'মাসিক ভাড়া কনফিগ থেকে আনুমানিক (÷ ৪.৩৩)';
+  RETURN NEXT;
+
+  component := 'transport'; component_bn := 'পরিবহন খরচ';
+  status := CASE WHEN v_transport > 0 THEN 'ok' ELSE 'missing' END;
+  amount := v_transport; source := 'cashbook_transport';
+  note_bn := CASE WHEN v_transport > 0 THEN '৳' || round(v_transport)::text || ' পরিবহন খরচ' ELSE 'truck / local_transport ক্যাশবুক এন্ট্রি নেই' END;
+  RETURN NEXT;
+
+  component := 'admin'; component_bn := 'এডমিন খরচ';
+  status := CASE WHEN v_admin > 0 THEN 'ok' ELSE 'missing' END;
+  amount := v_admin; source := 'cashbook_admin';
+  note_bn := CASE WHEN v_admin > 0 THEN '৳' || round(v_admin)::text || ' এডমিন খরচ' ELSE 'office_other / food ক্যাশবুক এন্ট্রি নেই' END;
+  RETURN NEXT;
+
+  component := 'maintenance'; component_bn := 'মেরামত ও রক্ষণাবেক্ষণ';
+  status := CASE WHEN v_maintenance > 0 THEN 'ok' ELSE 'missing' END;
+  amount := v_maintenance; source := 'cashbook_repairs';
+  note_bn := CASE WHEN v_maintenance > 0 THEN '৳' || round(v_maintenance)::text || ' মেরামত খরচ' ELSE 'repairs_spares ক্যাশবুক এন্ট্রি নেই' END;
+  RETURN NEXT;
+
+  component := 'acid'; component_bn := 'এসিড খরচ';
+  status := CASE WHEN v_acid > 0 THEN 'ok' ELSE 'missing' END;
+  amount := v_acid; source := 'acid_cycles';
+  note_bn := CASE WHEN v_acid > 0 THEN '৳' || round(v_acid)::text || ' এসিড বরাদ্দ' ELSE 'এসিড চক্র বরাদ্দ নেই — নতুন চক্র শুরু করুন' END;
+  RETURN NEXT;
+
+  component := 'zinc_missing'; component_bn := 'জিংক তথ্য অনুপস্থিত';
+  status := CASE WHEN v_zinc_missing = 0 THEN 'ok' ELSE 'missing' END;
+  amount := v_zinc_missing; source := 'production_log';
+  note_bn := CASE WHEN v_zinc_missing = 0 THEN 'সব উৎপাদন এন্ট্রিতে জিংক তথ্য আছে' ELSE v_zinc_missing::text || 'টি GI Wire এন্ট্রিতে জিংক তথ্য নেই' END;
+  RETURN NEXT;
+END;
+$$;
+GRANT EXECUTE ON FUNCTION rpc_cost_completeness(date, date) TO authenticated;
+
+-- ── 6. RPC: Unmapped expense entries ─────────────────────────────────────────
+DROP FUNCTION IF EXISTS rpc_unmapped_expenses(date, date);
+CREATE OR REPLACE FUNCTION rpc_unmapped_expenses(
+  p_week_start date,
+  p_week_end   date
+)
+RETURNS TABLE (
+  txn_id              uuid,
+  txn_no              text,
+  entry_date          date,
+  party_name          text,
+  expense_name        text,
+  pl_group            text,
+  amount              numeric,
+  has_classification  boolean,
+  costing_category    text,
+  suggested_category  text
+)
+LANGUAGE sql STABLE SECURITY DEFINER AS $$
+  SELECT
+    t.id,
+    t.txn_no,
+    t.entry_date,
+    COALESCE(p.name, '—')   AS party_name,
+    COALESCE(ei.name, '—')  AS expense_name,
+    COALESCE(ei.pl_group, 'unknown') AS pl_group,
+    COALESCE(t.amount_input,
+      CASE WHEN t.qty_in_kg > 0 AND t.rate IS NOT NULL
+           THEN t.qty_in_kg * t.rate ELSE 0 END, 0) AS amount,
+    (cec.id IS NOT NULL)    AS has_classification,
+    cec.costing_category,
+    CASE COALESCE(ei.pl_group,'unknown')
+      WHEN 'repairs_spares'  THEN 'manufacturing'
+      WHEN 'utilities_rent'  THEN 'manufacturing'
+      WHEN 'wages_expense'   THEN 'manufacturing'
+      WHEN 'truck'           THEN 'selling'
+      WHEN 'local_transport' THEN 'manufacturing'
+      WHEN 'food'            THEN 'admin'
+      WHEN 'office_other'    THEN 'admin'
+      WHEN 'finance'         THEN 'finance'
+      ELSE 'unknown'
+    END AS suggested_category
+  FROM transactions t
+  LEFT JOIN expense_items ei ON ei.id = t.expense_item_id
+  LEFT JOIN parties p ON p.id = t.party_id
+  LEFT JOIN costing_expense_classification cec ON cec.expense_item_id = ei.id
+  WHERE t.entry_type IN ('expense','maintenance_expense','other_expense','other_payment')
+    AND t.is_deleted = false
+    AND t.entry_date BETWEEN p_week_start AND p_week_end
+    AND (cec.id IS NULL OR cec.costing_category = 'excluded')
+  ORDER BY t.entry_date, amount DESC;
+$$;
+GRANT EXECUTE ON FUNCTION rpc_unmapped_expenses(date, date) TO authenticated;

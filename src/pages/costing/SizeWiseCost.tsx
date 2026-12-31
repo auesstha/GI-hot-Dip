@@ -6,6 +6,7 @@ import {
   getWeekBounds, getWeeksBack, formatWeekLabel,
   fmtBDT, fmtKg, fmtRate, fmtPct,
   rateSourceLabel, fetchSizeWiseCost, fetchLabourCost, fetchWeeklyExpenses,
+  fetchAcidCostBySize, fetchElectricityWeekly,
   allocateByProductionKg, type SizeWiseCostRow,
 } from '../../utils/costingUtils'
 
@@ -38,25 +39,46 @@ export default function SizeWiseCost() {
       // Fetch base size-wise data
       let baseRows = await fetchSizeWiseCost(selectedWeek.weekStart, selectedWeek.weekEnd)
 
-      // Fetch overhead costs
-      const [labour, expenses] = await Promise.all([
+      // Fetch overhead costs in parallel
+      const [labour, expenses, acidCosts, electricityData] = await Promise.all([
         fetchLabourCost(selectedWeek.weekStart, selectedWeek.weekEnd),
         fetchWeeklyExpenses(selectedWeek.weekStart, selectedWeek.weekEnd),
+        fetchAcidCostBySize(selectedWeek.weekStart, selectedWeek.weekEnd),
+        fetchElectricityWeekly(selectedWeek.weekStart, selectedWeek.weekEnd),
       ])
 
       const totalLabour = labour.totalEarned > 0 ? labour.totalEarned : labour.totalPaid
 
-      // Expense totals
+      // Expense totals by pl_group
       const expByGroup: Record<string, number> = {}
       expenses.forEach(e => { expByGroup[e.plGroup] = e.totalAmount })
 
-      const electricityCost = expByGroup['utilities_rent'] ?? 0
+      // Electricity: use dedicated RPC (electricity module or cashbook fallback)
+      const electricityCost = electricityData.totalAmount > 0
+        ? electricityData.totalAmount
+        : (expByGroup['utilities_rent'] ?? 0)
+      const electricitySource = electricityData.source
+
       const rentCost = monthlyRent / 4.33
       const transportCost = (expByGroup['truck'] ?? 0) + (expByGroup['local_transport'] ?? 0)
       const adminCost = (expByGroup['office_other'] ?? 0) + (expByGroup['food'] ?? 0)
       const maintenanceCost = expByGroup['repairs_spares'] ?? 0
 
-      // Allocate by production KG
+      // Build acid cost lookup by wire size
+      const acidBySize: Record<string, { cost: number; provisional: boolean }> = {}
+      acidCosts.forEach(a => {
+        acidBySize[a.wireSize] = { cost: a.acidCost, provisional: a.isProvisional }
+      })
+
+      // Merge acid costs directly into each row (size-specific, not averaged)
+      baseRows = baseRows.map(r => ({
+        ...r,
+        acidCost: acidBySize[r.wireSize]?.cost ?? 0,
+        acidIsProvisional: acidBySize[r.wireSize]?.provisional ?? false,
+        electricitySource,
+      }))
+
+      // Allocate shared overhead by production KG
       baseRows = allocateByProductionKg(baseRows, totalLabour, 'labourCost')
       baseRows = allocateByProductionKg(baseRows, electricityCost, 'electricityCost')
       baseRows = allocateByProductionKg(baseRows, rentCost, 'rentCost')
@@ -67,14 +89,21 @@ export default function SizeWiseCost() {
       // Compute totals
       baseRows = baseRows.map(r => {
         const mfg = r.bwCost + r.zincCost + r.leadCost + r.salaCost
-          + r.labourCost + r.electricityCost + r.rentCost + r.otherCost
+          + r.acidCost + r.labourCost + r.electricityCost + r.rentCost + r.otherCost
         const full = mfg + r.transportCost + r.adminCost
+        // Cost completeness: how many components are non-zero
+        const nonZeroComponents = [
+          r.bwCost, r.zincCost, r.labourCost, r.electricityCost, r.rentCost
+        ].filter(v => v > 0).length
+        const costStatus: SizeWiseCostRow['costStatus'] =
+          nonZeroComponents >= 5 ? 'complete' : nonZeroComponents >= 3 ? 'partial' : 'minimal'
         return {
           ...r,
           manufacturingCost: mfg,
           fullyLoadedCost: full,
           costPerKg: r.outputKg > 0 ? mfg / r.outputKg : 0,
           fullyLoadedPerKg: r.outputKg > 0 ? full / r.outputKg : 0,
+          costStatus,
         }
       })
 
@@ -182,6 +211,14 @@ export default function SizeWiseCost() {
                     <div className="flex items-center gap-2 mb-1">
                       <span className="text-2xl font-black text-indigo-900">{row.wireSize}নং</span>
                       <span className="text-xs text-gray-500 font-normal">{row.productName}</span>
+                      <span className={`text-xs px-1.5 py-0.5 rounded-full font-medium ${
+                        row.costStatus === 'complete' ? 'bg-green-100 text-green-700' :
+                        row.costStatus === 'partial'  ? 'bg-amber-100 text-amber-700' :
+                                                        'bg-red-100 text-red-700'
+                      }`}>
+                        {row.costStatus === 'complete' ? '✓ সম্পূর্ণ' :
+                         row.costStatus === 'partial'  ? '~ আংশিক' : '! অসম্পূর্ণ'}
+                      </span>
                     </div>
                     <p className="text-xs text-gray-500">
                       উৎপাদন: {fmtKg(row.outputKg)} · {row.bundleCount}টি বান্ডেল
@@ -289,15 +326,57 @@ export default function SizeWiseCost() {
                     </div>
                   )}
 
+                  {/* Acid cost (size-specific from cycle) */}
+                  {(row.acidCost > 0 || true) && (
+                    <div className="bg-white rounded-xl p-3 border border-gray-100">
+                      <div className="flex items-center justify-between mb-2">
+                        <h3 className="text-xs font-bold text-gray-700">🧪 এসিড খরচ</h3>
+                        {row.acidCost === 0 && (
+                          <span className="text-xs bg-red-100 text-red-700 px-2 py-0.5 rounded-full">তথ্য নেই</span>
+                        )}
+                        {row.acidCost > 0 && row.acidIsProvisional && (
+                          <span className="text-xs bg-amber-100 text-amber-700 px-2 py-0.5 rounded-full">আনুমানিক</span>
+                        )}
+                      </div>
+                      <table className="w-full text-xs text-gray-700">
+                        <tbody>
+                          <tr>
+                            <td className="text-gray-500 py-0.5">এসিড বরাদ্দ (সাইজ-ভিত্তিক)</td>
+                            <td className="text-right font-medium text-teal-700">{row.acidCost > 0 ? fmtBDT(row.acidCost) : '—'}</td>
+                          </tr>
+                          {row.acidCost === 0 && (
+                            <tr><td colSpan={2} className="text-gray-400 text-xs pt-1">এসিড চক্র চালু নেই → <a href="/costing/acid-cycles" className="text-teal-600 underline">এসিড চক্র</a> দেখুন</td></tr>
+                          )}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+
                   {/* Overhead allocation */}
                   <div className="bg-white rounded-xl p-3 border border-gray-100">
-                    <h3 className="text-xs font-bold text-gray-700 mb-2">📊 ওভারহেড বরাদ্দ (উৎপাদন অনুপাতে)</h3>
+                    <h3 className="text-xs font-bold text-gray-700 mb-2">📊 শেয়ারড ওভারহেড (উৎপাদন অনুপাতে)</h3>
                     <table className="w-full text-xs text-gray-700">
                       <tbody>
-                        <tr><td className="text-gray-500 py-0.5">👷 শ্রমিক মজুরি</td><td className="text-right font-medium">{fmtBDT(row.labourCost)}</td></tr>
-                        <tr><td className="text-gray-500 py-0.5">⚡ বিদ্যুৎ খরচ</td><td className="text-right font-medium">{fmtBDT(row.electricityCost)}</td></tr>
-                        <tr><td className="text-gray-500 py-0.5">🏭 কারখানা ভাড়া</td><td className="text-right font-medium">{fmtBDT(row.rentCost)}</td></tr>
-                        <tr><td className="text-gray-500 py-0.5">🔧 মেরামত ও রক্ষণাবেক্ষণ</td><td className="text-right font-medium">{fmtBDT(row.otherCost)}</td></tr>
+                        <tr>
+                          <td className="text-gray-500 py-0.5">👷 শ্রমিক মজুরি</td>
+                          <td className="text-right font-medium">{row.labourCost > 0 ? fmtBDT(row.labourCost) : <span className="text-red-500">—</span>}</td>
+                        </tr>
+                        <tr>
+                          <td className="text-gray-500 py-0.5">
+                            ⚡ বিদ্যুৎ খরচ
+                            {row.electricitySource === 'electricity_module' && <span className="ml-1 text-green-600 text-xs">(মডিউল)</span>}
+                            {row.electricitySource === 'cashbook_utilities' && <span className="ml-1 text-amber-600 text-xs">(ক্যাশবুক)</span>}
+                          </td>
+                          <td className="text-right font-medium">{row.electricityCost > 0 ? fmtBDT(row.electricityCost) : <span className="text-red-500">—</span>}</td>
+                        </tr>
+                        <tr>
+                          <td className="text-gray-500 py-0.5">🏭 কারখানা ভাড়া <span className="text-amber-500 text-xs">(আনুমানিক)</span></td>
+                          <td className="text-right font-medium">{fmtBDT(row.rentCost)}</td>
+                        </tr>
+                        <tr>
+                          <td className="text-gray-500 py-0.5">🔧 মেরামত ও রক্ষণাবেক্ষণ</td>
+                          <td className="text-right font-medium">{row.otherCost > 0 ? fmtBDT(row.otherCost) : <span className="text-red-500">—</span>}</td>
+                        </tr>
                       </tbody>
                     </table>
                   </div>

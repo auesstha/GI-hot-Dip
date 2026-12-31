@@ -12,15 +12,15 @@ interface MeterInfo {
 interface LatestReading {
   reading_date: string
   reading_time: string
-  obis_1_8_0: number
+  reg_1_8_0: number
   consumption_since_prev_total: number | null
 }
 
 interface CurrentTariff {
-  name: string
+  tariff_name: string
   rate_per_kwh: number
   vat_pct: number
-  type: string
+  tariff_type: string
 }
 
 function todayStr() {
@@ -64,7 +64,7 @@ export default function ElectricityHub() {
       // Fetch latest reading
       const { data: readingData, error: readingErr } = await supabase
         .from('electricity_readings')
-        .select('reading_date, reading_time, obis_1_8_0, consumption_since_prev_total')
+        .select('reading_date, reading_time, reg_1_8_0, consumption_since_prev_total')
         .eq('meter_id', meterData.id)
         .order('reading_date', { ascending: false })
         .order('reading_time', { ascending: false })
@@ -77,7 +77,7 @@ export default function ElectricityHub() {
       // Fetch active tariffs
       const { data: tariffData, error: tariffErr } = await supabase
         .from('electricity_tariffs')
-        .select('name, rate_per_kwh, vat_pct, type')
+        .select('tariff_name, rate_per_kwh, vat_pct, tariff_type')
         .eq('status', 'active')
 
       if (tariffErr) throw tariffErr
@@ -215,7 +215,7 @@ export default function ElectricityHub() {
                 <span className="text-sm text-gray-600">১.৮.০ মোট (kWh)</span>
                 <span className="font-semibold text-blue-700 text-sm">
                   {latestReading
-                    ? `${latestReading.obis_1_8_0.toFixed(1)} kWh`
+                    ? `${latestReading.reg_1_8_0.toFixed(1)} kWh`
                     : '—'}
                 </span>
               </div>
@@ -250,9 +250,9 @@ export default function ElectricityHub() {
                   className="flex items-center justify-between bg-gray-50 rounded-lg px-3 py-2"
                 >
                   <div>
-                    <p className="text-sm font-medium text-gray-700">{t.name}</p>
+                    <p className="text-sm font-medium text-gray-700">{t.tariff_name}</p>
                     <p className="text-xs text-gray-500">
-                      {t.type === 'peak' ? 'পিক' : t.type === 'off_peak' ? 'অফ-পিক' : 'ফ্ল্যাট'}
+                      {t.tariff_type === 'peak' ? 'পিক' : t.tariff_type === 'off_peak' ? 'অফ-পিক' : 'ফ্ল্যাট'}
                     </p>
                   </div>
                   <div className="text-right">

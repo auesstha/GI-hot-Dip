@@ -88,6 +88,8 @@ const NAV_SECTIONS: NavSection[] = [
       { label: 'এসিড চক্র',          path: '/costing/acid-cycles',      icon: '🧪', module: 'reports' },
       { label: 'খরচ সিমুলেটর',       path: '/costing/simulator',        icon: '🧮', module: 'reports' },
       { label: 'AI খরচ ডাক্তার',     path: '/costing/doctor',           icon: '🩺', module: 'reports' },
+      { label: 'খরচ যাচাই কেন্দ্র',  path: '/costing/completeness',     icon: '✅', module: 'reports' },
+      { label: 'যুক্ত হয়নি',          path: '/costing/unmapped',         icon: '⚠', module: 'reports' },
     ],
   },
   {

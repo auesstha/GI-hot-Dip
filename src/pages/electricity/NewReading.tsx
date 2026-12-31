@@ -6,9 +6,9 @@ interface PreviousReading {
   id: string
   reading_date: string
   reading_time: string
-  obis_1_8_0: number
-  obis_1_8_1: number
-  obis_1_8_2: number
+  reg_1_8_0: number
+  reg_1_8_1: number
+  reg_1_8_2: number
 }
 
 type ReadingType = 'routine' | 'month_start' | 'month_end' | 'bill_reading' | 'correction'
@@ -79,7 +79,7 @@ export default function NewReading() {
 
       const { data: prev, error: prevErr } = await supabase
         .from('electricity_readings')
-        .select('id, reading_date, reading_time, obis_1_8_0, obis_1_8_1, obis_1_8_2')
+        .select('id, reading_date, reading_time, reg_1_8_0, reg_1_8_1, reg_1_8_2')
         .eq('meter_id', meterData.id)
         .order('reading_date', { ascending: false })
         .order('reading_time', { ascending: false })
@@ -117,14 +117,14 @@ export default function NewReading() {
     // Backward rollover check
     if (prevReading) {
       const warnings: string[] = []
-      if (!isNaN(v180) && v180 < prevReading.obis_1_8_0) {
-        warnings.push(`১.৮.০: ${v180.toFixed(1)} < আগের ${prevReading.obis_1_8_0.toFixed(1)}`)
+      if (!isNaN(v180) && v180 < prevReading.reg_1_8_0) {
+        warnings.push(`১.৮.০: ${v180.toFixed(1)} < আগের ${prevReading.reg_1_8_0.toFixed(1)}`)
       }
-      if (!isNaN(v181) && v181 < prevReading.obis_1_8_1) {
-        warnings.push(`১.৮.১: ${v181.toFixed(1)} < আগের ${prevReading.obis_1_8_1.toFixed(1)}`)
+      if (!isNaN(v181) && v181 < prevReading.reg_1_8_1) {
+        warnings.push(`১.৮.১: ${v181.toFixed(1)} < আগের ${prevReading.reg_1_8_1.toFixed(1)}`)
       }
-      if (!isNaN(v182) && v182 < prevReading.obis_1_8_2) {
-        warnings.push(`১.৮.২: ${v182.toFixed(1)} < আগের ${prevReading.obis_1_8_2.toFixed(1)}`)
+      if (!isNaN(v182) && v182 < prevReading.reg_1_8_2) {
+        warnings.push(`১.৮.২: ${v182.toFixed(1)} < আগের ${prevReading.reg_1_8_2.toFixed(1)}`)
       }
       setBackwardWarning(
         warnings.length > 0
@@ -141,15 +141,15 @@ export default function NewReading() {
   // Computed consumption vs previous
   const consumption180 =
     prevReading && val180 !== ''
-      ? parseFloat(val180) - prevReading.obis_1_8_0
+      ? parseFloat(val180) - prevReading.reg_1_8_0
       : null
   const consumption181 =
     prevReading && val181 !== ''
-      ? parseFloat(val181) - prevReading.obis_1_8_1
+      ? parseFloat(val181) - prevReading.reg_1_8_1
       : null
   const consumption182 =
     prevReading && val182 !== ''
-      ? parseFloat(val182) - prevReading.obis_1_8_2
+      ? parseFloat(val182) - prevReading.reg_1_8_2
       : null
 
   async function handleSubmit(e: React.FormEvent) {
@@ -170,22 +170,24 @@ export default function NewReading() {
     setSaving(true)
     setError('')
     try {
+      const timeStr = readingTime || '00:00'
       const payload: Record<string, unknown> = {
         meter_id: meterId,
         reading_date: readingDate,
-        reading_time: readingTime || null,
+        reading_time: timeStr,
+        reading_datetime_dhaka: `${readingDate}T${timeStr}:00+06:00`,
         reading_type: readingType,
-        obis_1_8_0: v180,
-        obis_1_8_1: v181,
-        obis_1_8_2: v182,
-        notes: notes || null,
+        reg_1_8_0: v180,
+        reg_1_8_1: v181,
+        reg_1_8_2: v182,
+        note: notes || null,
         prev_reading_id: prevReading?.id ?? null,
         consumption_since_prev_total:
-          prevReading != null ? v180 - prevReading.obis_1_8_0 : null,
+          prevReading != null ? v180 - prevReading.reg_1_8_0 : null,
         consumption_since_prev_t1:
-          prevReading != null ? v181 - prevReading.obis_1_8_1 : null,
+          prevReading != null ? v181 - prevReading.reg_1_8_1 : null,
         consumption_since_prev_t2:
-          prevReading != null ? v182 - prevReading.obis_1_8_2 : null,
+          prevReading != null ? v182 - prevReading.reg_1_8_2 : null,
         verified: false,
       }
 
@@ -232,15 +234,15 @@ export default function NewReading() {
             <div className="grid grid-cols-3 gap-2 text-center">
               <div>
                 <p className="text-xs text-blue-600">১.৮.০</p>
-                <p className="font-bold text-blue-800 text-sm">{prevReading.obis_1_8_0.toFixed(1)}</p>
+                <p className="font-bold text-blue-800 text-sm">{prevReading.reg_1_8_0.toFixed(1)}</p>
               </div>
               <div>
                 <p className="text-xs text-blue-600">১.৮.১ (T1)</p>
-                <p className="font-bold text-blue-800 text-sm">{prevReading.obis_1_8_1.toFixed(1)}</p>
+                <p className="font-bold text-blue-800 text-sm">{prevReading.reg_1_8_1.toFixed(1)}</p>
               </div>
               <div>
                 <p className="text-xs text-blue-600">১.৮.২ (T2)</p>
-                <p className="font-bold text-blue-800 text-sm">{prevReading.obis_1_8_2.toFixed(1)}</p>
+                <p className="font-bold text-blue-800 text-sm">{prevReading.reg_1_8_2.toFixed(1)}</p>
               </div>
             </div>
             <p className="text-xs text-blue-500 mt-2 text-center">

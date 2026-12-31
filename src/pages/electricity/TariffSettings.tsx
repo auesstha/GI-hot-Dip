@@ -4,8 +4,8 @@ import { supabase } from '../../supabase'
 
 interface Tariff {
   id: string
-  name: string
-  type: string
+  tariff_name: string
+  tariff_type: string
   rate_per_kwh: number
   vat_pct: number
   effective_from: string
@@ -88,7 +88,7 @@ export default function TariffSettings() {
 
       const { data: tariffData, error: tariffErr } = await supabase
         .from('electricity_tariffs')
-        .select('id, name, type, rate_per_kwh, vat_pct, effective_from, status, approved_by, approved_at, created_at')
+        .select('id, tariff_name, tariff_type, rate_per_kwh, vat_pct, effective_from, status, approved_by, approved_at, created_at')
         .order('effective_from', { ascending: false })
         .order('created_at', { ascending: false })
 
@@ -141,8 +141,8 @@ export default function TariffSettings() {
       const { error: insertErr } = await supabase
         .from('electricity_tariffs')
         .insert({
-          name: formName.trim(),
-          type: formType,
+          tariff_name: formName.trim(),
+          tariff_type: formType,
           rate_per_kwh: parseFloat(formRate),
           vat_pct: parseFloat(formVat) || 0,
           effective_from: formEffectiveFrom,
@@ -324,9 +324,9 @@ export default function TariffSettings() {
                 >
                   <div className="flex items-start justify-between mb-2">
                     <div>
-                      <p className="font-semibold text-gray-800 text-sm">{t.name}</p>
+                      <p className="font-semibold text-gray-800 text-sm">{t.tariff_name}</p>
                       <p className="text-xs text-gray-500">
-                        {TYPE_LABELS[t.type as TariffType] || t.type} · কার্যকর: {formatDate(t.effective_from)}
+                        {TYPE_LABELS[t.tariff_type as TariffType] || t.tariff_type} · কার্যকর: {formatDate(t.effective_from)}
                       </p>
                     </div>
                     <span className={`text-xs px-2 py-0.5 rounded-full border font-medium ${STATUS_COLORS.draft}`}>
@@ -365,9 +365,9 @@ export default function TariffSettings() {
                 <div key={t.id} className="border border-green-200 rounded-lg p-3 bg-green-50">
                   <div className="flex items-start justify-between mb-2">
                     <div>
-                      <p className="font-semibold text-gray-800 text-sm">{t.name}</p>
+                      <p className="font-semibold text-gray-800 text-sm">{t.tariff_name}</p>
                       <p className="text-xs text-gray-500">
-                        {TYPE_LABELS[t.type as TariffType] || t.type} · কার্যকর: {formatDate(t.effective_from)}
+                        {TYPE_LABELS[t.tariff_type as TariffType] || t.tariff_type} · কার্যকর: {formatDate(t.effective_from)}
                       </p>
                     </div>
                     <span className={`text-xs px-2 py-0.5 rounded-full border font-medium ${STATUS_COLORS.active}`}>
@@ -403,9 +403,9 @@ export default function TariffSettings() {
                     className="flex items-center justify-between py-2 border-b border-gray-100 last:border-0"
                   >
                     <div className="flex-1 min-w-0 mr-2">
-                      <p className="text-sm font-medium text-gray-700 truncate">{t.name}</p>
+                      <p className="text-sm font-medium text-gray-700 truncate">{t.tariff_name}</p>
                       <p className="text-xs text-gray-500">
-                        {TYPE_LABELS[t.type as TariffType] || t.type} · {formatDate(t.effective_from)}
+                        {TYPE_LABELS[t.tariff_type as TariffType] || t.tariff_type} · {formatDate(t.effective_from)}
                       </p>
                     </div>
                     <div className="flex items-center gap-2 flex-shrink-0">

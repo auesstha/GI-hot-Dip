@@ -9,6 +9,8 @@ import CostDoctor from './pages/costing/CostDoctor'
 import AskAI from './pages/costing/AskAI'
 import CostSettings from './pages/costing/CostSettings'
 import AcidCycles from './pages/costing/AcidCycles'
+import CostCompletenessCenter from './pages/costing/CostCompletenessCenter'
+import UnmappedExpenses from './pages/costing/UnmappedExpenses'
 import ProtectedRoute from './components/ProtectedRoute'
 import AdminRoute from './components/AdminRoute'
 import ModuleRoute from './components/ModuleRoute'
@@ -252,7 +254,9 @@ export default function App() {
           <Route path="/costing/doctor"        element={<ProtectedRoute><CostDoctor /></ProtectedRoute>} />
           <Route path="/costing/ask-ai"        element={<ProtectedRoute><AskAI /></ProtectedRoute>} />
           <Route path="/costing/settings"      element={<ProtectedRoute><SuperAdminRoute><CostSettings /></SuperAdminRoute></ProtectedRoute>} />
-          <Route path="/costing/acid-cycles"   element={<ProtectedRoute><AcidCycles /></ProtectedRoute>} />
+          <Route path="/costing/acid-cycles"    element={<ProtectedRoute><AcidCycles /></ProtectedRoute>} />
+          <Route path="/costing/completeness"  element={<ProtectedRoute><CostCompletenessCenter /></ProtectedRoute>} />
+          <Route path="/costing/unmapped"      element={<ProtectedRoute><UnmappedExpenses /></ProtectedRoute>} />
 
           {/* Electricity module */}
           <Route path="/electricity"              element={<ProtectedRoute><ElectricityHub /></ProtectedRoute>} />
