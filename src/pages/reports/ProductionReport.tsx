@@ -481,7 +481,9 @@ export default function ProductionReport() {
                                       <span className="text-xs text-yellow-600">জিঙ্ক {fmt(r.coating_used_kg)} KG</span>
                                     )}
                                     {r.zinc_kg > 0 && r.coating_used_kg === 0 && (
-                                      <span className="text-xs text-orange-600">সীসা {fmt(r.zinc_kg)} KG</span>
+                                      <span className="text-xs text-yellow-600">
+                                        {r.product_type === 'jhar_wire' ? 'সীসা' : 'জিঙ্ক'} {fmt(r.zinc_kg)} KG
+                                      </span>
                                     )}
                                     {r.bundle_count > 0 && (
                                       <span className="text-xs text-green-600">{r.bundle_count} বান্ডেল</span>
