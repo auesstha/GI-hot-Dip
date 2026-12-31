@@ -71,20 +71,52 @@ const NAV_SECTIONS: NavSection[] = [
   {
     header: 'ফিনান্স',
     links: [
-      { label: 'ফিনান্স হোম',       path: '/finance',                icon: '🏦', module: 'loans' },
-      { label: 'বিনিয়োগকারী',       path: '/finance/investors',      icon: '💼', module: 'loans' },
-      { label: 'সাপ্তাহিক বিল',      path: '/finance/weekly-bills',   icon: '📋', module: 'loans' },
-      { label: 'ঋণ ব্যবস্থাপনা',    path: '/finance/loans',          icon: '💳', module: 'loans' },
+      { label: 'ফিনান্স হোম',       path: '/finance',                 icon: '🏦', module: 'loans' },
+      { label: 'বিনিয়োগকারী',       path: '/finance/investors',       icon: '💼', module: 'loans' },
+      { label: 'সাপ্তাহিক বিল',      path: '/finance/weekly-bills',    icon: '📋', module: 'loans' },
+      { label: 'ঋণ ব্যবস্থাপনা',    path: '/finance/loans',           icon: '💳', module: 'loans' },
       { label: 'কারখানা বন্ধ',       path: '/finance/factory-closure', icon: '🔒', module: 'loans' },
+    ],
+  },
+  {
+    header: 'কোস্টিং',
+    links: [
+      { label: 'খরচ বিশ্লেষণ',      path: '/costing',                  icon: '💹', module: 'reports' },
+      { label: 'ক্রয়দর বিশ্লেষণ',   path: '/costing/purchase-rates',   icon: '📈', module: 'reports' },
+      { label: 'সাইজ-ভিত্তিক খরচ',  path: '/costing/size-wise',        icon: '🔢', module: 'reports' },
+      { label: 'এলুমিনিয়াম চক্র',   path: '/costing/material-cycles',  icon: '🔄', module: 'reports' },
+      { label: 'এসিড চক্র',          path: '/costing/acid-cycles',      icon: '🧪', module: 'reports' },
+      { label: 'খরচ সিমুলেটর',       path: '/costing/simulator',        icon: '🧮', module: 'reports' },
+      { label: 'AI খরচ ডাক্তার',     path: '/costing/doctor',           icon: '🩺', module: 'reports' },
+    ],
+  },
+  {
+    header: 'বিদ্যুৎ',
+    links: [
+      { label: 'বিদ্যুৎ হিসাব',      path: '/electricity',              icon: '⚡' },
+      { label: 'নতুন রিডিং',         path: '/electricity/new-reading',  icon: '📟' },
+      { label: 'রিডিং তালিকা',       path: '/electricity/readings',     icon: '📋' },
+      { label: 'মাসিক বিল',          path: '/electricity/bills',        icon: '🧾' },
+      { label: 'ট্যারিফ সেটিং',      path: '/electricity/tariffs',      icon: '⚙️', superAdminOnly: true },
+    ],
+  },
+  {
+    header: 'অর্ডার',
+    links: [
+      { label: 'অর্ডার তালিকা',      path: '/orders',     icon: '📦', module: 'customers' },
+      { label: 'নতুন অর্ডার',        path: '/orders/new', icon: '➕', module: 'customers' },
     ],
   },
   {
     header: 'রিপোর্ট',
     links: [
-      { label: 'P&L',       path: '/reports/pl',         icon: '📊', module: 'reports' },
-      { label: 'উৎপাদন',    path: '/reports/production', icon: '🏭', module: 'reports' },
-      { label: 'পেরোল',     path: '/reports/payroll',    icon: '💼', module: 'reports' },
-      { label: 'সম্পদ',     path: '/reports/assets',     icon: '🏗️', module: 'assets' },
+      { label: 'P&L',               path: '/reports/pl',              icon: '📊', module: 'reports' },
+      { label: 'উৎপাদন',            path: '/reports/production',      icon: '🏭', module: 'reports' },
+      { label: 'পেরোল',             path: '/reports/payroll',         icon: '💼', module: 'reports' },
+      { label: 'মাসিক মিটিং',       path: '/reports/monthly-meeting', icon: '📅', module: 'reports' },
+      { label: 'ক্যাশবুক রিপোর্ট',  path: '/ledger/cashbook-report',  icon: '📒', module: 'cashbook' },
+      { label: 'মজুরি বিল',         path: '/payroll/wage-bill',       icon: '💵', module: 'workers_payroll' },
+      { label: 'সম্পদ',             path: '/reports/assets',          icon: '🏗️', module: 'assets' },
     ],
   },
   {
