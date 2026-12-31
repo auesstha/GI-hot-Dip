@@ -109,6 +109,11 @@ import FinanceLoanList from './pages/finance/LoanList'
 import FinanceLoanDetail from './pages/finance/LoanDetail'
 import FinanceLoanForm from './pages/finance/LoanForm'
 import FactoryClosure from './pages/finance/FactoryClosure'
+import ElectricityHub from './pages/electricity/ElectricityHub'
+import NewReading from './pages/electricity/NewReading'
+import ReadingHistory from './pages/electricity/ReadingHistory'
+import TariffSettings from './pages/electricity/TariffSettings'
+import MonthlyBills from './pages/electricity/MonthlyBills'
 
 // Must be inside AuthProvider to call useAuth
 function RootRedirect() {
@@ -248,6 +253,13 @@ export default function App() {
           <Route path="/costing/ask-ai"        element={<ProtectedRoute><AskAI /></ProtectedRoute>} />
           <Route path="/costing/settings"      element={<ProtectedRoute><SuperAdminRoute><CostSettings /></SuperAdminRoute></ProtectedRoute>} />
           <Route path="/costing/acid-cycles"   element={<ProtectedRoute><AcidCycles /></ProtectedRoute>} />
+
+          {/* Electricity module */}
+          <Route path="/electricity"              element={<ProtectedRoute><ElectricityHub /></ProtectedRoute>} />
+          <Route path="/electricity/new-reading"  element={<ProtectedRoute><NewReading /></ProtectedRoute>} />
+          <Route path="/electricity/readings"     element={<ProtectedRoute><ReadingHistory /></ProtectedRoute>} />
+          <Route path="/electricity/tariffs"      element={<ProtectedRoute><TariffSettings /></ProtectedRoute>} />
+          <Route path="/electricity/bills"        element={<ProtectedRoute><MonthlyBills /></ProtectedRoute>} />
 
           <Route path="/help"          element={<ProtectedRoute><SuperAdminRoute><HelpCenter /></SuperAdminRoute></ProtectedRoute>} />
           <Route path="/help/:topicId" element={<ProtectedRoute><SuperAdminRoute><HelpDetail /></SuperAdminRoute></ProtectedRoute>} />
