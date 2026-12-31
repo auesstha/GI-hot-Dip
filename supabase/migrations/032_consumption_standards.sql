@@ -421,18 +421,19 @@ WHERE NOT EXISTS (
 );
 
 -- 3. Retroactively recompute production_items.zinc_kg where near-zero (<0.5 KG)
-UPDATE production_items pi
+UPDATE production_items
 SET zinc_kg = ROUND(
-    pi.output_kg / cs.reference_output_kg * cs.zinc_grams / 1000.0, 3)
-FROM production_batches pb
-JOIN products p ON p.id = pi.product_id
-JOIN consumption_standards cs
-  ON cs.wire_size            = p.size
-  AND cs.status              = 'approved'
-  AND cs.zinc_grams          IS NOT NULL
-WHERE pi.batch_id            = pb.id
-  AND pi.zinc_mode           IN ('auto','standard','')
-  AND p.type                 IN ('gi_wire','jhar_wire')
+    production_items.output_kg / cs.reference_output_kg * cs.zinc_grams / 1000.0, 3)
+FROM production_batches pb,
+     products p,
+     consumption_standards cs
+WHERE production_items.batch_id  = pb.id
+  AND p.id                       = production_items.product_id
+  AND cs.wire_size               = p.size
+  AND cs.status                  = 'approved'
+  AND cs.zinc_grams              IS NOT NULL
+  AND production_items.zinc_mode IN ('auto','standard','')
+  AND p.type                     IN ('gi_wire','jhar_wire')
   AND NOT (p.type = 'jhar_wire' AND p.size = '10')
-  AND pi.zinc_kg             < 0.5
-  AND pi.output_kg           > 0;
+  AND production_items.zinc_kg   < 0.5
+  AND production_items.output_kg > 0;
