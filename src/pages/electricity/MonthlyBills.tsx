@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from 'react'
 import { useNavigate } from 'react-router'
 import { supabase } from '../../supabase'
+import MobileLayout from '../../components/layout/MobileLayout'
 
 interface Bill {
   id: string
@@ -277,6 +278,7 @@ export default function MonthlyBills() {
   const isAdmin = userRole === 'super_admin' || userRole === 'admin'
 
   return (
+    <MobileLayout>
     <div className="min-h-screen bg-gray-50">
       {/* Header */}
       <div className="bg-white border-b border-gray-200 px-4 py-4 sticky top-0 z-10">
@@ -560,5 +562,6 @@ export default function MonthlyBills() {
         )}
       </div>
     </div>
+    </MobileLayout>
   )
 }

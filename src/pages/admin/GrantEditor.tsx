@@ -46,8 +46,8 @@ function grantKeysToPermMap(keys: Set<string>): PermissionsMap {
 export default function GrantEditor({
   user, mode, currentAdminId, onClose, onSuccess, onError,
 }: Props) {
-  const [role, setRole] = useState<'admin' | 'staff'>(
-    user.role === 'admin' ? 'admin' : 'staff'
+  const [role, setRole] = useState<'admin' | 'staff' | 'partner'>(
+    user.role === 'admin' ? 'admin' : user.role === 'partner' ? 'partner' : 'staff'
   )
   const [selectedKeys, setSelectedKeys] = useState<Set<string>>(new Set())
   const [originalKeys, setOriginalKeys] = useState<Set<string>>(new Set())
@@ -61,7 +61,9 @@ export default function GrantEditor({
   const [lastSavedAt, setLastSavedAt] = useState<Date | null>(null)
   const [confirmTemplate, setConfirmTemplate] = useState<ConfirmTemplate>(null)
   const [isWide, setIsWide] = useState(window.innerWidth >= 1024)
-  const originalRole = useRef<'admin' | 'staff'>(user.role === 'admin' ? 'admin' : 'staff')
+  const originalRole = useRef<'admin' | 'staff' | 'partner'>(
+    user.role === 'admin' ? 'admin' : user.role === 'partner' ? 'partner' : 'staff'
+  )
 
   // Lock body scroll
   useEffect(() => {
@@ -107,7 +109,7 @@ export default function GrantEditor({
       const s = new Set<string>(keys)
       setSelectedKeys(s)
       setOriginalKeys(new Set(s))
-      originalRole.current = user.role === 'admin' ? 'admin' : 'staff'
+      originalRole.current = user.role === 'admin' ? 'admin' : user.role === 'partner' ? 'partner' : 'staff'
       setLoading(false)
     }
     load()
@@ -230,17 +232,22 @@ export default function GrantEditor({
   // ── Sub-components ───────────────────────────────────────────────────────
 
   function RoleSelector() {
+    const roleOptions: { value: 'admin' | 'staff' | 'partner'; label: string }[] = [
+      { value: 'admin',   label: 'অ্যাডমিন' },
+      { value: 'staff',   label: 'স্টাফ' },
+      { value: 'partner', label: 'অংশীদার' },
+    ]
     return (
-      <div className="flex gap-3 px-4 py-3 border-b border-gray-100 bg-gray-50 flex-shrink-0">
+      <div className="flex gap-2 px-4 py-3 border-b border-gray-100 bg-gray-50 flex-shrink-0 flex-wrap">
         <span className="text-sm font-semibold text-gray-700 self-center mr-1">ভূমিকা:</span>
-        {(['admin', 'staff'] as const).map(r => (
+        {roleOptions.map(({ value: r, label }) => (
           <label key={r} className={`flex items-center gap-1.5 border-2 rounded-xl px-3 py-1.5 cursor-pointer transition-colors text-sm font-medium ${
             role === r ? 'border-blue-700 bg-blue-50 text-blue-800' : 'border-gray-200 text-gray-600'
           }`}>
             <input type="radio" name="role" value={r} checked={role === r}
               onChange={() => { setRole(r); setSaveStatus('idle'); setSaveError(null) }}
               className="accent-blue-700 w-3.5 h-3.5" />
-            {r === 'admin' ? 'অ্যাডমিন' : 'স্টাফ'}
+            {label}
           </label>
         ))}
         <div className="ml-auto flex gap-3 text-xs font-medium self-center">

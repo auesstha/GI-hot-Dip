@@ -72,6 +72,16 @@ const DRAWER_SECTIONS: NavSection[] = [
     ],
   },
   {
+    header: 'বিদ্যুৎ',
+    links: [
+      { label: 'বিদ্যুৎ হোম',      path: '/electricity',               icon: '⚡', module: 'reports' },
+      { label: 'নতুন রিডিং',       path: '/electricity/new-reading',   icon: '📟', module: 'reports' },
+      { label: 'রিডিং ইতিহাস',     path: '/electricity/readings',      icon: '📋', module: 'reports' },
+      { label: 'মাসিক বিল',        path: '/electricity/bills',         icon: '🧾', module: 'reports' },
+      { label: 'ট্যারিফ সেটিংস',   path: '/electricity/tariffs',       icon: '⚙️', adminOnly: true },
+    ],
+  },
+  {
     header: 'উৎপাদন খরচ',
     links: [
       { label: 'খরচ ড্যাশবোর্ড',   path: '/costing',                icon: '🏭', module: 'production' },

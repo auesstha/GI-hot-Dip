@@ -88,7 +88,7 @@ export default function SizeWiseCost() {
 
       // Compute totals
       baseRows = baseRows.map(r => {
-        const mfg = r.bwCost + r.zincCost + r.leadCost + r.salaCost
+        const mfg = r.bwCost + r.zincCost + r.leadCost + r.salaCost + r.juteCost
           + r.acidCost + r.labourCost + r.electricityCost + r.rentCost + r.otherCost
         const full = mfg + r.transportCost + r.adminCost
         // Cost completeness: how many components are non-zero
@@ -199,6 +199,22 @@ export default function SizeWiseCost() {
             ? ((row.zincCost - row.zincStandardCost) / row.zincStandardCost) * 100
             : 0
 
+          // Hontar display: use actual hontor_count, fallback to calculated (output÷50) for sizes 8-16
+          const sizeNum = parseInt(row.wireSize) || 0
+          const isStd50KgSize = sizeNum >= 8 && sizeNum <= 16
+          const calcHontar = isStd50KgSize && row.outputKg > 0
+            ? row.outputKg / 50
+            : null
+          const displayHontar = row.hontorCount > 0 ? row.hontorCount : calcHontar
+          const hontarIsCalculated = row.hontorCount === 0 && calcHontar !== null
+
+          // Bundle display line
+          const bundleLine = displayHontar !== null
+            ? `হন্টর: ${Number.isInteger(displayHontar) ? displayHontar : displayHontar.toFixed(1)}টি × ৫০ KG${hontarIsCalculated ? ' (হিসাবকৃত)' : ''}`
+            : row.bundleCount > 0
+              ? `${row.bundleCount}টি বান্ডেল`
+              : ''
+
           return (
             <div key={row.wireSize + row.productId} className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
               {/* Summary header */}
@@ -221,7 +237,7 @@ export default function SizeWiseCost() {
                       </span>
                     </div>
                     <p className="text-xs text-gray-500">
-                      উৎপাদন: {fmtKg(row.outputKg)} · {row.bundleCount}টি বান্ডেল
+                      উৎপাদন: {fmtKg(row.outputKg)}{bundleLine ? ` · ${bundleLine}` : ''}
                     </p>
                     <p className="text-xs text-gray-500 mt-0.5">
                       BW ব্যবহার: {fmtKg(row.bwConsumedKg)} · জিংক: {fmtKg(row.zincKg)}
@@ -310,7 +326,7 @@ export default function SizeWiseCost() {
                   </div>
 
                   {/* Other materials */}
-                  {(row.leadKg > 0 || row.salaYards > 0) && (
+                  {(row.leadKg > 0 || row.salaYards > 0 || row.juteKg > 0) && (
                     <div className="bg-white rounded-xl p-3 border border-gray-100">
                       <h3 className="text-xs font-bold text-gray-700 mb-2">🔩 অন্যান্য উপকরণ</h3>
                       <table className="w-full text-xs text-gray-700">
@@ -320,6 +336,9 @@ export default function SizeWiseCost() {
                           )}
                           {row.salaYards > 0 && (
                             <tr><td className="text-gray-500 py-0.5">সালা ({row.salaYards.toFixed(1)} yards)</td><td className="text-right font-medium">{fmtBDT(row.salaCost)}</td></tr>
+                          )}
+                          {row.juteKg > 0 && (
+                            <tr><td className="text-gray-500 py-0.5">পাটের থলি ({fmtKg(row.juteKg)})</td><td className="text-right font-medium">{fmtBDT(row.juteCost)}</td></tr>
                           )}
                         </tbody>
                       </table>

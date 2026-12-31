@@ -175,6 +175,9 @@ export interface SizeWiseCostRow {
   leadCost: number
   salaYards: number
   salaCost: number
+  juteKg: number
+  juteCost: number
+  hontorCount: number      // from production_items.hontor_count
   scrapKg: number
   bundleCount: number
   // Computed on frontend
@@ -223,6 +226,9 @@ export async function fetchSizeWiseCost(
     leadCost: Number(r.lead_cost ?? 0),
     salaYards: Number(r.sala_yards ?? 0),
     salaCost: Number(r.sala_cost ?? 0),
+    juteKg: Number(r.jute_kg ?? 0),
+    juteCost: Number(r.jute_cost ?? 0),
+    hontorCount: Number(r.hontor_count ?? 0),
     scrapKg: Number(r.scrap_kg ?? 0),
     bundleCount: Number(r.bundle_count ?? 0),
     // Overhead: computed by caller after fetching totals

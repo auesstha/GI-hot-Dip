@@ -50,6 +50,8 @@ export default function MaterialCycles() {
   const [showNewCycleModal, setShowNewCycleModal] = useState(false)
   const [savingCycle, setSavingCycle] = useState(false)
   const [newCycleNote, setNewCycleNote] = useState('')
+  const [editingStartDate, setEditingStartDate] = useState(false)
+  const [newStartDate, setNewStartDate] = useState('')
 
   // Load aluminium / relevant materials
   useEffect(() => {
@@ -185,6 +187,21 @@ export default function MaterialCycles() {
     }
   }
 
+  const handleUpdateStartDate = async (cycle: Cycle) => {
+    if (!isSuperAdmin || !newStartDate) return
+    setSavingCycle(true)
+    try {
+      await supabase.from('costing_aluminium_cycles')
+        .update({ cycle_start: newStartDate, updated_at: new Date().toISOString() })
+        .eq('id', cycle.id)
+      await loadCycles()
+      setEditingStartDate(false)
+      setNewStartDate('')
+    } finally {
+      setSavingCycle(false)
+    }
+  }
+
   const activeCycle = cycles.find(c => c.status === 'active')
 
   return (
@@ -241,7 +258,46 @@ export default function MaterialCycles() {
             </div>
             <table className="w-full text-sm text-gray-700">
               <tbody>
-                <tr><td className="text-gray-500 py-0.5">শুরু তারিখ</td><td className="text-right font-medium">{activeCycle.cycle_start}</td></tr>
+                <tr>
+                  <td className="text-gray-500 py-0.5">শুরু তারিখ</td>
+                  <td className="text-right">
+                    {editingStartDate ? (
+                      <div className="flex items-center justify-end gap-2">
+                        <input
+                          type="date"
+                          value={newStartDate}
+                          onChange={e => setNewStartDate(e.target.value)}
+                          className="border border-purple-300 rounded-lg px-2 py-1 text-sm text-gray-800 focus:outline-none focus:ring-2 focus:ring-purple-400"
+                        />
+                        <button
+                          onClick={() => handleUpdateStartDate(activeCycle)}
+                          disabled={savingCycle || !newStartDate}
+                          className="text-xs bg-purple-700 text-white px-3 py-1 rounded-lg disabled:opacity-40"
+                        >
+                          সেভ
+                        </button>
+                        <button
+                          onClick={() => { setEditingStartDate(false); setNewStartDate('') }}
+                          className="text-xs text-gray-500 px-2 py-1 rounded-lg"
+                        >
+                          বাতিল
+                        </button>
+                      </div>
+                    ) : (
+                      <span className="font-medium flex items-center justify-end gap-2">
+                        {activeCycle.cycle_start}
+                        {isSuperAdmin && (
+                          <button
+                            onClick={() => { setEditingStartDate(true); setNewStartDate(activeCycle.cycle_start) }}
+                            className="text-purple-500 text-xs underline"
+                          >
+                            সম্পাদনা
+                          </button>
+                        )}
+                      </span>
+                    )}
+                  </td>
+                </tr>
                 <tr><td className="text-gray-500 py-0.5">ক্রয় পরিমাণ</td><td className="text-right font-medium">{fmtKg(activeCycle.total_purchase_kg)}</td></tr>
                 <tr><td className="text-gray-500 py-0.5">ক্রয়মূল্য</td><td className="text-right font-medium">{fmtBDT(activeCycle.total_purchase_value)}</td></tr>
                 <tr><td className="text-gray-500 py-0.5">খরচ / KG (অস্থায়ী)</td>
