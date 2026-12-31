@@ -405,7 +405,7 @@ INSERT INTO consumption_standards
   (wire_size, reference_output_kg, zinc_grams, lead_grams,
    sala_yards_per_hontor, status, change_reason, effective_from, review_interval)
 SELECT v.wire_size, 50, v.zinc_grams, NULL, 1, 'approved',
-       'সংশোধিত মান — সঠিক zinc_grams পুনরুদ্ধার', '2026-01-01', '6 months'
+       'সংশোধিত মান — সঠিক zinc_grams পুনরুদ্ধার', '2026-01-01', '6_months'
 FROM (VALUES
   ('10', 700::numeric),
   ('12', 1000::numeric),
