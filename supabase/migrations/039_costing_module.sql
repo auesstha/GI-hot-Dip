@@ -854,7 +854,7 @@ LANGUAGE sql STABLE SECURITY DEFINER AS $$
       0::numeric                          AS sala_yards,
       SUM(pd.scrap_kg)                    AS scrap_kg,
       SUM(pd.bundle_count)::integer       AS bundle_count
-    FROM v_production_log pd
+    FROM v_production_daily pd
     JOIN products p ON p.id = pd.product_id
     WHERE pd.entry_date BETWEEN p_week_start AND p_week_end
       AND p.type IN ('gi_wire','jhar_wire')
