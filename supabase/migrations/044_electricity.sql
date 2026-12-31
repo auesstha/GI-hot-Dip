@@ -572,21 +572,9 @@ ON CONFLICT (id) DO NOTHING;
 -- ============================================================
 -- SEED: costing_overhead_config keys
 -- ============================================================
-INSERT INTO costing_overhead_config (key, value, description)
+INSERT INTO costing_overhead_config (config_key, config_value, description)
 VALUES
-    (
-        'electricity_costing_method',
-        'monthly_bill',
-        'বিদ্যুৎ খরচ পদ্ধতি: monthly_bill / weekly_reading'
-    ),
-    (
-        'electricity_weekly_allocation',
-        'pro_rata_days',
-        'সাপ্তাহিক বরাদ্দ: pro_rata_days / reading_based'
-    ),
-    (
-        'electricity_meter_serial',
-        '00014339',
-        'মিটার সিরিয়াল নম্বর'
-    )
-ON CONFLICT (key) DO NOTHING;
+    ('electricity_costing_method',   'monthly_bill',  'বিদ্যুৎ খরচ পদ্ধতি: monthly_bill / weekly_reading'),
+    ('electricity_weekly_allocation','pro_rata_days',  'সাপ্তাহিক বরাদ্দ: pro_rata_days / reading_based'),
+    ('electricity_meter_serial',     '00014339',       'মিটার সিরিয়াল নম্বর')
+ON CONFLICT (config_key) DO NOTHING;
