@@ -409,6 +409,7 @@ export default function ProductionReport() {
                 const dateRows = byDate.get(date) ?? []
                 const dateOut  = dateRows.reduce((s, r) => s + r.output_kg, 0)
                 const dateBW   = dateRows.reduce((s, r) => s + r.bw_used_kg, 0)
+                const dateZinc = dateRows.reduce((s, r) => s + r.zinc_kg + r.coating_used_kg, 0)
                 const att      = attByDate.get(date)
                 const isOpen   = expandedDates.has(date)
 
@@ -423,6 +424,7 @@ export default function ProductionReport() {
                           <div className="flex flex-wrap gap-x-3 gap-y-0.5 mt-0.5 items-center">
                             <span className="text-xs text-indigo-700 font-semibold">↑ {fmt(dateOut)} KG</span>
                             <span className="text-xs text-blue-600">BW {fmt(dateBW)} KG</span>
+                            {dateZinc > 0 && <span className="text-xs text-yellow-700 font-semibold">জিঙ্ক {fmt(dateZinc)} KG</span>}
                             {att && (
                               <button
                                 onClick={e => { e.stopPropagation(); setWorkerPopupDate(date) }}
