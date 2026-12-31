@@ -168,6 +168,14 @@ export default function NewReading() {
     const v181 = parseFloat(val181)
     const v182 = parseFloat(val182)
 
+    // Validate T1 + T2 must equal Total within 0.1 (meter consistency check)
+    if (!(v181 === 0 && v182 === 0) && Math.abs(v181 + v182 - v180) >= 0.1) {
+      setError(
+        `রিডিং মেলেনি: T1 (${v181}) + T2 (${v182}) = ${(v181 + v182).toFixed(1)}, কিন্তু মোট ${v180}। পার্থক্য ${Math.abs(v181 + v182 - v180).toFixed(2)} kWh।`
+      )
+      return
+    }
+
     setSaving(true)
     setError('')
     try {
@@ -202,7 +210,10 @@ export default function NewReading() {
       if (insertErr) throw insertErr
       navigate('/electricity')
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'সেভ করতে সমস্যা হয়েছে')
+      const msg = err instanceof Error
+        ? err.message
+        : (err as { message?: string })?.message ?? JSON.stringify(err)
+      setError(msg || 'সেভ করতে সমস্যা হয়েছে')
     } finally {
       setSaving(false)
     }
