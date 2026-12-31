@@ -437,3 +437,47 @@ WHERE production_items.batch_id  = pb.id
   AND NOT (p.type = 'jhar_wire' AND p.size = '10')
   AND production_items.zinc_kg   < 0.5
   AND production_items.output_kg > 0;
+
+-- =============================================================================
+-- FIX 2: Force-correct zinc_grams to spec values regardless of current value.
+-- Run this block in Supabase if standards still show wrong zinc amounts.
+-- Correct spec: Size 8→500g, 10→700g, 12→1000g, 14→1400g, 16→1700g per 50KG.
+-- =============================================================================
+
+-- Archive ALL currently approved records for these sizes
+UPDATE consumption_standards
+SET status        = 'archived',
+    change_reason = 'ভুল zinc_grams — সরাসরি সংশোধন (FIX 2)'
+WHERE status   = 'approved'
+  AND wire_size IN ('8','10','12','14','16')
+  AND zinc_grams IS NOT NULL;
+
+-- Insert correct approved records
+INSERT INTO consumption_standards
+  (wire_size, reference_output_kg, zinc_grams, lead_grams,
+   sala_yards_per_hontor, status, change_reason, effective_from, review_interval)
+VALUES
+  ('8',  50, 500,  NULL, 1, 'approved', 'সঠিক মান — FIX 2', '2026-01-01', '6_months'),
+  ('10', 50, 700,  NULL, 1, 'approved', 'সঠিক মান — FIX 2', '2026-01-01', '6_months'),
+  ('12', 50, 1000, NULL, 1, 'approved', 'সঠিক মান — FIX 2', '2026-01-01', '6_months'),
+  ('14', 50, 1400, NULL, 1, 'approved', 'সঠিক মান — FIX 2', '2026-01-01', '6_months'),
+  ('16', 50, 1700, NULL, 1, 'approved', 'সঠিক মান — FIX 2', '2026-01-01', '6_months')
+ON CONFLICT DO NOTHING;
+
+-- Recompute production_items.zinc_kg with corrected standards
+UPDATE production_items
+SET zinc_kg = ROUND(
+    production_items.output_kg / cs.reference_output_kg * cs.zinc_grams / 1000.0, 3)
+FROM production_batches pb,
+     products p,
+     consumption_standards cs
+WHERE production_items.batch_id  = pb.id
+  AND p.id                       = production_items.product_id
+  AND cs.wire_size               = p.size
+  AND cs.status                  = 'approved'
+  AND cs.zinc_grams              IS NOT NULL
+  AND cs.change_reason           LIKE '%FIX 2%'
+  AND production_items.zinc_mode IN ('auto','standard','')
+  AND p.type                     IN ('gi_wire','jhar_wire')
+  AND NOT (p.type = 'jhar_wire' AND p.size = '10')
+  AND production_items.output_kg > 0;
