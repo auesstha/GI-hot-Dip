@@ -65,20 +65,10 @@ function getMonthOptions() {
   return months
 }
 
-function formatDate(dateStr: string) {
-  if (!dateStr) return '—'
-  const d = new Date(dateStr.substring(0, 10) + 'T00:00:00')
-  return d.toLocaleDateString('bn-BD', { day: 'numeric', month: 'long', year: 'numeric' })
-}
-
 function formatMonthLabel(monthStr: string) {
   if (!monthStr) return '—'
   const d = new Date(monthStr + '-01T00:00:00')
   return d.toLocaleDateString('bn-BD', { month: 'long', year: 'numeric' })
-}
-
-function todayDhaka() {
-  return new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Dhaka' })
 }
 
 function prevMonthStr() {
