@@ -326,10 +326,6 @@ export default function SizeWiseCost() {
                           <td className="text-right font-bold text-purple-700">{fmtRate(row.fullyLoadedPerKg)}</td>
                         </tr>
                         <tr>
-                          <td className="text-gray-500 py-0.5">খরচ / 25 KG বান্ডেল</td>
-                          <td className="text-right font-bold">{fmtBDT(row.costPerKg * 25)}</td>
-                        </tr>
-                        <tr>
                           <td className="text-gray-500 py-0.5">খরচ / 50 KG বস্তা</td>
                           <td className="text-right font-bold">{fmtBDT(row.costPerKg * 50)}</td>
                         </tr>
