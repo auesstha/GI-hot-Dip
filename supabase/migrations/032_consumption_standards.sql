@@ -382,3 +382,57 @@ INSERT INTO consumption_standards
 VALUES
   ('ALL', 50, NULL, NULL, 1.0, 'approved', 'Sala-Chot baseline: 1 Yard per Hontor for all sizes', CURRENT_DATE, '6_months')
 ON CONFLICT DO NOTHING;
+
+-- =============================================================================
+-- FIX: Correct corrupted zinc_grams values (reference_output_kg was 1000
+-- instead of 50, or zinc_grams was entered in KG scale instead of grams).
+-- Run only the block below in Supabase if standards are wrong.
+-- =============================================================================
+
+-- 1. Archive wrong approved records
+UPDATE consumption_standards
+SET status = 'archived',
+    change_reason = 'ভুল মান — reference_output_kg বা zinc_grams ভুল ছিল, সংশোধিত রেকর্ড দিয়ে প্রতিস্থাপিত'
+WHERE status IN ('approved','active')
+  AND wire_size IN ('10','12','14','16')
+  AND (
+    reference_output_kg <> 50
+    OR (zinc_grams IS NOT NULL AND zinc_grams < 100)
+  );
+
+-- 2. Insert correct approved standards (idempotent)
+INSERT INTO consumption_standards
+  (wire_size, reference_output_kg, zinc_grams, lead_grams,
+   sala_yards_per_hontor, status, change_reason, effective_from, review_interval)
+SELECT v.wire_size, 50, v.zinc_grams, NULL, 1, 'approved',
+       'সংশোধিত মান — সঠিক zinc_grams পুনরুদ্ধার', '2026-01-01', '6 months'
+FROM (VALUES
+  ('10', 700::numeric),
+  ('12', 1000::numeric),
+  ('14', 1400::numeric),
+  ('16', 1700::numeric)
+) AS v(wire_size, zinc_grams)
+WHERE NOT EXISTS (
+  SELECT 1 FROM consumption_standards cs
+  WHERE cs.wire_size          = v.wire_size
+    AND cs.status             = 'approved'
+    AND cs.zinc_grams         = v.zinc_grams
+    AND cs.reference_output_kg = 50
+);
+
+-- 3. Retroactively recompute production_items.zinc_kg where near-zero (<0.5 KG)
+UPDATE production_items pi
+SET zinc_kg = ROUND(
+    pi.output_kg / cs.reference_output_kg * cs.zinc_grams / 1000.0, 3)
+FROM production_batches pb
+JOIN products p ON p.id = pi.product_id
+JOIN consumption_standards cs
+  ON cs.wire_size            = p.size
+  AND cs.status              = 'approved'
+  AND cs.zinc_grams          IS NOT NULL
+WHERE pi.batch_id            = pb.id
+  AND pi.zinc_mode           IN ('auto','standard','')
+  AND p.type                 IN ('gi_wire','jhar_wire')
+  AND NOT (p.type = 'jhar_wire' AND p.size = '10')
+  AND pi.zinc_kg             < 0.5
+  AND pi.output_kg           > 0;
