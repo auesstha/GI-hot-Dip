@@ -528,34 +528,61 @@ export default function SizeWiseCost() {
                   </div>
 
                   {/* Summary */}
-                  <div className="bg-indigo-50 rounded-xl p-3 border border-indigo-200">
-                    <h3 className="text-xs font-bold text-indigo-800 mb-2">💰 সারসংক্ষেপ</h3>
+                  <div className="bg-indigo-50 rounded-xl p-3 border border-indigo-200 space-y-2">
+                    <h3 className="text-xs font-bold text-indigo-800">💰 সারসংক্ষেপ</h3>
+
+                    {/* Cost build-up */}
                     <table className="w-full text-xs">
                       <tbody>
                         <tr className="font-semibold">
                           <td className="text-gray-700 py-0.5">উৎপাদন খরচ (মোট)</td>
                           <td className="text-right text-indigo-900">{fmtBDT(row.manufacturingCost)}</td>
                         </tr>
-                        <tr><td className="text-gray-500 py-0.5">+ পরিবহন</td><td className="text-right">{fmtBDT(row.transportCost)}</td></tr>
-                        <tr><td className="text-gray-500 py-0.5">+ এডমিন</td><td className="text-right">{fmtBDT(row.adminCost)}</td></tr>
+                        {row.transportCost > 0 && (
+                          <tr><td className="text-gray-500 py-0.5 pl-3">+ পরিবহন</td><td className="text-right">{fmtBDT(row.transportCost)}</td></tr>
+                        )}
+                        {row.adminCost > 0 && (
+                          <tr><td className="text-gray-500 py-0.5 pl-3">+ এডমিন</td><td className="text-right">{fmtBDT(row.adminCost)}</td></tr>
+                        )}
                         <tr className="font-bold border-t border-indigo-200">
                           <td className="text-indigo-900 pt-1">সম্পূর্ণ ব্যবসায়িক খরচ</td>
                           <td className="text-right text-purple-700 pt-1">{fmtBDT(row.fullyLoadedCost)}</td>
                         </tr>
-                        <tr>
-                          <td className="text-gray-500 py-0.5">উৎপাদন খরচ / KG</td>
-                          <td className="text-right font-bold text-indigo-700">{fmtRate(row.costPerKg)}</td>
-                        </tr>
-                        <tr>
-                          <td className="text-gray-500 py-0.5">সম্পূর্ণ খরচ / KG</td>
-                          <td className="text-right font-bold text-purple-700">{fmtRate(row.fullyLoadedPerKg)}</td>
-                        </tr>
-                        <tr>
-                          <td className="text-gray-500 py-0.5">খরচ / 50 KG হন্তর</td>
-                          <td className="text-right font-bold">{fmtBDT(row.costPerKg * 50)}</td>
-                        </tr>
                       </tbody>
                     </table>
+
+                    {/* Per-unit rates — two columns */}
+                    <div className="grid grid-cols-2 gap-2 pt-1 border-t border-indigo-200">
+                      <div className="bg-white rounded-lg p-2 text-center">
+                        <p className="text-[10px] text-indigo-400 font-semibold uppercase tracking-wide">উৎপাদন খরচ</p>
+                        <p className="text-sm font-bold text-indigo-800">{fmtRate(row.costPerKg)}</p>
+                        <p className="text-[10px] text-gray-400">প্রতি KG</p>
+                      </div>
+                      <div className="bg-white rounded-lg p-2 text-center">
+                        <p className="text-[10px] text-purple-400 font-semibold uppercase tracking-wide">সম্পূর্ণ খরচ</p>
+                        <p className="text-sm font-bold text-purple-800">{fmtRate(row.fullyLoadedPerKg)}</p>
+                        <p className="text-[10px] text-gray-400">প্রতি KG</p>
+                      </div>
+                    </div>
+
+                    {/* Hantar boxes */}
+                    <div className="grid grid-cols-2 gap-2">
+                      <div className="bg-indigo-100 rounded-lg p-2 text-center">
+                        <p className="text-[10px] text-indigo-500 font-semibold">উৎপাদন / হন্তর</p>
+                        <p className="text-sm font-bold text-indigo-900">{fmtBDT(row.costPerKg * 50)}</p>
+                        <p className="text-[10px] text-gray-400">50 KG</p>
+                      </div>
+                      <div className="bg-purple-100 rounded-lg p-2 text-center">
+                        <p className="text-[10px] text-purple-500 font-semibold">সম্পূর্ণ / হন্তর</p>
+                        <p className="text-sm font-bold text-purple-900">{fmtBDT(row.fullyLoadedPerKg * 50)}</p>
+                        <p className="text-[10px] text-gray-400">50 KG (পরিবহন সহ)</p>
+                      </div>
+                    </div>
+
+                    {/* Production volume */}
+                    <div className="text-[10px] text-gray-400 text-center pt-1 border-t border-indigo-100">
+                      উৎপাদন: {fmtKg(row.outputKg)} · {row.hontorCount > 0 ? row.hontorCount : row.outputKg > 0 ? (row.outputKg / 50).toFixed(1) : 0}টি হন্তর
+                    </div>
                   </div>
                 </div>
               )}
