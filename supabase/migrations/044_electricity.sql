@@ -1594,14 +1594,12 @@ END;
 $$;
 GRANT EXECUTE ON FUNCTION rpc_electricity_weekly_with_fallback(date, date) TO authenticated;
 
-
 -- ============================================================
 -- SECTION: Universal Material Consumption Cycle Engine
 -- Appended to 044_electricity.sql
 -- ============================================================
 
--- ── Tables ────────────────────────────────────────────────
-
+-- Table: costing_material_cycles
 CREATE TABLE IF NOT EXISTS costing_material_cycles (
     id                      uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
     material_id             uuid        NOT NULL REFERENCES materials(id),
@@ -1632,13 +1630,14 @@ CREATE TABLE IF NOT EXISTS costing_material_cycles (
     UNIQUE (material_id, cycle_no)
 );
 
+-- Table: material_allocation_factors
 CREATE TABLE IF NOT EXISTS material_allocation_factors (
     id              uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
     material_id     uuid        NOT NULL REFERENCES materials(id),
     wire_size       text        NOT NULL,
     applicable      boolean     NOT NULL DEFAULT true,
     ratio_factor    numeric     NOT NULL DEFAULT 1.0 CHECK (ratio_factor >= 0),
-    effective_from  date        NOT NULL DEFAULT '2020-01-01',
+    effective_from  date        NOT NULL DEFAULT '2020-01-01'
     effective_to    date,
     status          text        NOT NULL DEFAULT 'approved'
                         CHECK (status IN ('draft','approved','superseded')),
@@ -1647,21 +1646,20 @@ CREATE TABLE IF NOT EXISTS material_allocation_factors (
     created_at      timestamptz NOT NULL DEFAULT now(),
     UNIQUE (material_id, wire_size, effective_from)
 );
-
--- ── Triggers, RLS, Grants ─────────────────────────────────
-
-DO LANGUAGE plpgsql \$ BEGIN
+-- Triggers (use plain dollar-quote)
+DO $$
+BEGIN
     IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'trg_cmc_updated_at') THEN
         CREATE TRIGGER trg_cmc_updated_at
             BEFORE UPDATE ON costing_material_cycles
             FOR EACH ROW EXECUTE FUNCTION fn_set_updated_at();
     END IF;
-    IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'trg_maf_created_at') THEN
-        CREATE TRIGGER trg_maf_created_at
+    IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'trg_maf_updated_at') THEN
+        CREATE TRIGGER trg_maf_updated_at
             BEFORE UPDATE ON material_allocation_factors
             FOR EACH ROW EXECUTE FUNCTION fn_set_updated_at();
     END IF;
-END \$;
+END $$;
 
 ALTER TABLE costing_material_cycles ENABLE ROW LEVEL SECURITY;
 ALTER TABLE material_allocation_factors ENABLE ROW LEVEL SECURITY;
@@ -1669,11 +1667,9 @@ ALTER TABLE material_allocation_factors ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS cmc_select ON costing_material_cycles;
 CREATE POLICY cmc_select ON costing_material_cycles FOR SELECT
     TO authenticated USING (fn_is_active(auth.uid()));
-
 DROP POLICY IF EXISTS cmc_insert ON costing_material_cycles;
 CREATE POLICY cmc_insert ON costing_material_cycles FOR INSERT
     TO authenticated WITH CHECK (fn_is_active(auth.uid()));
-
 DROP POLICY IF EXISTS cmc_update ON costing_material_cycles;
 CREATE POLICY cmc_update ON costing_material_cycles FOR UPDATE
     TO authenticated USING (fn_is_active(auth.uid()));
@@ -1681,26 +1677,21 @@ CREATE POLICY cmc_update ON costing_material_cycles FOR UPDATE
 DROP POLICY IF EXISTS maf_select ON material_allocation_factors;
 CREATE POLICY maf_select ON material_allocation_factors FOR SELECT
     TO authenticated USING (fn_is_active(auth.uid()));
-
 DROP POLICY IF EXISTS maf_insert ON material_allocation_factors;
 CREATE POLICY maf_insert ON material_allocation_factors FOR INSERT
     TO authenticated WITH CHECK (fn_is_active(auth.uid()));
-
 DROP POLICY IF EXISTS maf_update ON material_allocation_factors;
 CREATE POLICY maf_update ON material_allocation_factors FOR UPDATE
     TO authenticated USING (fn_is_active(auth.uid()));
 
 GRANT SELECT, INSERT, UPDATE ON costing_material_cycles TO authenticated;
 GRANT SELECT, INSERT, UPDATE ON material_allocation_factors TO authenticated;
-
--- ── Seed: NH4Cl + Aluminium allocation factors ────────────
-
-DO LANGUAGE plpgsql \$
+-- Seed: NH4Cl + Aluminium allocation factors
+DO $$
 DECLARE
     v_nh4cl_id  uuid;
     v_alum_id   uuid;
 BEGIN
-    -- Find or create Ammonium Chloride (NH4Cl / লবণ)
     SELECT id INTO v_nh4cl_id FROM materials
     WHERE LOWER(name) LIKE '%ammonium%'
        OR LOWER(name) LIKE '%nh4cl%'
@@ -1714,8 +1705,7 @@ BEGIN
         RETURNING id INTO v_nh4cl_id;
     END IF;
 
-    INSERT INTO material_allocation_factors
-        (material_id, wire_size, applicable, ratio_factor, status, notes)
+    INSERT INTO material_allocation_factors (material_id, wire_size, applicable, ratio_factor, status, notes)
     VALUES
         (v_nh4cl_id, '8',  true, 1.0, 'approved', 'NH4Cl — সমান বরাদ্দ'),
         (v_nh4cl_id, '10', true, 1.0, 'approved', 'NH4Cl — সমান বরাদ্দ'),
@@ -1724,16 +1714,13 @@ BEGIN
         (v_nh4cl_id, '16', true, 1.0, 'approved', 'NH4Cl — সমান বরাদ্দ')
     ON CONFLICT (material_id, wire_size, effective_from) DO NOTHING;
 
-    -- Aluminium: prefer size 8 and 10 (heavier coating)
     SELECT id INTO v_alum_id FROM materials
     WHERE LOWER(name) LIKE '%alumin%'
-       OR LOWER(name) LIKE '%অ্যালু%'
        OR LOWER(name) LIKE '%alum%'
     ORDER BY created_at LIMIT 1;
 
     IF v_alum_id IS NOT NULL THEN
-        INSERT INTO material_allocation_factors
-            (material_id, wire_size, applicable, ratio_factor, status, notes)
+        INSERT INTO material_allocation_factors (material_id, wire_size, applicable, ratio_factor, status, notes)
         VALUES
             (v_alum_id, '8',  true, 1.3, 'approved', 'Aluminium — ছোট সাইজে বেশি'),
             (v_alum_id, '10', true, 1.2, 'approved', 'Aluminium — ছোট সাইজে বেশি'),
@@ -1742,11 +1729,9 @@ BEGIN
             (v_alum_id, '16', true, 0.8, 'approved', 'Aluminium — কম')
         ON CONFLICT (material_id, wire_size, effective_from) DO NOTHING;
     END IF;
-END \$;
-
--- ── rpc_material_cycle_cost_by_size ──────────────────────
--- Uses LANGUAGE sql to avoid plpgsql output-column ambiguity
-
+END $$;
+-- Function: rpc_material_cycle_cost_by_size
+-- LANGUAGE sql avoids plpgsql output-column ambiguity
 DROP FUNCTION IF EXISTS rpc_material_cycle_cost_by_size(date, date);
 CREATE OR REPLACE FUNCTION rpc_material_cycle_cost_by_size(
     p_week_start date,
@@ -1761,74 +1746,52 @@ RETURNS TABLE (
     is_provisional  boolean,
     cost_source     text
 )
-LANGUAGE sql STABLE SECURITY DEFINER AS \$
+LANGUAGE sql STABLE SECURITY DEFINER AS $$
     WITH
-    -- Production by wire size in the week
     wk_prod AS (
-        SELECT
-            pr.size          AS wire_size,
-            pd.product_id,
-            SUM(pd.output_kg) AS output_kg
+        SELECT pr.size AS wire_size, pd.product_id, SUM(pd.output_kg) AS output_kg
         FROM v_production_daily pd
         JOIN products pr ON pr.id = pd.product_id
             AND pr.type IN ('gi_wire', 'jhar_wire')
         WHERE pd.entry_date BETWEEN p_week_start AND p_week_end
         GROUP BY pr.size, pd.product_id
     ),
-    -- Materials that have approved allocation factors
     cfg_mats AS (
         SELECT DISTINCT maf.material_id, m.name AS mat_name
         FROM material_allocation_factors maf
         JOIN materials m ON m.id = maf.material_id
         WHERE maf.status = 'approved'
     ),
-    -- Latest effective allocation factor per material × size
     alloc_f AS (
         SELECT DISTINCT ON (maf2.material_id, maf2.wire_size)
-            maf2.material_id,
-            maf2.wire_size,
-            maf2.ratio_factor,
-            maf2.applicable
+            maf2.material_id, maf2.wire_size, maf2.ratio_factor, maf2.applicable
         FROM material_allocation_factors maf2
         WHERE maf2.status = 'approved'
           AND maf2.effective_from <= p_week_end
           AND (maf2.effective_to IS NULL OR maf2.effective_to >= p_week_start)
         ORDER BY maf2.material_id, maf2.wire_size, maf2.effective_from DESC
     ),
-    -- Production × applicable factor
     appl_prod AS (
-        SELECT
-            cm.material_id, cm.mat_name,
-            wp.wire_size, wp.product_id,
-            wp.output_kg,
-            af.ratio_factor AS ratio_f
+        SELECT cm.material_id, cm.mat_name, wp.wire_size, wp.product_id,
+               wp.output_kg, af.ratio_factor AS ratio_f
         FROM cfg_mats cm
         CROSS JOIN wk_prod wp
         JOIN alloc_f af ON af.material_id = cm.material_id
-            AND af.wire_size = wp.wire_size
-            AND af.applicable = true
+            AND af.wire_size = wp.wire_size AND af.applicable = true
     ),
     wt_prod AS (
-        SELECT
-            material_id, mat_name, wire_size, product_id,
-            output_kg,
-            output_kg * ratio_f AS weighted_kg
+        SELECT material_id, mat_name, wire_size, product_id,
+               output_kg, output_kg * ratio_f AS weighted_kg
         FROM appl_prod
     ),
-    -- Eligible production totals per material
-    mat_elig_kg AS (
-        SELECT material_id, SUM(output_kg) AS elig_kg FROM wt_prod GROUP BY material_id
-    ),
-    mat_tw AS (
-        SELECT material_id, SUM(weighted_kg) AS total_w FROM wt_prod GROUP BY material_id
-    ),
-    -- Closed cycle rate covering this week
+    mat_elig_kg AS (SELECT material_id, SUM(output_kg) AS elig_kg FROM wt_prod GROUP BY material_id),
+    mat_tw AS (SELECT material_id, SUM(weighted_kg) AS total_w FROM wt_prod GROUP BY material_id),
     closed_rate AS (
         SELECT DISTINCT ON (mc.material_id)
             mc.material_id,
             mc.cost_per_production_kg AS rate_kg,
             false                      AS is_prov,
-            'closed_cycle'::text       AS src
+            'closed_cycle'::text AS src
         FROM costing_material_cycles mc
         WHERE mc.status = 'closed'
           AND mc.cycle_start <= p_week_end
@@ -1836,88 +1799,61 @@ LANGUAGE sql STABLE SECURITY DEFINER AS \$
           AND mc.cost_per_production_kg > 0
         ORDER BY mc.material_id, mc.cycle_end DESC
     ),
-    -- Historical average consumption_per_ton from closed cycles
     hist_avg AS (
         SELECT mc2.material_id, AVG(mc2.consumption_per_ton) AS avg_per_ton
         FROM costing_material_cycles mc2
         WHERE mc2.status = 'closed' AND mc2.consumption_per_ton > 0
         GROUP BY mc2.material_id
     ),
-    -- Active cycle current purchase rate
     active_rate AS (
-        SELECT
-            mc3.material_id,
-            CASE
-                WHEN mc3.total_purchase_kg > 0
-                THEN mc3.total_purchase_value / mc3.total_purchase_kg
-                ELSE COALESCE(t3.rate, 0)
-            END AS rate_kg
+        SELECT mc3.material_id,
+            CASE WHEN mc3.total_purchase_kg > 0
+                 THEN mc3.total_purchase_value / mc3.total_purchase_kg
+                 ELSE COALESCE(t3.rate, 0) END AS rate_kg
         FROM costing_material_cycles mc3
-        LEFT JOIN transactions t3
-            ON t3.id = mc3.start_txn_id AND t3.is_deleted = false
+        LEFT JOIN transactions t3 ON t3.id = mc3.start_txn_id AND t3.is_deleted = false
         WHERE mc3.status = 'active'
     ),
-    -- Final cost per production KG per material
     mat_rate AS (
-        SELECT
-            cm2.material_id,
-            cm2.mat_name,
+        SELECT cm2.material_id, cm2.mat_name,
             COALESCE(
                 cr.rate_kg,
-                CASE
-                    WHEN ha.avg_per_ton > 0 AND ar.rate_kg > 0
-                    THEN ha.avg_per_ton * ar.rate_kg / 1000.0
-                    ELSE 0
-                END
+                CASE WHEN ha.avg_per_ton > 0 AND ar.rate_kg > 0
+                     THEN ha.avg_per_ton * ar.rate_kg / 1000.0
+                     ELSE 0 END
             ) AS cost_per_kg,
             COALESCE(cr.is_prov, true) AS is_provisional,
             COALESCE(cr.src,
-                CASE
-                    WHEN ha.avg_per_ton > 0 AND ar.rate_kg > 0
-                    THEN 'provisional_historical'
-                    ELSE 'missing'
-                END
+                CASE WHEN ha.avg_per_ton > 0 AND ar.rate_kg > 0
+                     THEN 'provisional_historical'
+                     ELSE 'missing' END
             ) AS cost_source
         FROM cfg_mats cm2
         LEFT JOIN closed_rate  cr ON cr.material_id = cm2.material_id
         LEFT JOIN hist_avg      ha ON ha.material_id = cm2.material_id
         LEFT JOIN active_rate   ar ON ar.material_id = cm2.material_id
     ),
-    -- Total cost per material over eligible production
     mat_total AS (
-        SELECT
-            mr.material_id,
-            mr.mat_name,
-            mr.cost_per_kg * COALESCE(me.elig_kg, 0) AS total_cost,
-            mr.is_provisional,
-            mr.cost_source
+        SELECT mr.material_id, mr.mat_name,
+               mr.cost_per_kg * COALESCE(me.elig_kg, 0) AS total_cost,
+               mr.is_provisional, mr.cost_source
         FROM mat_rate mr
         LEFT JOIN mat_elig_kg me ON me.material_id = mr.material_id
         WHERE mr.cost_per_kg > 0
     )
-    -- Allocate to wire size × product proportionally by weighted production
-    SELECT
-        wt.material_id,
-        wt.mat_name            AS material_name,
-        wt.wire_size,
-        wt.product_id,
-        CASE
-            WHEN mt2.total_w > 0
-            THEN ROUND(mt.total_cost * wt.weighted_kg / mt2.total_w, 2)
-            ELSE 0::numeric
-        END                    AS allocated_cost,
-        mt.is_provisional,
-        mt.cost_source
+    SELECT wt.material_id, wt.mat_name AS material_name, wt.wire_size, wt.product_id,
+        CASE WHEN mt2.total_w > 0
+             THEN ROUND(mt.total_cost * wt.weighted_kg / mt2.total_w, 2)
+             ELSE 0::numeric END AS allocated_cost,
+        mt.is_provisional, mt.cost_source
     FROM wt_prod   wt
     JOIN mat_total mt  ON mt.material_id  = wt.material_id
     JOIN mat_tw    mt2 ON mt2.material_id = wt.material_id
     ORDER BY wt.mat_name, wt.wire_size
-\$;
+$$;
 
 GRANT EXECUTE ON FUNCTION rpc_material_cycle_cost_by_size(date, date) TO authenticated;
-
--- ── fn_material_historical_intensity ─────────────────────
-
+-- Function: fn_material_historical_intensity
 DROP FUNCTION IF EXISTS fn_material_historical_intensity(uuid);
 CREATE OR REPLACE FUNCTION fn_material_historical_intensity(p_material_id uuid)
 RETURNS TABLE (
@@ -1926,25 +1862,21 @@ RETURNS TABLE (
     avg_rate_per_kg numeric,
     reliability     text
 )
-LANGUAGE plpgsql STABLE SECURITY DEFINER AS \$
+LANGUAGE plpgsql STABLE SECURITY DEFINER AS $$
 DECLARE
     v_cnt  bigint  := 0;
     v_pt   numeric := 0;
     v_rate numeric := 0;
     v_rel  text;
 BEGIN
-    SELECT
-        COUNT(*),
-        COALESCE(AVG(mc.consumption_per_ton), 0),
-        COALESCE(AVG(
-            CASE WHEN mc.actual_consumed_kg > 0
-                 THEN (mc.total_purchase_value
-                       + mc.opening_stock_value
-                       - mc.closing_remaining_value)
-                      / mc.actual_consumed_kg
-                 ELSE NULL
-            END
-        ), 0)
+    SELECT COUNT(*),
+           COALESCE(AVG(mc.consumption_per_ton), 0),
+           COALESCE(AVG(
+               CASE WHEN mc.actual_consumed_kg > 0
+                    THEN (mc.total_purchase_value + mc.opening_stock_value - mc.closing_remaining_value)
+                         / mc.actual_consumed_kg
+                    ELSE NULL END
+           ), 0)
     INTO v_cnt, v_pt, v_rate
     FROM costing_material_cycles mc
     WHERE mc.material_id = p_material_id
@@ -1952,14 +1884,14 @@ BEGIN
       AND mc.consumption_per_ton > 0;
 
     v_rel := CASE
-        WHEN v_cnt = 0    THEN 'তথ্য নেই'
-        WHEN v_cnt < 2    THEN 'প্রাথমিক'
-        WHEN v_cnt < 5    THEN 'ঐতিহাসিক গড়'
-        ELSE                   'উন্নত অনুমান'
+        WHEN v_cnt = 0 THEN 'তথ্য নেই'
+        WHEN v_cnt < 2 THEN 'প্রাথমিক'
+        WHEN v_cnt < 5 THEN 'ঐতিহাসিক গড়'
+        ELSE                'উন্নত অনুমান'
     END;
 
     RETURN QUERY SELECT v_cnt::integer, v_pt, v_rate, v_rel;
 END;
-\$;
+$$;
 
 GRANT EXECUTE ON FUNCTION fn_material_historical_intensity(uuid) TO authenticated;
