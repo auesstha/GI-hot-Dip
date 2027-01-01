@@ -117,6 +117,7 @@ import NewReading from './pages/electricity/NewReading'
 import ReadingHistory from './pages/electricity/ReadingHistory'
 import TariffSettings from './pages/electricity/TariffSettings'
 import MonthlyBills from './pages/electricity/MonthlyBills'
+import CapacityStandards from './pages/electricity/CapacityStandards'
 
 // Must be inside AuthProvider to call useAuth
 function RootRedirect() {
@@ -266,6 +267,7 @@ export default function App() {
           <Route path="/electricity/readings"     element={<ProtectedRoute><ReadingHistory /></ProtectedRoute>} />
           <Route path="/electricity/tariffs"      element={<ProtectedRoute><TariffSettings /></ProtectedRoute>} />
           <Route path="/electricity/bills"        element={<ProtectedRoute><MonthlyBills /></ProtectedRoute>} />
+          <Route path="/electricity/capacity-standards" element={<ProtectedRoute><CapacityStandards /></ProtectedRoute>} />
 
           <Route path="/help"          element={<ProtectedRoute><SuperAdminRoute><HelpCenter /></SuperAdminRoute></ProtectedRoute>} />
           <Route path="/help/:topicId" element={<ProtectedRoute><SuperAdminRoute><HelpDetail /></SuperAdminRoute></ProtectedRoute>} />

@@ -163,6 +163,14 @@ export default function ElectricityHub() {
       color: 'bg-purple-50 border-purple-200',
       iconBg: 'bg-purple-100',
     },
+    {
+      title: 'উৎপাদন মানদণ্ড',
+      subtitle: 'সাইজ-ভিত্তিক ক্ষমতা',
+      icon: '⚡',
+      path: '/electricity/capacity-standards',
+      color: 'bg-indigo-50 border-indigo-200',
+      iconBg: 'bg-indigo-100',
+    },
   ]
 
   return (
