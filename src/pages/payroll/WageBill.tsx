@@ -707,7 +707,7 @@ export default function WageBill() {
                             <td className="px-2 py-2 text-gray-400 sticky left-0 bg-inherit z-10">{i + 1}</td>
                             <td className="px-2 py-2 sticky left-7 bg-inherit z-10">
                               <button
-                                onClick={() => navigate(`/ledger/workers/${r.worker_id}`)}
+                                onClick={() => navigate(`/ledger/worker/${r.worker_id}`)}
                                 className="font-semibold text-blue-700 hover:underline text-left"
                               >
                                 {r.worker_name}

@@ -293,7 +293,7 @@ export default function PayrollReport() {
                     <tr key={r.worker_id} className="hover:bg-gray-50">
                       <td className="px-3 py-2">
                         <button
-                          onClick={() => navigate(`/ledger/workers/${r.worker_id}`)}
+                          onClick={() => navigate(`/ledger/worker/${r.worker_id}`)}
                           className="font-semibold text-purple-700 hover:underline text-left"
                         >
                           {r.worker_name}
@@ -361,7 +361,14 @@ export default function PayrollReport() {
                 <tbody className="divide-y divide-gray-100">
                   {monthRows.map(r => (
                     <tr key={r.worker_id} className="hover:bg-gray-50">
-                      <td className="px-3 py-2 font-semibold text-gray-800">{r.worker_name}</td>
+                      <td className="px-3 py-2">
+                        <button
+                          onClick={() => navigate(`/ledger/worker/${r.worker_id}`)}
+                          className="font-semibold text-purple-700 hover:underline text-left"
+                        >
+                          {r.worker_name}
+                        </button>
+                      </td>
                       <td className="text-right px-3 py-2 text-gray-700">{formatBDT(r.salary)}</td>
                       <td className="text-right px-3 py-2 font-semibold text-gray-800">{formatBDT(r.bill)}</td>
                       <td className="text-right px-3 py-2 text-green-700">{formatBDT(r.cash_paid)}</td>
