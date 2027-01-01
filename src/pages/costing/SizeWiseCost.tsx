@@ -139,8 +139,8 @@ export default function SizeWiseCost() {
   return (
     <MobileLayout>
       {/* Header */}
-      <div className="bg-indigo-900 text-white px-4 pt-4 pb-6 sticky top-0 z-10">
-        <div className="flex items-center gap-3 mb-3">
+      <div className="bg-indigo-900 text-white px-4 lg:px-8 pt-4 pb-6 sticky top-0 z-10">
+        <div className="flex items-center gap-3 mb-3 max-w-5xl">
           <button onClick={() => navigate(-1)} className="text-indigo-200 active:text-white p-1">
             <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
               <path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" />
@@ -167,7 +167,7 @@ export default function SizeWiseCost() {
         </select>
       </div>
 
-      <div className="px-4 py-4 space-y-4">
+      <div className="px-4 lg:px-8 py-4 space-y-4 max-w-5xl mx-auto lg:mx-0 lg:max-w-none">
         {loading && (
           <div className="flex justify-center py-10">
             <div className="w-8 h-8 border-4 border-indigo-500 border-t-transparent rounded-full animate-spin" />
