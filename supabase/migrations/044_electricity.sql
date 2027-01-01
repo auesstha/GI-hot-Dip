@@ -2155,3 +2155,15 @@ LANGUAGE sql STABLE SECURITY DEFINER AS $$
 $$;
 
 GRANT EXECUTE ON FUNCTION rpc_weekly_trip_cost(date, date) TO authenticated;
+
+-- =============================================================================
+-- rpc_monthly_production_kg — total output_kg for the month containing p_date
+-- Used by SizeWiseCost to compute rent per KG correctly
+-- =============================================================================
+CREATE OR REPLACE FUNCTION rpc_monthly_production_kg(p_date date)
+RETURNS numeric LANGUAGE sql STABLE SECURITY DEFINER AS $$
+  SELECT COALESCE(SUM(output_kg), 0)::numeric
+  FROM production_log
+  WHERE date_trunc('month', entry_date) = date_trunc('month', p_date);
+$$;
+GRANT EXECUTE ON FUNCTION rpc_monthly_production_kg(date) TO authenticated;

@@ -7,7 +7,7 @@ import {
   fmtBDT, fmtKg, fmtRate, fmtPct,
   rateSourceLabel, fetchSizeWiseCost, fetchLabourCost, fetchWeeklyExpenses,
   fetchAcidCostBySize, fetchMaterialCycleCostBySize, fetchWeeklyTripCost,
-  allocateByProductionKg, type SizeWiseCostRow,
+  fetchMonthlyProductionKg, allocateByProductionKg, type SizeWiseCostRow,
 } from '../../utils/costingUtils'
 
 export default function SizeWiseCost() {
@@ -42,12 +42,13 @@ export default function SizeWiseCost() {
       // Fetch overhead costs in parallel
       // Note: electricity is now computed per-size in rpc_size_wise_production_cost
       // using machine-hour weighting; no separate fetch needed.
-      const [labour, expenses, acidCosts, matCycleCosts, tripCost] = await Promise.all([
+      const [labour, expenses, acidCosts, matCycleCosts, tripCost, monthlyProdKg] = await Promise.all([
         fetchLabourCost(selectedWeek.weekStart, selectedWeek.weekEnd),
         fetchWeeklyExpenses(selectedWeek.weekStart, selectedWeek.weekEnd),
         fetchAcidCostBySize(selectedWeek.weekStart, selectedWeek.weekEnd),
         fetchMaterialCycleCostBySize(selectedWeek.weekStart, selectedWeek.weekEnd),
         fetchWeeklyTripCost(selectedWeek.weekStart, selectedWeek.weekEnd),
+        fetchMonthlyProductionKg(selectedWeek.weekStart),
       ])
 
       const totalLabour = labour.totalEarned > 0 ? labour.totalEarned : labour.totalPaid
@@ -56,7 +57,13 @@ export default function SizeWiseCost() {
       const expByGroup: Record<string, number> = {}
       expenses.forEach(e => { expByGroup[e.plGroup] = e.totalAmount })
 
-      const rentCost = monthlyRent / 4.33
+      // Rent: distribute monthly rent by production volume.
+      // rentPerKg = monthlyRent / monthlyProductionKg, then week cost = rentPerKg × weekKg.
+      // Fallback to ÷4.33 if monthly production data is missing.
+      const weekTotalKg = baseRows.reduce((s, r) => s + (r.outputKg ?? 0), 0)
+      const rentCost = monthlyProdKg > 0
+        ? (monthlyRent / monthlyProdKg) * weekTotalKg
+        : monthlyRent / 4.33
       const transportCost = (expByGroup['truck'] ?? 0) + (expByGroup['local_transport'] ?? 0) + tripCost
       const adminCost = (expByGroup['office_other'] ?? 0) + (expByGroup['food'] ?? 0)
       const maintenanceCost = expByGroup['repairs_spares'] ?? 0

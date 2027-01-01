@@ -366,6 +366,12 @@ export async function fetchWeeklyExpenses(
   }))
 }
 
+export async function fetchMonthlyProductionKg(weekStart: string): Promise<number> {
+  const { data, error } = await supabase.rpc('rpc_monthly_production_kg', { p_date: weekStart })
+  if (error) throw error
+  return Number(data ?? 0)
+}
+
 export async function fetchWeeklyTripCost(
   weekStart: string,
   weekEnd: string
