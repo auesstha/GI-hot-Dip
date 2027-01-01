@@ -6,7 +6,7 @@ import {
   getWeekBounds, getWeeksBack, formatWeekLabel,
   fmtBDT, fmtKg, fmtRate, fmtPct,
   rateSourceLabel, fetchSizeWiseCost, fetchLabourCost, fetchWeeklyExpenses,
-  fetchAcidCostBySize,
+  fetchAcidCostBySize, fetchMaterialCycleCostBySize,
   allocateByProductionKg, type SizeWiseCostRow,
 } from '../../utils/costingUtils'
 
@@ -42,10 +42,11 @@ export default function SizeWiseCost() {
       // Fetch overhead costs in parallel
       // Note: electricity is now computed per-size in rpc_size_wise_production_cost
       // using machine-hour weighting; no separate fetch needed.
-      const [labour, expenses, acidCosts] = await Promise.all([
+      const [labour, expenses, acidCosts, matCycleCosts] = await Promise.all([
         fetchLabourCost(selectedWeek.weekStart, selectedWeek.weekEnd),
         fetchWeeklyExpenses(selectedWeek.weekStart, selectedWeek.weekEnd),
         fetchAcidCostBySize(selectedWeek.weekStart, selectedWeek.weekEnd),
+        fetchMaterialCycleCostBySize(selectedWeek.weekStart, selectedWeek.weekEnd),
       ])
 
       const totalLabour = labour.totalEarned > 0 ? labour.totalEarned : labour.totalPaid
@@ -65,13 +66,34 @@ export default function SizeWiseCost() {
         acidBySize[a.wireSize] = { cost: a.acidCost, provisional: a.isProvisional }
       })
 
-      // Merge acid costs directly into each row (size-specific, not averaged)
-      // Electricity is already per-size from the RPC (machine-hour weighted)
-      baseRows = baseRows.map(r => ({
-        ...r,
-        acidCost: acidBySize[r.wireSize]?.cost ?? 0,
-        acidIsProvisional: acidBySize[r.wireSize]?.provisional ?? false,
-      }))
+      // Build material cycle cost lookup: productId → { materialName → { cost, provisional } }
+      const matCycleByProduct: Record<string, Record<string, { cost: number; provisional: boolean }>> = {}
+      matCycleCosts.forEach(m => {
+        if (!matCycleByProduct[m.productId]) matCycleByProduct[m.productId] = {}
+        const existing = matCycleByProduct[m.productId][m.materialName]
+        matCycleByProduct[m.productId][m.materialName] = {
+          cost: (existing?.cost ?? 0) + m.allocatedCost,
+          provisional: m.isProvisional,
+        }
+      })
+
+      // Merge acid + material cycle costs
+      baseRows = baseRows.map(r => {
+        const matCosts: Record<string, number> = {}
+        const matProv: Record<string, boolean> = {}
+        const matEntry = matCycleByProduct[r.productId] ?? {}
+        Object.entries(matEntry).forEach(([name, v]) => {
+          matCosts[name] = v.cost
+          matProv[name] = v.provisional
+        })
+        return {
+          ...r,
+          acidCost: acidBySize[r.wireSize]?.cost ?? 0,
+          acidIsProvisional: acidBySize[r.wireSize]?.provisional ?? false,
+          materialCycleCosts: matCosts,
+          materialCycleProvisional: matProv,
+        }
+      })
 
       // Allocate shared overhead by production KG (electricity excluded — in RPC)
       baseRows = allocateByProductionKg(baseRows, totalLabour, 'labourCost')
@@ -82,8 +104,9 @@ export default function SizeWiseCost() {
 
       // Compute totals
       baseRows = baseRows.map(r => {
+        const matCycleTotal = Object.values(r.materialCycleCosts).reduce((s, v) => s + v, 0)
         const mfg = r.bwCost + r.zincCost + r.leadCost + r.salaCost + r.juteCost
-          + r.acidCost + r.labourCost + r.electricityCost + r.rentCost + r.otherCost
+          + r.acidCost + matCycleTotal + r.labourCost + r.electricityCost + r.rentCost + r.otherCost
         const full = mfg + r.transportCost + r.adminCost
         // Cost completeness: how many components are non-zero
         const nonZeroComponents = [
@@ -362,6 +385,38 @@ export default function SizeWiseCost() {
                           )}
                         </tbody>
                       </table>
+                    </div>
+                  )}
+
+                  {/* Universal material cycle costs (Aluminium, NH4Cl, etc.) */}
+                  {Object.keys(row.materialCycleCosts).length > 0 && (
+                    <div className="bg-white rounded-xl p-3 border border-gray-100">
+                      <h3 className="text-xs font-bold text-gray-700 mb-2">🧪 রাসায়নিক উপকরণ (চক্র ভিত্তিক)</h3>
+                      <table className="w-full text-xs text-gray-700">
+                        <tbody>
+                          {Object.entries(row.materialCycleCosts).map(([name, cost]) => (
+                            <tr key={name}>
+                              <td className="text-gray-500 py-0.5">
+                                {name}
+                                {row.materialCycleProvisional[name] && (
+                                  <span className="ml-1 text-amber-600">(আনুমানিক)</span>
+                                )}
+                              </td>
+                              <td className="text-right font-medium text-teal-700">{fmtBDT(cost)}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                  {Object.keys(row.materialCycleCosts).length === 0 && (
+                    <div className="bg-amber-50 rounded-xl p-3 border border-amber-100">
+                      <p className="text-xs text-amber-700">
+                        ⚠ এলুমিনিয়াম / NH4Cl চক্র নেই — <button
+                          onClick={() => {}}
+                          className="underline"
+                        >উপকরণ চক্র</button> চালু করুন
+                      </p>
                     </div>
                   )}
 

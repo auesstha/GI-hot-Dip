@@ -194,6 +194,9 @@ export interface SizeWiseCostRow {
   otherCost: number          // maintenance/repairs
   acidCost: number           // from acid cycle allocations
   acidIsProvisional: boolean
+  // Universal material cycle costs (aluminium, NH4Cl, etc.)
+  materialCycleCosts: Record<string, number>           // materialName → cost
+  materialCycleProvisional: Record<string, boolean>    // materialName → isProvisional
   manufacturingCost: number
   fullyLoadedCost: number
   costPerKg: number
@@ -249,6 +252,8 @@ export async function fetchSizeWiseCost(
     otherCost: 0,
     acidCost: 0,
     acidIsProvisional: false,
+    materialCycleCosts: {},
+    materialCycleProvisional: {},
     manufacturingCost: 0,
     fullyLoadedCost: 0,
     costPerKg: 0,
@@ -438,6 +443,37 @@ export async function fetchAcidCostBySize(
     acidCost: Number(r.acid_cost ?? 0),
     isProvisional: Boolean(r.is_provisional),
     cycleCount: Number(r.cycle_count ?? 0),
+  }))
+}
+
+// ── Universal Material Cycle Cost ────────────────────────────────────────────
+export interface MaterialCycleSizeRow {
+  materialId: string
+  materialName: string
+  wireSize: string
+  productId: string
+  allocatedCost: number
+  isProvisional: boolean
+  costSource: string
+}
+
+export async function fetchMaterialCycleCostBySize(
+  weekStart: string,
+  weekEnd: string
+): Promise<MaterialCycleSizeRow[]> {
+  const { data, error } = await supabase.rpc('rpc_material_cycle_cost_by_size', {
+    p_week_start: weekStart,
+    p_week_end: weekEnd,
+  })
+  if (error) throw error
+  return (data ?? []).map((r: any) => ({
+    materialId: r.material_id ?? '',
+    materialName: r.material_name ?? '',
+    wireSize: r.wire_size ?? '',
+    productId: r.product_id ?? '',
+    allocatedCost: Number(r.allocated_cost ?? 0),
+    isProvisional: Boolean(r.is_provisional),
+    costSource: r.cost_source ?? 'missing',
   }))
 }
 
