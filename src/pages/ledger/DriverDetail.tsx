@@ -141,8 +141,8 @@ export default function DriverDetail() {
   return (
     <MobileLayout>
 
-      {/* ── Sticky header ── */}
-      <div className="sticky top-0 z-20">
+      {/* ── Header ── */}
+      <div className="z-20">
 
         <div className="bg-gradient-to-br from-slate-700 via-slate-600 to-slate-500 text-white px-4 pt-5 pb-4">
 
