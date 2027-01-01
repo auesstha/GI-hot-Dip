@@ -384,6 +384,9 @@ export default function SizeWiseCost() {
                           <td className="text-gray-500 py-0.5">
                             ⚡ বিদ্যুৎ খরচ
                             {row.electricitySource === 'electricity_module' && <span className="ml-1 text-green-600 text-xs">(মডিউল)</span>}
+                            {row.electricitySource === 'auto_readings' && <span className="ml-1 text-blue-600 text-xs">(রিডিং)</span>}
+                            {row.electricitySource === 'auto_interpolated' && <span className="ml-1 text-blue-500 text-xs">(আনুমানিক~)</span>}
+                            {row.electricitySource === 'partial_data' && <span className="ml-1 text-orange-500 text-xs">(আংশিক)</span>}
                             {row.electricitySource === 'cashbook_utilities' && <span className="ml-1 text-amber-600 text-xs">(ক্যাশবুক)</span>}
                           </td>
                           <td className="text-right font-medium">{row.electricityCost > 0 ? fmtBDT(row.electricityCost) : <span className="text-red-500">—</span>}</td>

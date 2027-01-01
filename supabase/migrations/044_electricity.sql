@@ -578,3 +578,350 @@ VALUES
     ('electricity_weekly_allocation','pro_rata_days',  'সাপ্তাহিক বরাদ্দ: pro_rata_days / reading_based'),
     ('electricity_meter_serial',     '00014339',       'মিটার সিরিয়াল নম্বর')
 ON CONFLICT (config_key) DO NOTHING;
+
+-- ============================================================
+-- SMART ELECTRICITY COSTING ENGINE
+-- Appended: auto-calculates weekly electricity cost from
+-- meter readings using linear interpolation for missing
+-- month-boundary readings.
+--
+-- Priority chain in rpc_electricity_weekly_with_fallback:
+--   1. Finalized manual allocation (electricity_weekly_allocations)
+--   2. Auto-calculated from meter readings (interpolated if needed)
+--   3. Cashbook utilities_rent transactions
+--   4. Missing (returns 0)
+-- ============================================================
+
+-- ── 1. Interpolated meter reading at any date ─────────────────
+-- Uses linear interpolation between surrounding readings.
+-- method: 'exact' | 'interpolated' | 'extrapolated' | 'no_data'
+CREATE OR REPLACE FUNCTION fn_electricity_reading_at_date(
+    p_meter_id    uuid,
+    p_target_date date
+)
+RETURNS TABLE (
+    reg_1_8_0 numeric,
+    reg_1_8_1 numeric,
+    reg_1_8_2 numeric,
+    method    text
+)
+LANGUAGE plpgsql STABLE SECURITY DEFINER AS $$
+DECLARE
+    v_prev_date date; v_prev_0 numeric; v_prev_1 numeric; v_prev_2 numeric;
+    v_next_date date; v_next_0 numeric; v_next_1 numeric; v_next_2 numeric;
+    v_frac      numeric;
+BEGIN
+    -- Exact reading on this date (latest time wins if multiple)
+    SELECT r.reading_date, r.reg_1_8_0, r.reg_1_8_1, r.reg_1_8_2
+    INTO v_prev_date, v_prev_0, v_prev_1, v_prev_2
+    FROM electricity_readings r
+    WHERE r.meter_id = p_meter_id AND r.reading_date = p_target_date
+    ORDER BY r.reading_datetime_dhaka DESC LIMIT 1;
+
+    IF FOUND THEN
+        RETURN QUERY SELECT v_prev_0, v_prev_1, v_prev_2, 'exact'::text;
+        RETURN;
+    END IF;
+
+    -- Nearest reading BEFORE target
+    SELECT r.reading_date, r.reg_1_8_0, r.reg_1_8_1, r.reg_1_8_2
+    INTO v_prev_date, v_prev_0, v_prev_1, v_prev_2
+    FROM electricity_readings r
+    WHERE r.meter_id = p_meter_id AND r.reading_date < p_target_date
+    ORDER BY r.reading_date DESC, r.reading_datetime_dhaka DESC LIMIT 1;
+
+    -- Nearest reading AFTER target
+    SELECT r.reading_date, r.reg_1_8_0, r.reg_1_8_1, r.reg_1_8_2
+    INTO v_next_date, v_next_0, v_next_1, v_next_2
+    FROM electricity_readings r
+    WHERE r.meter_id = p_meter_id AND r.reading_date > p_target_date
+    ORDER BY r.reading_date ASC, r.reading_datetime_dhaka ASC LIMIT 1;
+
+    IF v_prev_date IS NULL AND v_next_date IS NULL THEN
+        RETURN QUERY SELECT 0::numeric, 0::numeric, 0::numeric, 'no_data'::text;
+        RETURN;
+    END IF;
+
+    IF v_prev_date IS NULL THEN
+        RETURN QUERY SELECT v_next_0, v_next_1, v_next_2, 'extrapolated'::text;
+        RETURN;
+    END IF;
+
+    IF v_next_date IS NULL THEN
+        RETURN QUERY SELECT v_prev_0, v_prev_1, v_prev_2, 'extrapolated'::text;
+        RETURN;
+    END IF;
+
+    -- Linear interpolation between bracketing readings
+    v_frac := (p_target_date - v_prev_date)::numeric
+            / NULLIF((v_next_date - v_prev_date)::numeric, 0);
+
+    RETURN QUERY SELECT
+        ROUND(v_prev_0 + v_frac * (v_next_0 - v_prev_0), 3),
+        ROUND(v_prev_1 + v_frac * (v_next_1 - v_prev_1), 3),
+        ROUND(v_prev_2 + v_frac * (v_next_2 - v_prev_2), 3),
+        'interpolated'::text;
+END;
+$$;
+GRANT EXECUTE ON FUNCTION fn_electricity_reading_at_date(uuid, date) TO authenticated;
+
+
+-- ── 2. Monthly bill from readings (with tariff application) ──
+-- method: 'exact' | 'interpolated' | 'extrapolated' | 'no_data' | 'no_consumption'
+CREATE OR REPLACE FUNCTION fn_electricity_auto_bill(
+    p_meter_id    uuid,
+    p_month_start date   -- first day of the calendar month
+)
+RETURNS TABLE (
+    t1_kwh     numeric,
+    t2_kwh     numeric,
+    total_kwh  numeric,
+    t1_rate    numeric,
+    t2_rate    numeric,
+    t1_amount  numeric,
+    t2_amount  numeric,
+    vat_pct    numeric,
+    vat_amount numeric,
+    final_bill numeric,
+    method     text
+)
+LANGUAGE plpgsql STABLE SECURITY DEFINER AS $$
+DECLARE
+    v_month_end   date;
+    v_s0 numeric; v_s1 numeric; v_s2 numeric; v_s_method text;
+    v_e0 numeric; v_e1 numeric; v_e2 numeric; v_e_method text;
+    v_t1_kwh numeric; v_t2_kwh numeric; v_total_kwh numeric;
+    v_t1_rate numeric := 0; v_t2_rate numeric := 0; v_vat_pct numeric := 5;
+    v_t1_amount numeric; v_t2_amount numeric; v_subtotal numeric; v_vat numeric;
+    v_has_split boolean;
+    v_method text;
+BEGIN
+    v_month_end := (p_month_start + interval '1 month' - interval '1 day')::date;
+
+    SELECT reg_1_8_0, reg_1_8_1, reg_1_8_2, method
+    INTO v_s0, v_s1, v_s2, v_s_method
+    FROM fn_electricity_reading_at_date(p_meter_id, p_month_start);
+
+    SELECT reg_1_8_0, reg_1_8_1, reg_1_8_2, method
+    INTO v_e0, v_e1, v_e2, v_e_method
+    FROM fn_electricity_reading_at_date(p_meter_id, v_month_end);
+
+    IF v_s_method = 'no_data' OR v_e_method = 'no_data' THEN
+        RETURN QUERY SELECT 0,0,0,0,0,0,0,5::numeric,0,0,'no_data'::text;
+        RETURN;
+    END IF;
+
+    v_t1_kwh    := GREATEST(0, v_e1 - v_s1);
+    v_t2_kwh    := GREATEST(0, v_e2 - v_s2);
+    v_total_kwh := GREATEST(0, v_e0 - v_s0);
+
+    IF v_total_kwh = 0 THEN
+        RETURN QUERY SELECT 0,0,0,0,0,0,0,5::numeric,0,0,'no_consumption'::text;
+        RETURN;
+    END IF;
+
+    SELECT has_tariff_split INTO v_has_split
+    FROM electricity_meters WHERE id = p_meter_id;
+
+    IF COALESCE(v_has_split, true) THEN
+        -- Peak (T1) tariff
+        SELECT rate_per_kwh, vat_pct INTO v_t1_rate, v_vat_pct
+        FROM electricity_tariffs
+        WHERE tariff_type = 'peak'
+          AND status IN ('active','draft')
+          AND effective_from <= p_month_start
+        ORDER BY CASE status WHEN 'active' THEN 0 ELSE 1 END, effective_from DESC
+        LIMIT 1;
+
+        -- Off-peak (T2) tariff
+        SELECT rate_per_kwh INTO v_t2_rate
+        FROM electricity_tariffs
+        WHERE tariff_type = 'off_peak'
+          AND status IN ('active','draft')
+          AND effective_from <= p_month_start
+        ORDER BY CASE status WHEN 'active' THEN 0 ELSE 1 END, effective_from DESC
+        LIMIT 1;
+
+        v_t2_rate := COALESCE(v_t2_rate, v_t1_rate);
+    ELSE
+        -- Flat-rate meter
+        SELECT rate_per_kwh, vat_pct INTO v_t1_rate, v_vat_pct
+        FROM electricity_tariffs
+        WHERE tariff_type = 'flat'
+          AND status IN ('active','draft')
+          AND effective_from <= p_month_start
+        ORDER BY CASE status WHEN 'active' THEN 0 ELSE 1 END, effective_from DESC
+        LIMIT 1;
+
+        IF v_t1_rate IS NULL THEN
+            SELECT rate_per_kwh, vat_pct INTO v_t1_rate, v_vat_pct
+            FROM electricity_tariffs
+            WHERE status IN ('active','draft')
+            ORDER BY CASE status WHEN 'active' THEN 0 ELSE 1 END, effective_from DESC
+            LIMIT 1;
+        END IF;
+        v_t2_rate   := v_t1_rate;
+        v_t1_kwh    := v_total_kwh;
+        v_t2_kwh    := 0;
+    END IF;
+
+    v_t1_rate   := COALESCE(v_t1_rate, 0);
+    v_t2_rate   := COALESCE(v_t2_rate, 0);
+    v_vat_pct   := COALESCE(v_vat_pct, 5);
+    v_t1_amount := v_t1_kwh * v_t1_rate;
+    v_t2_amount := v_t2_kwh * v_t2_rate;
+    v_subtotal  := v_t1_amount + v_t2_amount;
+    v_vat       := v_subtotal * v_vat_pct / 100;
+
+    v_method := CASE
+        WHEN v_s_method = 'exact'        AND v_e_method = 'exact'        THEN 'exact'
+        WHEN v_s_method = 'extrapolated' OR  v_e_method = 'extrapolated' THEN 'extrapolated'
+        ELSE 'interpolated'
+    END;
+
+    RETURN QUERY SELECT
+        ROUND(v_t1_kwh,    2), ROUND(v_t2_kwh,    2), ROUND(v_total_kwh, 2),
+        v_t1_rate,             v_t2_rate,
+        ROUND(v_t1_amount, 2), ROUND(v_t2_amount, 2),
+        v_vat_pct,             ROUND(v_vat, 2),
+        ROUND(v_subtotal + v_vat, 2),
+        v_method;
+END;
+$$;
+GRANT EXECUTE ON FUNCTION fn_electricity_auto_bill(uuid, date) TO authenticated;
+
+
+-- ── 3. Pro-rate monthly bill across a week ────────────────────
+-- Handles weeks that span two calendar months.
+-- source: 'auto_readings' | 'auto_interpolated' | 'partial_data' | 'no_meter'
+CREATE OR REPLACE FUNCTION fn_electricity_weekly_from_readings(
+    p_week_start date,
+    p_week_end   date
+)
+RETURNS TABLE (
+    total_amount numeric,
+    total_kwh    numeric,
+    method       text
+)
+LANGUAGE plpgsql STABLE SECURITY DEFINER AS $$
+DECLARE
+    v_meter_id  uuid;
+    v_total_amt numeric := 0;
+    v_total_kwh numeric := 0;
+    v_method    text    := 'auto_readings';
+    v_cur_month date;
+    v_month_end date;
+    v_days_month integer;
+    v_overlap    integer;
+    v_bill       record;
+BEGIN
+    SELECT id INTO v_meter_id
+    FROM electricity_meters
+    WHERE status = 'active'
+    ORDER BY created_at LIMIT 1;
+
+    IF v_meter_id IS NULL THEN
+        RETURN QUERY SELECT 0::numeric, 0::numeric, 'no_meter'::text;
+        RETURN;
+    END IF;
+
+    v_cur_month := date_trunc('month', p_week_start)::date;
+
+    WHILE v_cur_month <= date_trunc('month', p_week_end)::date LOOP
+        v_month_end  := (v_cur_month + interval '1 month' - interval '1 day')::date;
+        v_days_month := v_month_end - v_cur_month + 1;
+
+        v_overlap := GREATEST(0,
+            LEAST(p_week_end, v_month_end) - GREATEST(p_week_start, v_cur_month) + 1
+        );
+
+        IF v_overlap > 0 THEN
+            SELECT * INTO v_bill FROM fn_electricity_auto_bill(v_meter_id, v_cur_month);
+
+            IF v_bill.method NOT IN ('no_data','no_consumption') AND v_bill.final_bill > 0 THEN
+                v_total_amt := v_total_amt +
+                    v_bill.final_bill * v_overlap::numeric / v_days_month::numeric;
+                v_total_kwh := v_total_kwh +
+                    v_bill.total_kwh * v_overlap::numeric / v_days_month::numeric;
+                IF v_bill.method != 'exact' AND v_method = 'auto_readings' THEN
+                    v_method := 'auto_interpolated';
+                END IF;
+            ELSE
+                IF v_method = 'auto_readings' THEN
+                    v_method := 'partial_data';
+                END IF;
+            END IF;
+        END IF;
+
+        v_cur_month := (v_cur_month + interval '1 month')::date;
+    END LOOP;
+
+    RETURN QUERY SELECT ROUND(v_total_amt, 2), ROUND(v_total_kwh, 2), v_method;
+END;
+$$;
+GRANT EXECUTE ON FUNCTION fn_electricity_weekly_from_readings(date, date) TO authenticated;
+
+
+-- ── 4. Updated rpc_electricity_weekly_with_fallback ───────────
+-- New priority chain:
+--   1. Finalized manual allocation
+--   2. Auto-calculated from meter readings (interpolated if needed)
+--   3. Cashbook utilities_rent transactions
+--   4. Missing
+DROP FUNCTION IF EXISTS rpc_electricity_weekly_with_fallback(date, date);
+CREATE OR REPLACE FUNCTION rpc_electricity_weekly_with_fallback(
+    p_week_start date,
+    p_week_end   date
+)
+RETURNS TABLE (
+    total_amount numeric,
+    total_kwh    numeric,
+    source       text
+)
+LANGUAGE plpgsql STABLE SECURITY DEFINER AS $$
+DECLARE
+    v_alloc_amount numeric := 0;
+    v_alloc_kwh    numeric := 0;
+    v_auto         record;
+    v_cashbook     numeric := 0;
+BEGIN
+    -- 1. Finalized manual allocation
+    SELECT COALESCE(SUM(ewa.total_amount), 0),
+           COALESCE(SUM(ewa.total_kwh),    0)
+    INTO v_alloc_amount, v_alloc_kwh
+    FROM electricity_weekly_allocations ewa
+    WHERE ewa.week_start = p_week_start
+      AND ewa.is_finalized = true;
+
+    IF v_alloc_amount > 0 THEN
+        RETURN QUERY SELECT v_alloc_amount, v_alloc_kwh, 'electricity_module'::text;
+        RETURN;
+    END IF;
+
+    -- 2. Auto-calculate from meter readings
+    SELECT * INTO v_auto
+    FROM fn_electricity_weekly_from_readings(p_week_start, p_week_end);
+
+    IF v_auto.total_amount > 0 THEN
+        RETURN QUERY SELECT v_auto.total_amount, v_auto.total_kwh, v_auto.method;
+        RETURN;
+    END IF;
+
+    -- 3. Cashbook utilities_rent entries
+    SELECT COALESCE(SUM(COALESCE(t.amount_input,
+        CASE WHEN t.qty_in_kg > 0 AND t.rate IS NOT NULL
+             THEN t.qty_in_kg * t.rate ELSE 0 END)), 0)
+    INTO v_cashbook
+    FROM transactions t
+    JOIN expense_items ei ON ei.id = t.expense_item_id
+    WHERE ei.pl_group = 'utilities_rent'
+      AND t.is_deleted = false
+      AND t.entry_date BETWEEN p_week_start AND p_week_end;
+
+    RETURN QUERY SELECT
+        v_cashbook,
+        0::numeric,
+        CASE WHEN v_cashbook > 0 THEN 'cashbook_utilities' ELSE 'missing' END::text;
+END;
+$$;
+GRANT EXECUTE ON FUNCTION rpc_electricity_weekly_with_fallback(date, date) TO authenticated;
