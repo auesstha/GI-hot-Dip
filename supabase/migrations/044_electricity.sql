@@ -1911,3 +1911,135 @@ END;
 $$;
 
 GRANT EXECUTE ON FUNCTION fn_material_historical_intensity(uuid) TO authenticated;
+
+-- ============================================================
+-- SECTION: Monthly Bill Rate Allocation
+-- Divides confirmed monthly bill by monthly production KG,
+-- then allocates to each week (handles mid-week month crossings)
+-- ============================================================
+
+-- fn_electricity_bill_rate_weekly
+-- Returns total_amount/total_kwh/method for a week using approved/paid monthly bills.
+-- Mid-week month boundaries handled day-by-day.
+DROP FUNCTION IF EXISTS fn_electricity_bill_rate_weekly(date, date);
+CREATE OR REPLACE FUNCTION fn_electricity_bill_rate_weekly(
+    p_week_start date,
+    p_week_end   date
+)
+RETURNS TABLE (total_amount numeric, total_kwh numeric, method text)
+LANGUAGE sql STABLE SECURITY DEFINER AS $$
+WITH
+week_days AS (
+    SELECT d::date AS day,
+           date_trunc('month', d)::date AS month_start
+    FROM generate_series(p_week_start, p_week_end, '1 day'::interval) d
+),
+months AS (SELECT DISTINCT month_start FROM week_days),
+month_bills AS (
+    SELECT date_trunc('month', emb.bill_month)::date AS month_start,
+           SUM(emb.final_bill) AS bill_amount,
+           SUM(emb.total_kwh)  AS bill_kwh
+    FROM electricity_monthly_bills emb
+    WHERE emb.status IN ('approved', 'paid')
+      AND date_trunc('month', emb.bill_month)::date IN (SELECT month_start FROM months)
+    GROUP BY 1
+),
+monthly_prod AS (
+    SELECT date_trunc('month', pd.entry_date)::date AS month_start,
+           SUM(pd.output_kg) AS total_kg
+    FROM v_production_daily pd
+    WHERE date_trunc('month', pd.entry_date)::date IN (SELECT month_start FROM months)
+    GROUP BY 1
+),
+monthly_rate AS (
+    SELECT mb.month_start,
+           mb.bill_kwh,
+           CASE WHEN mp.total_kg > 0 THEN mb.bill_amount / mp.total_kg ELSE 0 END AS cost_per_kg,
+           CASE WHEN mp.total_kg > 0 AND mb.bill_kwh > 0 THEN mb.bill_kwh / mp.total_kg ELSE 0 END AS kwh_per_kg
+    FROM month_bills mb
+    JOIN monthly_prod mp ON mp.month_start = mb.month_start
+    WHERE mp.total_kg > 0
+),
+day_prod AS (
+    SELECT wd.day, wd.month_start,
+           COALESCE(SUM(pd.output_kg), 0) AS day_kg
+    FROM week_days wd
+    JOIN monthly_rate mr ON mr.month_start = wd.month_start
+    LEFT JOIN v_production_daily pd ON pd.entry_date = wd.day
+    GROUP BY wd.day, wd.month_start
+),
+allocated AS (
+    SELECT dp.day_kg * mr.cost_per_kg AS day_cost,
+           dp.day_kg * mr.kwh_per_kg  AS day_kwh
+    FROM day_prod dp
+    JOIN monthly_rate mr ON mr.month_start = dp.month_start
+)
+SELECT
+    COALESCE(SUM(a.day_cost), 0)::numeric,
+    COALESCE(SUM(a.day_kwh),  0)::numeric,
+    'monthly_bill_rate'::text
+FROM allocated
+WHERE a.day_cost > 0
+$$;
+
+GRANT EXECUTE ON FUNCTION fn_electricity_bill_rate_weekly(date, date) TO authenticated;
+
+-- Updated rpc_electricity_weekly_with_fallback: inserts monthly_bill_rate as step 2
+DROP FUNCTION IF EXISTS rpc_electricity_weekly_with_fallback(date, date);
+CREATE OR REPLACE FUNCTION rpc_electricity_weekly_with_fallback(
+    p_week_start date,
+    p_week_end   date
+)
+RETURNS TABLE (total_amount numeric, total_kwh numeric, source text)
+LANGUAGE plpgsql STABLE SECURITY DEFINER AS $$
+DECLARE
+    v_alloc_amount numeric := 0; v_alloc_kwh    numeric := 0;
+    v_bill_amount  numeric := 0; v_bill_kwh     numeric := 0; v_bill_method  text := 'missing';
+    v_auto_amount  numeric := 0; v_auto_kwh     numeric := 0; v_auto_method  text := 'missing';
+    v_cashbook     numeric := 0;
+BEGIN
+    -- 1. Finalized manual allocation (most specific override)
+    SELECT COALESCE(SUM(ewa.total_amount), 0), COALESCE(SUM(ewa.total_kwh), 0)
+    INTO v_alloc_amount, v_alloc_kwh
+    FROM electricity_weekly_allocations ewa
+    WHERE ewa.week_start = p_week_start AND ewa.is_finalized = true;
+    IF v_alloc_amount > 0 THEN
+        RETURN QUERY SELECT v_alloc_amount, v_alloc_kwh, 'electricity_module'::text;
+        RETURN;
+    END IF;
+
+    -- 2. Approved/paid monthly bill divided by monthly production (primary method)
+    SELECT fa.total_amount, fa.total_kwh, fa.method
+    INTO v_bill_amount, v_bill_kwh, v_bill_method
+    FROM fn_electricity_bill_rate_weekly(p_week_start, p_week_end) fa;
+    IF COALESCE(v_bill_amount, 0) > 0 THEN
+        RETURN QUERY SELECT v_bill_amount, v_bill_kwh, v_bill_method;
+        RETURN;
+    END IF;
+
+    -- 3. Auto-calculate from meter readings (bill not yet approved)
+    SELECT fa2.total_amount, fa2.total_kwh, fa2.method
+    INTO v_auto_amount, v_auto_kwh, v_auto_method
+    FROM fn_electricity_weekly_from_readings(p_week_start, p_week_end) fa2;
+    IF COALESCE(v_auto_amount, 0) > 0 THEN
+        RETURN QUERY SELECT v_auto_amount, v_auto_kwh, v_auto_method;
+        RETURN;
+    END IF;
+
+    -- 4. Cashbook utilities_rent entries
+    SELECT COALESCE(SUM(COALESCE(t.amount_input,
+        CASE WHEN t.qty_in_kg > 0 AND t.rate IS NOT NULL
+             THEN t.qty_in_kg * t.rate ELSE 0 END)), 0)
+    INTO v_cashbook
+    FROM transactions t
+    JOIN expense_items ei ON ei.id = t.expense_item_id
+    WHERE ei.pl_group = 'utilities_rent'
+      AND t.is_deleted = false
+      AND t.entry_date BETWEEN p_week_start AND p_week_end;
+
+    RETURN QUERY SELECT v_cashbook, 0::numeric,
+        CASE WHEN v_cashbook > 0 THEN 'cashbook_utilities' ELSE 'missing' END::text;
+END;
+$$;
+
+GRANT EXECUTE ON FUNCTION rpc_electricity_weekly_with_fallback(date, date) TO authenticated;
