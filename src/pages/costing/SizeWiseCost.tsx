@@ -271,10 +271,14 @@ export default function SizeWiseCost() {
                     </p>
                   </div>
                   <div className="text-right">
-                    <p className="text-xl font-bold text-indigo-900">{fmtRate(row.costPerKg)}</p>
-                    <p className="text-xs text-gray-400">/KG উৎপাদন</p>
-                    <p className="text-sm font-semibold text-purple-700 mt-0.5">{fmtRate(row.fullyLoadedPerKg)}</p>
-                    <p className="text-xs text-gray-400">/KG সম্পূর্ণ</p>
+                    <p className="text-[10px] font-semibold text-indigo-400 uppercase tracking-wide">উৎপাদন খরচ</p>
+                    <p className="text-xl font-bold text-indigo-900">{fmtRate(row.costPerKg)}<span className="text-xs font-normal text-gray-400"> /KG</span></p>
+                    {row.fullyLoadedPerKg !== row.costPerKg && (
+                      <>
+                        <p className="text-[10px] font-semibold text-purple-400 uppercase tracking-wide mt-1">পরিবহন সহ</p>
+                        <p className="text-sm font-semibold text-purple-700">{fmtRate(row.fullyLoadedPerKg)}<span className="text-xs font-normal text-gray-400"> /KG</span></p>
+                      </>
+                    )}
                     <p className="text-xs text-blue-600 mt-1">{isOpen ? '▲ বন্ধ করুন' : '▼ বিস্তারিত'}</p>
                   </div>
                 </div>
