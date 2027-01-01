@@ -30,21 +30,27 @@ interface WorkerDetails {
 }
 
 interface WeekRow {
-  week_start:         string
-  week_end:           string
-  daily_rate:         number
-  days_worked:        number
-  friday_extra_days:  number
-  bonus:              number
-  bill:               number
-  cash_paid:          number
-  advance:            number
-  balance:            number
-  has_midweek_change: boolean
-  salary_at_start:    number
-  salary_at_end:      number
-  old_rate_days:      number
-  new_rate_days:      number
+  week_start:           string
+  week_end:             string
+  daily_rate:           number
+  total_days:           number
+  bonus:                number
+  gross_wage:           number
+  regular_wage:         number
+  overtime_wage:        number
+  total_paid:           number
+  advance_deduction:    number
+  outstanding:          number
+  advance_balance_total: number
+  sat_minutes:          number
+  sun_minutes:          number
+  mon_minutes:          number
+  tue_minutes:          number
+  wed_minutes:          number
+  thu_minutes:          number
+  fri_minutes:          number
+  regular_minutes:      number
+  overtime_minutes:     number
 }
 
 interface MonthRow {
@@ -145,8 +151,8 @@ export default function WorkerDetail() {
       supabase.from('workers')
         .select('section, joining_date, default_duty_minutes, overtime_rate_multiplier')
         .eq('id', id).limit(1),
-      supabase.from('v_weekly_payroll')
-        .select('week_start, week_end, daily_rate, days_worked, friday_extra_days, bonus, bill, cash_paid, advance, balance, has_midweek_change, salary_at_start, salary_at_end, old_rate_days, new_rate_days')
+      supabase.from('v_weekly_wage_bill')
+        .select('week_start, week_end, daily_rate, total_days, bonus, gross_wage, regular_wage, overtime_wage, total_paid, advance_deduction, outstanding, advance_balance_total, sat_minutes, sun_minutes, mon_minutes, tue_minutes, wed_minutes, thu_minutes, fri_minutes, regular_minutes, overtime_minutes')
         .eq('worker_id', id).order('week_start', { ascending: true }).limit(1000),
       supabase.from('v_monthly_payroll')
         .select('month, salary, absent_deduct, bonus, bill, cash_paid, balance')
@@ -578,6 +584,15 @@ export default function WorkerDetail() {
 
 // ── Weekly Payroll Tab ────────────────────────────────────────────────────────
 
+const DAY_LABELS = ['শনি', 'রবি', 'সোম', 'মঙ্গল', 'বুধ', 'বৃহ', 'শুক']
+const DAY_MINUTE_KEYS: (keyof WeekRow)[] = ['sat_minutes','sun_minutes','mon_minutes','tue_minutes','wed_minutes','thu_minutes','fri_minutes']
+
+function minToHour(m: number) {
+  if (!m) return '—'
+  const h = Math.floor(m / 60), mn = m % 60
+  return mn > 0 ? `${h}h${mn}m` : `${h}h`
+}
+
 function WeeklyPayrollTab({ weekRows, balance, workerGets, totalBill, totalPaid }: {
   weekRows: WeekRow[]; balance: number; workerGets: boolean; totalBill: number; totalPaid: number
 }) {
@@ -591,9 +606,8 @@ function WeeklyPayrollTab({ weekRows, balance, workerGets, totalBill, totalPaid 
   return (
     <>
       {weekRows.map((r, idx) => {
-        const bal         = Number(r.balance ?? 0)
-        const workerOwed  = bal > 0
-        const totalDays   = Number(r.days_worked ?? 0) + Number(r.friday_extra_days ?? 0)
+        const outstanding = Number(r.outstanding ?? 0)
+        const workerOwed  = outstanding > 0
         const prevRow     = idx > 0 ? weekRows[idx - 1] : null
         const showYear    = !prevRow || new Date(prevRow.week_start).getFullYear() !== new Date(r.week_start).getFullYear()
 
@@ -610,79 +624,70 @@ function WeeklyPayrollTab({ weekRows, balance, workerGets, totalBill, totalPaid 
               </div>
             )}
 
-            <div className={`rounded-2xl border overflow-hidden shadow-sm bg-white ${workerOwed ? 'border-red-200' : bal < 0 ? 'border-green-200' : 'border-gray-200'}`}>
+            <div className={`rounded-2xl border overflow-hidden shadow-sm bg-white ${workerOwed ? 'border-red-200' : outstanding < 0 ? 'border-green-200' : 'border-gray-200'}`}>
 
               {/* Header strip */}
-              <div className={`px-4 py-2.5 flex items-center justify-between gap-3 ${r.has_midweek_change ? 'bg-amber-50' : 'bg-indigo-50'}`}>
+              <div className="bg-indigo-50 px-4 py-2.5 flex items-center justify-between gap-3">
                 <div className="flex items-center gap-2">
-                  <span className="text-base">{r.has_midweek_change ? '⚡' : '📅'}</span>
-                  <div>
-                    <span className="text-xs font-bold text-indigo-700">
-                      {fmtDate(r.week_start)} – {fmtDate(r.week_end)}
-                    </span>
-                    {r.has_midweek_change && (
-                      <p className="text-[10px] text-amber-600 mt-0.5 font-semibold">মাঝ-সপ্তাহে বেতন পরিবর্তন</p>
-                    )}
-                  </div>
+                  <span className="text-base">📅</span>
+                  <span className="text-xs font-bold text-indigo-700">
+                    {fmtDate(r.week_start)} – {fmtDate(r.week_end)}
+                  </span>
                 </div>
+                <span className="flex-shrink-0 bg-indigo-100 text-indigo-700 text-xs font-bold px-3 py-1 rounded-full">
+                  {fmtNum(Number(r.total_days))} দিন
+                </span>
+              </div>
+
+              {/* Day-by-day attendance dots */}
+              <div className="px-4 pt-2.5 pb-1 grid grid-cols-7 gap-1">
+                {DAY_MINUTE_KEYS.map((k, i) => {
+                  const mins = Number(r[k] ?? 0)
+                  return (
+                    <div key={i} className="flex flex-col items-center gap-0.5">
+                      <span className="text-[9px] text-gray-400">{DAY_LABELS[i]}</span>
+                      <div className={`w-6 h-6 rounded-full flex items-center justify-center text-[9px] font-bold ${
+                        mins > 0 ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-300'
+                      }`}>
+                        {mins > 0 ? '✓' : '✗'}
+                      </div>
+                      {mins > 0 && <span className="text-[8px] text-gray-400">{minToHour(mins)}</span>}
+                    </div>
+                  )
+                })}
               </div>
 
               <div className="px-4 py-3 space-y-2.5">
-
-                <div className="flex items-start justify-between gap-3">
-                  <div>
-                    <p className="text-sm font-bold text-gray-800">{fmtNum(Number(r.days_worked))} দিন কাজ</p>
-                    {Number(r.friday_extra_days ?? 0) > 0 && (
-                      <p className="text-xs text-orange-600 mt-0.5">+ {r.friday_extra_days} শুক্রবার অতিরিক্ত</p>
-                    )}
-                  </div>
-                  <span className="flex-shrink-0 bg-indigo-50 text-indigo-700 text-xs font-bold px-3 py-1 rounded-full border border-indigo-100">
-                    {fmtNum(totalDays)} দিন মোট
-                  </span>
-                </div>
-
                 <div className="bg-gray-50 rounded-xl px-3 py-2.5 space-y-1.5">
-                  {r.has_midweek_change ? (
-                    <>
-                      <CalcRow
-                        label={`${r.old_rate_days} দিন × ${formatBDT(Number(r.salary_at_start) / 6)} (পুরনো)`}
-                        value={formatBDT(Number(r.salary_at_start) / 6 * Number(r.old_rate_days))}
-                        valueClass="text-gray-600"
-                      />
-                      <CalcRow
-                        label={`${r.new_rate_days} দিন × ${formatBDT(Number(r.salary_at_end) / 6)} (নতুন)`}
-                        value={formatBDT(Number(r.salary_at_end) / 6 * Number(r.new_rate_days))}
-                        valueClass="text-indigo-700"
-                      />
-                    </>
-                  ) : (
-                    <CalcRow
-                      label={`${fmtNum(totalDays)} দিন × ${formatBDT(Number(r.daily_rate))}`}
-                      value={formatBDT(Number(r.bill) - Number(r.bonus ?? 0))}
-                      valueClass="text-gray-700"
-                    />
+                  <CalcRow
+                    label={`নিয়মিত মজুরি`}
+                    value={formatBDT(Number(r.regular_wage))}
+                    valueClass="text-gray-700"
+                  />
+                  {Number(r.overtime_wage ?? 0) > 0 && (
+                    <CalcRow label="ওভারটাইম" value={`+ ${formatBDT(Number(r.overtime_wage))}`} valueClass="text-orange-600 font-semibold" />
                   )}
                   {Number(r.bonus ?? 0) > 0 && (
                     <CalcRow label="বোনাস" value={`+ ${formatBDT(Number(r.bonus))}`} valueClass="text-green-600 font-semibold" />
                   )}
                   <div className="border-t border-gray-200 pt-1.5 mt-1">
-                    <CalcRow label="মোট বিল" value={formatBDT(Number(r.bill))} valueClass="font-black text-sm text-red-700" labelClass="font-semibold text-gray-700" />
+                    <CalcRow label="মোট বিল" value={formatBDT(Number(r.gross_wage))} valueClass="font-black text-sm text-red-700" labelClass="font-semibold text-gray-700" />
                   </div>
-                  {Number(r.cash_paid ?? 0) > 0 && (
-                    <CalcRow label="নগদ পরিশোধ" value={`− ${formatBDT(Number(r.cash_paid))}`} valueClass="text-green-700 font-semibold" />
+                  {Number(r.total_paid ?? 0) > 0 && (
+                    <CalcRow label="নগদ পরিশোধ" value={`− ${formatBDT(Number(r.total_paid))}`} valueClass="text-green-700 font-semibold" />
                   )}
-                  {Number(r.advance ?? 0) > 0 && (
-                    <CalcRow label="অগ্রিম" value={`− ${formatBDT(Number(r.advance))}`} valueClass="text-blue-700 font-semibold" />
+                  {Number(r.advance_deduction ?? 0) > 0 && (
+                    <CalcRow label="অগ্রিম কর্তন" value={`− ${formatBDT(Number(r.advance_deduction))}`} valueClass="text-blue-700 font-semibold" />
                   )}
                 </div>
 
                 <div className={`flex items-center justify-between pt-2 border-t ${workerOwed ? 'border-red-100' : 'border-green-100'}`}>
                   <p className="text-[10px] text-gray-400">এই সপ্তাহের ব্যালেন্স</p>
                   <div className="text-right">
-                    <span className={`text-sm font-black ${workerOwed ? 'text-red-700' : bal < 0 ? 'text-green-700' : 'text-gray-500'}`}>
-                      {bal === 0 ? 'পরিশোধিত' : formatBDT(Math.abs(bal))}
+                    <span className={`text-sm font-black ${workerOwed ? 'text-red-700' : outstanding < 0 ? 'text-green-700' : 'text-gray-500'}`}>
+                      {outstanding === 0 ? 'পরিশোধিত' : formatBDT(Math.abs(outstanding))}
                     </span>
-                    {bal !== 0 && (
+                    {outstanding !== 0 && (
                       <span className={`ml-1.5 text-[10px] font-bold px-2 py-0.5 rounded-full ${workerOwed ? 'bg-red-100 text-red-700' : 'bg-green-100 text-green-700'}`}>
                         {workerOwed ? 'শ্রমিক পাবে' : 'অগ্রিম'}
                       </span>
