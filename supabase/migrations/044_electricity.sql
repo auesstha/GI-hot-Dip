@@ -698,13 +698,13 @@ DECLARE
 BEGIN
     v_month_end := (p_month_start + interval '1 month' - interval '1 day')::date;
 
-    SELECT reg_1_8_0, reg_1_8_1, reg_1_8_2, method
+    SELECT rs.reg_1_8_0, rs.reg_1_8_1, rs.reg_1_8_2, rs.method
     INTO v_s0, v_s1, v_s2, v_s_method
-    FROM fn_electricity_reading_at_date(p_meter_id, p_month_start);
+    FROM fn_electricity_reading_at_date(p_meter_id, p_month_start) rs;
 
-    SELECT reg_1_8_0, reg_1_8_1, reg_1_8_2, method
+    SELECT re.reg_1_8_0, re.reg_1_8_1, re.reg_1_8_2, re.method
     INTO v_e0, v_e1, v_e2, v_e_method
-    FROM fn_electricity_reading_at_date(p_meter_id, v_month_end);
+    FROM fn_electricity_reading_at_date(p_meter_id, v_month_end) re;
 
     IF v_s_method = 'no_data' OR v_e_method = 'no_data' THEN
         RETURN QUERY SELECT 0,0,0,0,0,0,0,5::numeric,0,0,'no_data'::text;
@@ -836,21 +836,30 @@ BEGIN
         );
 
         IF v_overlap > 0 THEN
-            SELECT * INTO v_bill FROM fn_electricity_auto_bill(v_meter_id, v_cur_month);
+            -- Use explicit column aliases to avoid ambiguity with output column 'method'
+            DECLARE
+                v_bill_method    text;
+                v_bill_final     numeric;
+                v_bill_total_kwh numeric;
+            BEGIN
+                SELECT ab.method, ab.final_bill, ab.total_kwh
+                INTO v_bill_method, v_bill_final, v_bill_total_kwh
+                FROM fn_electricity_auto_bill(v_meter_id, v_cur_month) ab;
 
-            IF v_bill.method NOT IN ('no_data','no_consumption') AND v_bill.final_bill > 0 THEN
-                v_total_amt := v_total_amt +
-                    v_bill.final_bill * v_overlap::numeric / v_days_month::numeric;
-                v_total_kwh := v_total_kwh +
-                    v_bill.total_kwh * v_overlap::numeric / v_days_month::numeric;
-                IF v_bill.method != 'exact' AND v_method = 'auto_readings' THEN
-                    v_method := 'auto_interpolated';
+                IF v_bill_method NOT IN ('no_data','no_consumption') AND v_bill_final > 0 THEN
+                    v_total_amt := v_total_amt +
+                        v_bill_final * v_overlap::numeric / v_days_month::numeric;
+                    v_total_kwh := v_total_kwh +
+                        v_bill_total_kwh * v_overlap::numeric / v_days_month::numeric;
+                    IF v_bill_method != 'exact' AND v_method = 'auto_readings' THEN
+                        v_method := 'auto_interpolated';
+                    END IF;
+                ELSE
+                    IF v_method = 'auto_readings' THEN
+                        v_method := 'partial_data';
+                    END IF;
                 END IF;
-            ELSE
-                IF v_method = 'auto_readings' THEN
-                    v_method := 'partial_data';
-                END IF;
-            END IF;
+            END;
         END IF;
 
         v_cur_month := (v_cur_month + interval '1 month')::date;
