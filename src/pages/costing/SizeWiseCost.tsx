@@ -486,23 +486,50 @@ export default function SizeWiseCost() {
 
                   {/* Shared overhead */}
                   <div className="bg-white rounded-xl p-3 border border-gray-100">
-                    <h3 className="text-xs font-bold text-gray-700 mb-2">📊 শেয়ারড ওভারহেড (উৎপাদন অনুপাতে)</h3>
+                    <h3 className="text-xs font-bold text-gray-700 mb-2">📊 শেয়ারড ওভারহেড</h3>
                     <table className="w-full text-xs text-gray-700">
                       <tbody>
-                        <tr>
-                          <td className="text-gray-500 py-0.5">👷 শ্রমিক মজুরি</td>
-                          <td className="text-right font-medium">{row.labourCost > 0 ? fmtBDT(row.labourCost) : <span className="text-red-500">—</span>}</td>
-                        </tr>
+                        {/* Labour — allocated by production KG share */}
                         <tr>
                           <td className="py-0.5" colSpan={2}>
                             <div className="flex items-center justify-between">
-                              <span className="text-gray-500">🏭 মেশিন সময় অনুযায়ী ভাড়া</span>
+                              <span className="text-gray-500">👷 শ্রমিক মজুরি</span>
+                              <span className="font-medium">{row.labourCost > 0 ? fmtBDT(row.labourCost) : <span className="text-red-500">—</span>}</span>
+                            </div>
+                            {row.labourCost > 0 && totalKg > 0 && (
+                              <div className="text-[10px] text-gray-400 mt-0.5 space-y-0.5">
+                                <div className="flex justify-between">
+                                  <span>বণ্টন পদ্ধতি</span>
+                                  <span className="text-gray-500">উৎপাদন KG অনুপাতে</span>
+                                </div>
+                                <div className="flex justify-between">
+                                  <span>এই সাইজের অংশ</span>
+                                  <span className="font-medium text-gray-600">{(row.outputKg / totalKg * 100).toFixed(1)}%</span>
+                                </div>
+                                <div className="flex justify-between">
+                                  <span>মজুরি / KG</span>
+                                  <span className="font-medium text-gray-600">{row.outputKg > 0 ? fmtRate(row.labourCost / row.outputKg) : '—'}</span>
+                                </div>
+                              </div>
+                            )}
+                          </td>
+                        </tr>
+
+                        {/* Rent — allocated by machine hours */}
+                        <tr>
+                          <td className="py-0.5" colSpan={2}>
+                            <div className="flex items-center justify-between mt-1">
+                              <span className="text-gray-500">🏭 কারখানা ভাড়া</span>
                               <span className="font-medium">{fmtBDT(row.rentCost)}</span>
                             </div>
                             {row.rentIsKgFallback ? (
                               <p className="text-[10px] text-amber-500 mt-0.5">⚠ ক্ষমতা মানদণ্ড নেই — KG অনুপাতে বণ্টিত</p>
                             ) : (
                               <div className="text-[10px] text-gray-400 mt-0.5 space-y-0.5">
+                                <div className="flex justify-between">
+                                  <span>বণ্টন পদ্ধতি</span>
+                                  <span className="text-gray-500">মেশিন সময় অনুপাতে</span>
+                                </div>
                                 <div className="flex justify-between">
                                   <span>আনু. মেশিন সময়</span>
                                   <span className="font-medium text-gray-600">{row.rentMachineHours.toFixed(2)} ঘণ্টা</span>
@@ -513,15 +540,21 @@ export default function SizeWiseCost() {
                                 </div>
                                 <div className="flex justify-between">
                                   <span>ভাড়া / KG</span>
-                                  <span className="font-medium text-gray-600">{row.outputKg > 0 ? fmtBDT(row.rentCost / row.outputKg) : '—'}</span>
+                                  <span className="font-medium text-gray-600">
+                                    {row.outputKg > 0
+                                      ? '৳' + (row.rentCost / row.outputKg).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+                                      : '—'}
+                                  </span>
                                 </div>
                               </div>
                             )}
                           </td>
                         </tr>
+
+                        {/* Maintenance */}
                         <tr>
-                          <td className="text-gray-500 py-0.5">🔧 মেরামত ও রক্ষণাবেক্ষণ</td>
-                          <td className="text-right font-medium">{row.otherCost > 0 ? fmtBDT(row.otherCost) : <span className="text-red-500">—</span>}</td>
+                          <td className="text-gray-500 py-0.5 pt-1">🔧 মেরামত ও রক্ষণাবেক্ষণ</td>
+                          <td className="text-right font-medium pt-1">{row.otherCost > 0 ? fmtBDT(row.otherCost) : <span className="text-red-500">—</span>}</td>
                         </tr>
                       </tbody>
                     </table>
