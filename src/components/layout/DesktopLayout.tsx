@@ -90,6 +90,8 @@ const NAV_SECTIONS: NavSection[] = [
       { label: 'AI খরচ ডাক্তার',     path: '/costing/doctor',           icon: '🩺', module: 'reports' },
       { label: 'খরচ যাচাই কেন্দ্র',  path: '/costing/completeness',     icon: '✅', module: 'reports' },
       { label: 'যুক্ত হয়নি',          path: '/costing/unmapped',         icon: '⚠', module: 'reports' },
+      { label: 'তারের দর নির্ধারণ',   path: '/costing/pricing',          icon: '💰', module: 'reports' },
+      { label: 'AI পরামর্শ',          path: '/costing/ask-ai',           icon: '🤖', module: 'reports' },
     ],
   },
   {
@@ -331,7 +333,9 @@ export default function DesktopLayout({ children }: Props) {
 
       {/* ── Main content ──────────────────────────────────────────── */}
       <main className={`flex-1 overflow-y-auto h-full ${isDark ? 'bg-gray-800' : 'bg-gray-50'}`}>
-        {children}
+        <div className="max-w-3xl mx-auto min-h-full">
+          {children}
+        </div>
       </main>
 
       {/* Overlays */}
