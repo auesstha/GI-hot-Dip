@@ -300,36 +300,6 @@ export default function CostingHub() {
               )}
             </div>
 
-            {/* Cost per KG — the key metric */}
-            <div className="grid grid-cols-2 gap-3">
-              <div className="bg-indigo-900 text-white rounded-2xl p-4">
-                <p className="text-indigo-300 text-xs font-medium mb-1">উৎপাদন খরচ / কেজি</p>
-                <p className="text-2xl font-bold">{fmtRate(summary.costPerKg)}</p>
-                {prevSummary && prevSummary.costPerKg > 0 && (
-                  <p className="text-indigo-300 text-xs mt-1">
-                    গত: {fmtRate(prevSummary.costPerKg)}
-                    <span className={`ml-1 ${
-                      summary.costPerKg <= prevSummary.costPerKg ? 'text-green-300' : 'text-red-300'
-                    }`}>
-                      ({costDiff(summary.costPerKg, prevSummary.costPerKg)})
-                    </span>
-                  </p>
-                )}
-                <p className="text-indigo-400 text-xs mt-2">উৎপাদন খরচভিত্তিক</p>
-              </div>
-
-              <div className="bg-purple-900 text-white rounded-2xl p-4">
-                <p className="text-purple-300 text-xs font-medium mb-1">সম্পূর্ণ খরচ / কেজি</p>
-                <p className="text-2xl font-bold">{fmtRate(summary.fullyLoadedPerKg)}</p>
-                {prevSummary && prevSummary.fullyLoadedPerKg > 0 && (
-                  <p className="text-purple-300 text-xs mt-1">
-                    গত: {fmtRate(prevSummary.fullyLoadedPerKg)}
-                  </p>
-                )}
-                <p className="text-purple-400 text-xs mt-2">সম্পূর্ণ ব্যবসায়িক খরচ</p>
-              </div>
-            </div>
-
             {/* Cost Breakdown */}
             <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-4">
               <h2 className="text-sm font-bold text-gray-800 mb-3 flex items-center justify-between">
