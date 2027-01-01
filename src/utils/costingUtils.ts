@@ -366,6 +366,18 @@ export async function fetchWeeklyExpenses(
   }))
 }
 
+export async function fetchWeeklyTripCost(
+  weekStart: string,
+  weekEnd: string
+): Promise<number> {
+  const { data, error } = await supabase.rpc('rpc_weekly_trip_cost', {
+    p_week_start: weekStart,
+    p_week_end: weekEnd,
+  })
+  if (error) throw error
+  return Number((data ?? [])[0]?.total_fare ?? 0)
+}
+
 // P&L group → Bengali label
 export const PL_GROUP_BN: Record<string, string> = {
   repairs_spares: 'মেরামত ও যন্ত্রাংশ',

@@ -1975,11 +1975,11 @@ allocated AS (
     JOIN monthly_rate mr ON mr.month_start = dp.month_start
 )
 SELECT
-    COALESCE(SUM(a.day_cost), 0)::numeric,
-    COALESCE(SUM(a.day_kwh),  0)::numeric,
+    COALESCE(SUM(allocated.day_cost), 0)::numeric,
+    COALESCE(SUM(allocated.day_kwh),  0)::numeric,
     'monthly_bill_rate'::text
 FROM allocated
-WHERE a.day_cost > 0
+WHERE allocated.day_cost > 0
 $$;
 
 GRANT EXECUTE ON FUNCTION fn_electricity_bill_rate_weekly(date, date) TO authenticated;
@@ -2135,3 +2135,23 @@ LEFT JOIN (
 LEFT JOIN payments py ON py.party_id = pa.id;
 
 GRANT SELECT ON v_worker_ledger TO authenticated;
+
+
+-- =============================================================================
+-- FIX: rpc_weekly_trip_cost — sum trip fares from trips table for a date range
+-- Trips are stored in `trips` table, NOT in `transactions`, so they were missing
+-- from rpc_weekly_expenses_by_category. This function covers that gap.
+-- =============================================================================
+
+CREATE OR REPLACE FUNCTION rpc_weekly_trip_cost(
+    p_week_start date,
+    p_week_end   date
+)
+RETURNS TABLE (total_fare numeric)
+LANGUAGE sql STABLE SECURITY DEFINER AS $$
+    SELECT COALESCE(SUM(t.trip_count * t.fare_per_trip), 0)::numeric
+    FROM trips t
+    WHERE t.entry_date BETWEEN p_week_start AND p_week_end;
+$$;
+
+GRANT EXECUTE ON FUNCTION rpc_weekly_trip_cost(date, date) TO authenticated;

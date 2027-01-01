@@ -6,7 +6,7 @@ import {
   getWeekBounds, getWeeksBack, formatWeekLabel,
   fmtBDT, fmtKg, fmtRate, fmtPct,
   rateSourceLabel, fetchSizeWiseCost, fetchLabourCost, fetchWeeklyExpenses,
-  fetchAcidCostBySize, fetchMaterialCycleCostBySize,
+  fetchAcidCostBySize, fetchMaterialCycleCostBySize, fetchWeeklyTripCost,
   allocateByProductionKg, type SizeWiseCostRow,
 } from '../../utils/costingUtils'
 
@@ -42,11 +42,12 @@ export default function SizeWiseCost() {
       // Fetch overhead costs in parallel
       // Note: electricity is now computed per-size in rpc_size_wise_production_cost
       // using machine-hour weighting; no separate fetch needed.
-      const [labour, expenses, acidCosts, matCycleCosts] = await Promise.all([
+      const [labour, expenses, acidCosts, matCycleCosts, tripCost] = await Promise.all([
         fetchLabourCost(selectedWeek.weekStart, selectedWeek.weekEnd),
         fetchWeeklyExpenses(selectedWeek.weekStart, selectedWeek.weekEnd),
         fetchAcidCostBySize(selectedWeek.weekStart, selectedWeek.weekEnd),
         fetchMaterialCycleCostBySize(selectedWeek.weekStart, selectedWeek.weekEnd),
+        fetchWeeklyTripCost(selectedWeek.weekStart, selectedWeek.weekEnd),
       ])
 
       const totalLabour = labour.totalEarned > 0 ? labour.totalEarned : labour.totalPaid
@@ -56,7 +57,7 @@ export default function SizeWiseCost() {
       expenses.forEach(e => { expByGroup[e.plGroup] = e.totalAmount })
 
       const rentCost = monthlyRent / 4.33
-      const transportCost = (expByGroup['truck'] ?? 0) + (expByGroup['local_transport'] ?? 0)
+      const transportCost = (expByGroup['truck'] ?? 0) + (expByGroup['local_transport'] ?? 0) + tripCost
       const adminCost = (expByGroup['office_other'] ?? 0) + (expByGroup['food'] ?? 0)
       const maintenanceCost = expByGroup['repairs_spares'] ?? 0
 
