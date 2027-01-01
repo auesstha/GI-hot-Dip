@@ -1630,6 +1630,22 @@ CREATE TABLE IF NOT EXISTS costing_material_cycles (
     UNIQUE (material_id, cycle_no)
 );
 
+-- Ensure all columns exist (safe if table was created by an earlier partial run)
+ALTER TABLE costing_material_cycles ADD COLUMN IF NOT EXISTS bag_count               integer;
+ALTER TABLE costing_material_cycles ADD COLUMN IF NOT EXISTS bag_weight_kg           numeric;
+ALTER TABLE costing_material_cycles ADD COLUMN IF NOT EXISTS opening_stock_kg        numeric NOT NULL DEFAULT 0;
+ALTER TABLE costing_material_cycles ADD COLUMN IF NOT EXISTS opening_stock_value     numeric NOT NULL DEFAULT 0;
+ALTER TABLE costing_material_cycles ADD COLUMN IF NOT EXISTS end_txn_id              uuid REFERENCES transactions(id);
+ALTER TABLE costing_material_cycles ADD COLUMN IF NOT EXISTS cycle_end               date;
+ALTER TABLE costing_material_cycles ADD COLUMN IF NOT EXISTS closing_remaining_kg    numeric NOT NULL DEFAULT 0;
+ALTER TABLE costing_material_cycles ADD COLUMN IF NOT EXISTS closing_remaining_value numeric NOT NULL DEFAULT 0;
+ALTER TABLE costing_material_cycles ADD COLUMN IF NOT EXISTS actual_consumed_kg      numeric;
+ALTER TABLE costing_material_cycles ADD COLUMN IF NOT EXISTS eligible_production_kg  numeric;
+ALTER TABLE costing_material_cycles ADD COLUMN IF NOT EXISTS cost_per_production_kg  numeric;
+ALTER TABLE costing_material_cycles ADD COLUMN IF NOT EXISTS consumption_per_ton     numeric;
+ALTER TABLE costing_material_cycles ADD COLUMN IF NOT EXISTS notes                   text;
+ALTER TABLE costing_material_cycles ADD COLUMN IF NOT EXISTS updated_by              uuid REFERENCES profiles(id);
+
 -- Table: material_allocation_factors
 CREATE TABLE IF NOT EXISTS material_allocation_factors (
     id              uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
