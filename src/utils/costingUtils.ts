@@ -50,7 +50,11 @@ export function getWeeksBack(n: number): Array<{ weekStart: string; weekEnd: str
 }
 
 export function formatDateStr(d: Date): string {
-  return d.toISOString().split('T')[0]
+  // Use local-time getters — toISOString() returns UTC which is off by 1 day for UTC+6
+  const y = d.getFullYear()
+  const m = String(d.getMonth() + 1).padStart(2, '0')
+  const day = String(d.getDate()).padStart(2, '0')
+  return `${y}-${m}-${day}`
 }
 
 export function formatWeekLabel(weekStart: string, weekEnd: string): string {
