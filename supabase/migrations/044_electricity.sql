@@ -1637,7 +1637,7 @@ CREATE TABLE IF NOT EXISTS material_allocation_factors (
     wire_size       text        NOT NULL,
     applicable      boolean     NOT NULL DEFAULT true,
     ratio_factor    numeric     NOT NULL DEFAULT 1.0 CHECK (ratio_factor >= 0),
-    effective_from  date        NOT NULL DEFAULT '2020-01-01'
+    effective_from  date        NOT NULL DEFAULT '2020-01-01',
     effective_to    date,
     status          text        NOT NULL DEFAULT 'approved'
                         CHECK (status IN ('draft','approved','superseded')),
