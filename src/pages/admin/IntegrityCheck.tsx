@@ -48,7 +48,7 @@ export default function IntegrityCheck() {
     <div className="min-h-screen bg-gray-50">
       {/* ── Header ─────────────────────────────────────────────── */}
       <div className="bg-white border-b border-gray-200 px-4 py-4 sticky top-0 z-20">
-        <div className="max-w-2xl mx-auto flex items-center gap-3">
+        <div className="flex items-center gap-3">
           <button
             onClick={() => navigate(-1)}
             className="w-9 h-9 rounded-xl bg-gray-100 flex items-center justify-center active:bg-gray-200"
@@ -77,7 +77,7 @@ export default function IntegrityCheck() {
         </div>
       </div>
 
-      <div className="max-w-2xl mx-auto px-4 py-4 space-y-4">
+      <div className="px-4 py-4 space-y-4">
 
         {/* ── Summary card ──────────────────────────────────── */}
         <div className={`rounded-2xl border p-4 flex items-center gap-4 ${

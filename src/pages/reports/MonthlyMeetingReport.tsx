@@ -946,7 +946,9 @@ export default function MonthlyMeetingReport() {
                 <h3 className="text-base font-bold text-gray-800 border-b-2 border-gray-300 pb-1 mb-3">
                   {s.label}
                 </h3>
-                <Content />
+                <div className="overflow-x-auto">
+                  <Content />
+                </div>
               </div>
             )
           })}

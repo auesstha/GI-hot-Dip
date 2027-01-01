@@ -347,7 +347,8 @@ export default function CashbookReport() {
         )}
 
         {/* Main table */}
-        <table className="w-full border-collapse text-xs print:text-[10px]" style={{ borderCollapse: 'collapse' }}>
+        <div className="overflow-x-auto no-print-overflow">
+        <table className="w-full min-w-[700px] border-collapse text-xs print:text-[10px]" style={{ borderCollapse: 'collapse' }}>
           <thead>
             <tr className="bg-gray-100 border-b-2 border-gray-400">
               <th className="border border-gray-300 px-2 py-1.5 text-center whitespace-nowrap">ক্রমিক</th>
@@ -444,6 +445,7 @@ export default function CashbookReport() {
             </tr>
           </tbody>
         </table>
+        </div>
 
         {/* Summary line */}
         <div className="mt-3 text-sm font-semibold flex flex-wrap gap-4 justify-center">

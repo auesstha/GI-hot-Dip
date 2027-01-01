@@ -277,8 +277,8 @@ export default function PayrollReport() {
             </div>
 
             {/* Table */}
-            <div className="bg-white rounded-2xl shadow-sm overflow-hidden">
-              <table className="w-full text-xs">
+            <div className="bg-white rounded-2xl shadow-sm overflow-hidden overflow-x-auto">
+              <table className="w-full min-w-[400px] text-xs">
                 <thead className="bg-gray-50 border-b border-gray-200">
                   <tr>
                     <th className="text-left px-3 py-2 font-semibold text-gray-600">শ্রমিক</th>
@@ -347,8 +347,8 @@ export default function PayrollReport() {
             </div>
 
             {/* Table */}
-            <div className="bg-white rounded-2xl shadow-sm overflow-hidden">
-              <table className="w-full text-xs">
+            <div className="bg-white rounded-2xl shadow-sm overflow-hidden overflow-x-auto">
+              <table className="w-full min-w-[400px] text-xs">
                 <thead className="bg-gray-50 border-b border-gray-200">
                   <tr>
                     <th className="text-left px-3 py-2 font-semibold text-gray-600">কর্মী</th>
