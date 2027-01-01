@@ -33,7 +33,10 @@ export function getWeekBounds(date: Date = new Date()): { weekStart: string; wee
 export function getPrevWeekBounds(weekStart: string): { weekStart: string; weekEnd: string } {
   const d = new Date(weekStart + 'T00:00:00')
   d.setDate(d.getDate() - 7)
-  return getWeekBounds(d)
+  const prevStart = formatDateStr(d)
+  const e = new Date(d)
+  e.setDate(d.getDate() + 6)
+  return { weekStart: prevStart, weekEnd: formatDateStr(e) }
 }
 
 export function getWeeksBack(n: number): Array<{ weekStart: string; weekEnd: string; label: string }> {
