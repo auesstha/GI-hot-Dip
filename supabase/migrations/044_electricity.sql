@@ -882,7 +882,9 @@ LANGUAGE plpgsql STABLE SECURITY DEFINER AS $$
 DECLARE
     v_alloc_amount numeric := 0;
     v_alloc_kwh    numeric := 0;
-    v_auto         record;
+    v_auto_amount  numeric := 0;
+    v_auto_kwh     numeric := 0;
+    v_auto_method  text    := 'missing';
     v_cashbook     numeric := 0;
 BEGIN
     -- 1. Finalized manual allocation
@@ -898,12 +900,13 @@ BEGIN
         RETURN;
     END IF;
 
-    -- 2. Auto-calculate from meter readings
-    SELECT * INTO v_auto
-    FROM fn_electricity_weekly_from_readings(p_week_start, p_week_end);
+    -- 2. Auto-calculate from meter readings (use aliased columns to avoid ambiguity)
+    SELECT fa.total_amount, fa.total_kwh, fa.method
+    INTO v_auto_amount, v_auto_kwh, v_auto_method
+    FROM fn_electricity_weekly_from_readings(p_week_start, p_week_end) fa;
 
-    IF v_auto.total_amount > 0 THEN
-        RETURN QUERY SELECT v_auto.total_amount, v_auto.total_kwh, v_auto.method;
+    IF v_auto_amount > 0 THEN
+        RETURN QUERY SELECT v_auto_amount, v_auto_kwh, v_auto_method;
         RETURN;
     END IF;
 
@@ -1519,8 +1522,12 @@ LANGUAGE plpgsql STABLE SECURITY DEFINER AS $$
 DECLARE
     v_alloc_amount numeric := 0;
     v_alloc_kwh    numeric := 0;
-    v_auto         record;
-    v_prov         record;
+    v_auto_amount  numeric := 0;
+    v_auto_kwh     numeric := 0;
+    v_auto_method  text    := 'missing';
+    v_prov_amount  numeric := 0;
+    v_prov_kwh     numeric := 0;
+    v_prov_method  text    := 'missing';
     v_cashbook     numeric := 0;
 BEGIN
     -- 1. Finalized manual allocation
@@ -1536,20 +1543,22 @@ BEGIN
     END IF;
 
     -- 2. Auto-calculate from actual meter readings
-    SELECT * INTO v_auto
-    FROM fn_electricity_weekly_from_readings(p_week_start, p_week_end);
+    SELECT fa.total_amount, fa.total_kwh, fa.method
+    INTO v_auto_amount, v_auto_kwh, v_auto_method
+    FROM fn_electricity_weekly_from_readings(p_week_start, p_week_end) fa;
 
-    IF v_auto.total_amount > 0 THEN
-        RETURN QUERY SELECT v_auto.total_amount, v_auto.total_kwh, v_auto.method;
+    IF v_auto_amount > 0 THEN
+        RETURN QUERY SELECT v_auto_amount, v_auto_kwh, v_auto_method;
         RETURN;
     END IF;
 
     -- 3. Provisional: production logs × historical kWh/machine-hour
-    SELECT * INTO v_prov
-    FROM fn_electricity_provisional_weekly(p_week_start, p_week_end);
+    SELECT fp.total_amount, fp.total_kwh, fp.method
+    INTO v_prov_amount, v_prov_kwh, v_prov_method
+    FROM fn_electricity_provisional_weekly(p_week_start, p_week_end) fp;
 
-    IF v_prov.total_amount > 0 THEN
-        RETURN QUERY SELECT v_prov.total_amount, v_prov.total_kwh, v_prov.method;
+    IF v_prov_amount > 0 THEN
+        RETURN QUERY SELECT v_prov_amount, v_prov_kwh, v_prov_method;
         RETURN;
     END IF;
 

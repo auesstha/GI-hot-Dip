@@ -333,7 +333,7 @@ export default function DesktopLayout({ children }: Props) {
 
       {/* ── Main content ──────────────────────────────────────────── */}
       <main className={`flex-1 overflow-y-auto h-full ${isDark ? 'bg-gray-800' : 'bg-gray-50'}`}>
-        <div className="max-w-3xl mx-auto min-h-full">
+        <div className="max-w-4xl mx-auto min-h-full">
           {children}
         </div>
       </main>
