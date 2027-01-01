@@ -2043,3 +2043,95 @@ END;
 $$;
 
 GRANT EXECUTE ON FUNCTION rpc_electricity_weekly_with_fallback(date, date) TO authenticated;
+
+
+-- =============================================================================
+-- FIX: v_worker_ledger — replace weekly_bills CTE to read from daily_attendance
+-- via v_weekly_wage_bill instead of attendance_weekly (old system)
+-- Run in Supabase SQL Editor
+-- =============================================================================
+
+CREATE OR REPLACE VIEW v_worker_ledger AS
+WITH
+-- Weekly workers: total_bill from v_weekly_wage_bill (daily_attendance system)
+weekly_bills AS (
+    SELECT
+        wwb.worker_id,
+        SUM(wwb.gross_wage) AS total_bill
+    FROM v_weekly_wage_bill wwb
+    JOIN workers w ON w.id = wwb.worker_id
+    WHERE w.pay_type = 'weekly'
+    GROUP BY wwb.worker_id
+),
+-- Monthly workers: unchanged — still from attendance_monthly
+monthly_bills AS (
+    SELECT
+        am.worker_id,
+        SUM(
+            sh.salary
+            - (am.absent_days * sh.salary / 30.0)
+            + am.bonus
+        ) AS total_bill
+    FROM attendance_monthly am
+    JOIN workers w ON w.id = am.worker_id
+    JOIN salary_history sh ON sh.id = (
+        SELECT s2.id FROM salary_history s2
+         WHERE s2.worker_id      = am.worker_id
+           AND s2.effective_from <= (am.month + interval '1 month' - interval '1 day')::date
+         ORDER BY s2.effective_from DESC
+         LIMIT 1
+    )
+    WHERE w.pay_type = 'monthly'
+    GROUP BY am.worker_id
+),
+all_bills AS (
+    SELECT worker_id, total_bill FROM weekly_bills
+    UNION ALL
+    SELECT worker_id, total_bill FROM monthly_bills
+),
+payments AS (
+    SELECT
+        t.party_id,
+        SUM(CASE WHEN t.entry_type = 'wage_payment'
+            THEN COALESCE(t.amount_input, 0) ELSE 0 END)   AS cash_paid,
+        SUM(CASE WHEN t.entry_type = 'worker_advance'
+            THEN COALESCE(t.amount_input, 0) ELSE 0 END)   AS advance_given,
+        SUM(CASE WHEN t.entry_type = 'worker_bonus'
+            THEN COALESCE(t.amount_input, 0) ELSE 0 END)   AS bonus_paid,
+        SUM(CASE WHEN t.entry_type = 'worker_advance_adjustment'
+            THEN COALESCE(t.amount_input, 0) ELSE 0 END)   AS advance_adjusted
+    FROM transactions t
+    WHERE t.entry_type IN (
+        'wage_payment','worker_advance','worker_bonus','worker_advance_adjustment'
+    )
+      AND t.is_deleted = false
+    GROUP BY t.party_id
+)
+SELECT
+    w.id                                AS worker_id,
+    pa.id                               AS party_id,
+    pa.name                             AS worker_name,
+    pa.phone,
+    w.designation,
+    w.pay_type,
+    w.team,
+    w.status,
+    COALESCE(ab.total_bill,       0)    AS total_bill,
+    COALESCE(py.cash_paid,        0)    AS cash_paid,
+    COALESCE(py.advance_given,    0)    AS advance_given,
+    COALESCE(py.bonus_paid,       0)    AS bonus_paid,
+    COALESCE(py.advance_adjusted, 0)    AS advance_adjusted,
+    COALESCE(ab.total_bill,       0)
+        - COALESCE(py.cash_paid,     0)
+        - COALESCE(py.advance_given, 0)
+        + COALESCE(py.advance_adjusted, 0) AS balance
+FROM workers w
+JOIN parties pa ON pa.id = w.party_id
+LEFT JOIN (
+    SELECT worker_id, SUM(total_bill) AS total_bill
+    FROM all_bills
+    GROUP BY worker_id
+) ab ON ab.worker_id = w.id
+LEFT JOIN payments py ON py.party_id = pa.id;
+
+GRANT SELECT ON v_worker_ledger TO authenticated;
