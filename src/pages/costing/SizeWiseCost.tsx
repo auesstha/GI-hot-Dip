@@ -7,7 +7,8 @@ import {
   fmtBDT, fmtKg, fmtRate, fmtPct,
   rateSourceLabel, fetchSizeWiseCost, fetchLabourCost, fetchWeeklyExpenses,
   fetchAcidCostBySize, fetchMaterialCycleCostBySize, fetchWeeklyTripCost,
-  fetchMonthlyProductionKg, allocateByProductionKg, type SizeWiseCostRow,
+  fetchMonthlyProductionKg, allocateByProductionKg, allocateByMachineTime,
+  type SizeWiseCostRow,
 } from '../../utils/costingUtils'
 
 export default function SizeWiseCost() {
@@ -105,7 +106,7 @@ export default function SizeWiseCost() {
 
       // Allocate shared overhead by production KG (electricity excluded — in RPC)
       baseRows = allocateByProductionKg(baseRows, totalLabour, 'labourCost')
-      baseRows = allocateByProductionKg(baseRows, rentCost, 'rentCost')
+      baseRows = allocateByMachineTime(baseRows, rentCost)
       baseRows = allocateByProductionKg(baseRows, transportCost, 'transportCost')
       baseRows = allocateByProductionKg(baseRows, adminCost, 'adminCost')
       baseRows = allocateByProductionKg(baseRows, maintenanceCost, 'otherCost')
@@ -493,8 +494,30 @@ export default function SizeWiseCost() {
                           <td className="text-right font-medium">{row.labourCost > 0 ? fmtBDT(row.labourCost) : <span className="text-red-500">—</span>}</td>
                         </tr>
                         <tr>
-                          <td className="text-gray-500 py-0.5">🏭 কারখানা ভাড়া <span className="text-amber-500 text-xs">(আনুমানিক)</span></td>
-                          <td className="text-right font-medium">{fmtBDT(row.rentCost)}</td>
+                          <td className="py-0.5" colSpan={2}>
+                            <div className="flex items-center justify-between">
+                              <span className="text-gray-500">🏭 মেশিন সময় অনুযায়ী ভাড়া</span>
+                              <span className="font-medium">{fmtBDT(row.rentCost)}</span>
+                            </div>
+                            {row.rentIsKgFallback ? (
+                              <p className="text-[10px] text-amber-500 mt-0.5">⚠ ক্ষমতা মানদণ্ড নেই — KG অনুপাতে বণ্টিত</p>
+                            ) : (
+                              <div className="text-[10px] text-gray-400 mt-0.5 space-y-0.5">
+                                <div className="flex justify-between">
+                                  <span>আনু. মেশিন সময়</span>
+                                  <span className="font-medium text-gray-600">{row.rentMachineHours.toFixed(2)} ঘণ্টা</span>
+                                </div>
+                                <div className="flex justify-between">
+                                  <span>মোট সময়ের অংশ</span>
+                                  <span className="font-medium text-gray-600">{row.rentMachineHourPct.toFixed(1)}%</span>
+                                </div>
+                                <div className="flex justify-between">
+                                  <span>ভাড়া / KG</span>
+                                  <span className="font-medium text-gray-600">{row.outputKg > 0 ? fmtBDT(row.rentCost / row.outputKg) : '—'}</span>
+                                </div>
+                              </div>
+                            )}
+                          </td>
                         </tr>
                         <tr>
                           <td className="text-gray-500 py-0.5">🔧 মেরামত ও রক্ষণাবেক্ষণ</td>

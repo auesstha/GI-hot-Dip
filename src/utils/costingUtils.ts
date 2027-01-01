@@ -196,6 +196,9 @@ export interface SizeWiseCostRow {
   // Computed on frontend
   labourCost: number
   rentCost: number
+  rentMachineHours: number      // machine hours used for rent allocation
+  rentMachineHourPct: number    // this size's share of total eligible machine hours
+  rentIsKgFallback: boolean     // true = no capacity std, fell back to KG allocation
   transportCost: number
   adminCost: number
   otherCost: number          // maintenance/repairs
@@ -254,6 +257,9 @@ export async function fetchSizeWiseCost(
     // Overhead: computed by caller
     labourCost: 0,
     rentCost: 0,
+    rentMachineHours: 0,
+    rentMachineHourPct: 0,
+    rentIsKgFallback: false,
     transportCost: 0,
     adminCost: 0,
     otherCost: 0,
@@ -282,6 +288,66 @@ export function allocateByProductionKg<T extends { outputKg: number }>(
     ...r,
     [field]: (r.outputKg / totalKg) * totalOverhead,
   }))
+}
+
+// ── Machine-Time Rent Allocation ─────────────────────────────────────────────
+// Allocates factory rent proportionally by estimated machine hours.
+// Rows with estimatedMachineHours = 0 (no capacity standard) fall back to KG.
+// Uses the same machine-hour data already computed by the electricity RPC,
+// derived from electricity_capacity_standards.
+export function allocateByMachineTime(
+  rows: SizeWiseCostRow[],
+  rentPool: number
+): SizeWiseCostRow[] {
+  if (rentPool === 0) return rows
+
+  const eligibleRows  = rows.filter(r => r.estimatedMachineHours > 0)
+  const fallbackRows  = rows.filter(r => r.estimatedMachineHours === 0)
+
+  const totalMachineHours = eligibleRows.reduce((s, r) => s + r.estimatedMachineHours, 0)
+
+  // If no machine-hour data at all, fall back entirely to KG allocation
+  if (totalMachineHours === 0) {
+    const totalKg = rows.reduce((s, r) => s + r.outputKg, 0)
+    if (totalKg === 0) return rows
+    return rows.map(r => ({
+      ...r,
+      rentCost: (r.outputKg / totalKg) * rentPool,
+      rentMachineHours: 0,
+      rentMachineHourPct: 0,
+      rentIsKgFallback: true,
+    }))
+  }
+
+  // Split rent pool: machine-hour eligible share vs KG fallback share
+  const totalKgAll       = rows.reduce((s, r) => s + r.outputKg, 0)
+  const fallbackKg       = fallbackRows.reduce((s, r) => s + r.outputKg, 0)
+  const fallbackPoolShare = totalKgAll > 0 ? fallbackKg / totalKgAll : 0
+  const eligiblePool     = rentPool * (1 - fallbackPoolShare)
+  const fallbackPool     = rentPool * fallbackPoolShare
+
+  return rows.map(r => {
+    if (r.estimatedMachineHours > 0) {
+      const pct  = r.estimatedMachineHours / totalMachineHours
+      return {
+        ...r,
+        rentCost: eligiblePool * pct,
+        rentMachineHours: r.estimatedMachineHours,
+        rentMachineHourPct: pct * 100,
+        rentIsKgFallback: false,
+      }
+    } else {
+      // KG fallback for sizes without capacity standard
+      const fallbackKgTotal = fallbackRows.reduce((s, fb) => s + fb.outputKg, 0)
+      return {
+        ...r,
+        rentCost: fallbackKgTotal > 0 ? (r.outputKg / fallbackKgTotal) * fallbackPool : 0,
+        rentMachineHours: 0,
+        rentMachineHourPct: 0,
+        rentIsKgFallback: true,
+      }
+    }
+  })
 }
 
 // ── Cost Doctor Alert ─────────────────────────────────────────────────────────
