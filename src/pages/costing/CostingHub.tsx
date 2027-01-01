@@ -4,7 +4,7 @@ import { supabase } from '../../supabase'
 import MobileLayout from '../../components/layout/MobileLayout'
 import {
   getWeekBounds, getWeeksBack, formatWeekLabel, isCurrentWeek,
-  fmtKg, fmtRate, fmtPct, fmtBDT,
+  fmtKg, fmtPct, fmtBDT,
   fetchCostDoctorAlerts, fetchSizeWiseCost, fetchLabourCost, fetchWeeklyExpenses,
   type CostAlert,
 } from '../../utils/costingUtils'
