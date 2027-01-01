@@ -180,10 +180,14 @@ export interface SizeWiseCostRow {
   hontorCount: number      // from production_items.hontor_count
   scrapKg: number
   bundleCount: number
-  // Computed on frontend
-  labourCost: number
+  // Electricity — machine-hour weighted, from RPC
+  estimatedMachineHours: number
+  electricityKwh: number
   electricityCost: number
   electricitySource: string
+  hasCapacityStd: boolean
+  // Computed on frontend
+  labourCost: number
   rentCost: number
   transportCost: number
   adminCost: number
@@ -231,10 +235,14 @@ export async function fetchSizeWiseCost(
     hontorCount: Number(r.hontor_count ?? 0),
     scrapKg: Number(r.scrap_kg ?? 0),
     bundleCount: Number(r.bundle_count ?? 0),
-    // Overhead: computed by caller after fetching totals
+    // Electricity — machine-hour weighted from RPC
+    estimatedMachineHours: Number(r.est_machine_hours ?? 0),
+    electricityKwh: Number(r.electricity_kwh ?? 0),
+    electricityCost: Number(r.electricity_cost ?? 0),
+    electricitySource: r.electricity_source ?? 'missing',
+    hasCapacityStd: Boolean(r.has_capacity_std ?? false),
+    // Overhead: computed by caller
     labourCost: 0,
-    electricityCost: 0,
-    electricitySource: '',
     rentCost: 0,
     transportCost: 0,
     adminCost: 0,

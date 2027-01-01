@@ -925,3 +925,367 @@ BEGIN
 END;
 $$;
 GRANT EXECUTE ON FUNCTION rpc_electricity_weekly_with_fallback(date, date) TO authenticated;
+
+-- ============================================================
+-- PRODUCTION CAPACITY STANDARDS
+-- Machine output capacity per wire size used for electricity
+-- allocation weighting. Slower-production sizes receive a higher
+-- per-KG electricity allocation because they run longer per KG.
+-- ============================================================
+CREATE TABLE IF NOT EXISTS electricity_capacity_standards (
+    id              uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    wire_size       text NOT NULL,
+    std_output_kg   numeric NOT NULL CHECK (std_output_kg > 0),
+    std_hours       numeric NOT NULL DEFAULT 12 CHECK (std_hours > 0),
+    -- kg_per_hour = std_output_kg / std_hours (derived, not stored)
+    power_factor    numeric NOT NULL DEFAULT 1.0 CHECK (power_factor > 0),
+    -- relative machine power vs reference size; 1.0 = equal power
+    effective_from  date NOT NULL DEFAULT '2020-01-01',
+    effective_to    date,
+    status          text NOT NULL DEFAULT 'approved'
+                        CHECK (status IN ('draft','approved')),
+    notes           text,
+    created_by      uuid REFERENCES profiles(id),
+    created_at      timestamptz NOT NULL DEFAULT now(),
+    updated_at      timestamptz NOT NULL DEFAULT now(),
+    UNIQUE(wire_size, effective_from)
+);
+
+DO $$ BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'trg_elec_cap_std_updated_at') THEN
+        CREATE TRIGGER trg_elec_cap_std_updated_at
+            BEFORE UPDATE ON electricity_capacity_standards
+            FOR EACH ROW EXECUTE FUNCTION fn_set_updated_at();
+    END IF;
+END $$;
+
+ALTER TABLE electricity_capacity_standards ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "elec_cap_std_select" ON electricity_capacity_standards;
+CREATE POLICY "elec_cap_std_select" ON electricity_capacity_standards
+    FOR SELECT USING (fn_is_active(auth.uid()));
+
+DROP POLICY IF EXISTS "elec_cap_std_insert" ON electricity_capacity_standards;
+CREATE POLICY "elec_cap_std_insert" ON electricity_capacity_standards
+    FOR INSERT WITH CHECK (
+        fn_is_active(auth.uid())
+        AND EXISTS (SELECT 1 FROM profiles WHERE id = auth.uid() AND role IN ('super_admin','admin'))
+    );
+
+DROP POLICY IF EXISTS "elec_cap_std_update" ON electricity_capacity_standards;
+CREATE POLICY "elec_cap_std_update" ON electricity_capacity_standards
+    FOR UPDATE USING (
+        fn_is_active(auth.uid())
+        AND EXISTS (SELECT 1 FROM profiles WHERE id = auth.uid() AND role IN ('super_admin','admin'))
+    );
+
+GRANT SELECT, INSERT, UPDATE ON electricity_capacity_standards TO authenticated;
+
+-- ── Seed: initial capacity standards per spec ────────────────
+-- Size 10: 6000 KG / 12h → 500 KG/h
+-- Size 12: 5500 KG / 12h → ~458.3 KG/h
+-- Size 14: 3250 KG / 12h → ~270.8 KG/h
+-- Size 16: 2800 KG / 12h → ~233.3 KG/h
+-- Slower sizes run longer per KG → receive more electricity cost
+INSERT INTO electricity_capacity_standards (wire_size, std_output_kg, std_hours, power_factor, status, notes)
+VALUES
+    ('10', 6000, 12, 1.0, 'approved', 'প্রারম্ভিক মানদণ্ড — ১২ ঘণ্টায় ৬০০০ KG'),
+    ('12', 5500, 12, 1.0, 'approved', 'প্রারম্ভিক মানদণ্ড — ১২ ঘণ্টায় ৫৫০০ KG'),
+    ('14', 3250, 12, 1.0, 'approved', 'প্রারম্ভিক মানদণ্ড — ১২ ঘণ্টায় ৩২৫০ KG'),
+    ('16', 2800, 12, 1.0, 'approved', 'প্রারম্ভিক মানদণ্ড — ১২ ঘণ্টায় ২৮০০ KG')
+ON CONFLICT (wire_size, effective_from) DO NOTHING;
+
+-- ============================================================
+-- UPDATED rpc_size_wise_production_cost
+-- Electricity is now allocated per wire size using machine-hour
+-- weighting rather than uniform kg-proportional allocation.
+--
+-- Formula:
+--   est_hours = output_kg / (std_output_kg / std_hours)
+--   weight    = est_hours × power_factor
+--   elec_cost = total_weekly_electricity × weight / sum(all_weights)
+--
+-- Sizes with no capacity standard fall back to zero electricity
+-- (shown as missing, not silently zero).
+-- ============================================================
+DROP FUNCTION IF EXISTS rpc_size_wise_production_cost(date, date) CASCADE;
+CREATE OR REPLACE FUNCTION rpc_size_wise_production_cost(
+  p_week_start date,
+  p_week_end   date
+)
+RETURNS TABLE (
+  wire_size             text,
+  product_id            uuid,
+  product_name          text,
+  output_kg             numeric,
+  bw_consumed_kg        numeric,
+  bw_purchase_rate      numeric,
+  bw_rate_source        text,
+  bw_cost               numeric,
+  zinc_kg               numeric,
+  zinc_purchase_rate    numeric,
+  zinc_rate_source      text,
+  zinc_cost             numeric,
+  zinc_standard_grams   numeric,
+  zinc_standard_ref_kg  numeric,
+  zinc_standard_cost    numeric,
+  lead_kg               numeric,
+  lead_cost             numeric,
+  sala_yards            numeric,
+  sala_cost             numeric,
+  jute_kg               numeric,
+  jute_cost             numeric,
+  hontor_count          integer,
+  scrap_kg              numeric,
+  bundle_count          integer,
+  -- Machine-hour weighted electricity allocation
+  est_machine_hours     numeric,
+  electricity_kwh       numeric,
+  electricity_cost      numeric,
+  electricity_source    text,
+  has_capacity_std      boolean
+)
+LANGUAGE sql STABLE SECURITY DEFINER AS $$
+  WITH
+  -- ── Production for the week ───────────────────────────────
+  prod AS (
+    SELECT
+      p.size                              AS wire_size,
+      pd.product_id,
+      pd.product_name,
+      SUM(pd.output_kg)                   AS output_kg,
+      SUM(pd.bw_used_kg)                  AS bw_consumed_kg,
+      SUM(pd.zinc_kg)                     AS zinc_kg,
+      SUM(pd.lead_kg)                     AS lead_kg,
+      SUM(COALESCE(pd.sala_yards, 0))     AS sala_yards,
+      SUM(COALESCE(pd.jute_kg, 0))        AS jute_kg,
+      SUM(pd.scrap_kg)                    AS scrap_kg,
+      SUM(pd.bundle_count)::integer       AS bundle_count,
+      SUM(pd.hontor_count)::integer       AS hontor_count
+    FROM v_production_daily pd
+    JOIN products p ON p.id = pd.product_id
+    WHERE pd.entry_date BETWEEN p_week_start AND p_week_end
+      AND p.type IN ('gi_wire','jhar_wire')
+    GROUP BY p.size, pd.product_id, pd.product_name
+  ),
+
+  -- ── BW purchase rate (this week, by size) ────────────────
+  bw_rates AS (
+    SELECT p.size,
+      SUM(t.qty_in_kg * COALESCE(t.rate,0)) / NULLIF(SUM(t.qty_in_kg),0) AS rate,
+      'week_purchase'::text AS source
+    FROM transactions t
+    JOIN products p ON p.id = t.product_id
+    WHERE t.entry_type IN ('purchase','material_purchase')
+      AND t.is_deleted = false AND t.qty_in_kg > 0 AND t.rate > 0
+      AND p.type IN ('black_wire','black_wire_pora')
+      AND t.entry_date BETWEEN p_week_start AND p_week_end
+    GROUP BY p.size
+  ),
+
+  -- ── Zinc purchase rate (this week) ───────────────────────
+  zinc_rates AS (
+    SELECT SUM(t.qty_in_kg * COALESCE(t.rate,0)) / NULLIF(SUM(t.qty_in_kg),0) AS rate,
+      'week_purchase'::text AS source
+    FROM transactions t
+    JOIN materials m ON m.id = t.material_id
+    WHERE t.entry_type IN ('purchase','material_purchase')
+      AND t.is_deleted = false AND t.qty_in_kg > 0 AND t.rate > 0
+      AND (LOWER(m.name) LIKE '%zinc%' OR LOWER(m.name) LIKE '%জিংক%' OR LOWER(m.name) LIKE '%জিঙ্ক%')
+      AND t.entry_date BETWEEN p_week_start AND p_week_end
+  ),
+
+  -- ── Lead purchase rate (this week) ───────────────────────
+  lead_rates AS (
+    SELECT SUM(t.qty_in_kg * COALESCE(t.rate,0)) / NULLIF(SUM(t.qty_in_kg),0) AS rate
+    FROM transactions t
+    JOIN materials m ON m.id = t.material_id
+    WHERE t.entry_type IN ('purchase','material_purchase')
+      AND t.is_deleted = false AND t.qty_in_kg > 0 AND t.rate > 0
+      AND (LOWER(m.name) LIKE '%lead%' OR LOWER(m.name) LIKE '%সীসা%')
+      AND t.entry_date BETWEEN p_week_start AND p_week_end
+  ),
+
+  -- ── Sala rate: all-time weighted average ─────────────────
+  sala_rates AS (
+    SELECT
+      (COALESCE(SUM(m.opening_qty * m.opening_rate), 0)
+       + COALESCE(SUM(t.qty_in_kg * COALESCE(t.rate, 0)), 0))
+      / NULLIF(
+        COALESCE(SUM(m.opening_qty), 0) + COALESCE(SUM(t.qty_in_kg), 0), 0
+      ) AS rate
+    FROM materials m
+    LEFT JOIN transactions t ON t.material_id = m.id
+      AND t.entry_type IN ('purchase','material_purchase')
+      AND t.is_deleted = false AND t.qty_in_kg > 0 AND t.rate > 0
+    WHERE (LOWER(m.name) LIKE '%sala%' OR LOWER(m.name) LIKE '%সালা%'
+        OR LOWER(m.name) LIKE '%sala-chot%' OR LOWER(m.name) LIKE '%সালা-চট%')
+  ),
+
+  -- ── Jute rate: all-time weighted average ─────────────────
+  jute_rates AS (
+    SELECT
+      (COALESCE(SUM(m.opening_qty * m.opening_rate), 0)
+       + COALESCE(SUM(t.qty_in_kg * COALESCE(t.rate, 0)), 0))
+      / NULLIF(
+        COALESCE(SUM(m.opening_qty), 0) + COALESCE(SUM(t.qty_in_kg), 0), 0
+      ) AS rate
+    FROM materials m
+    LEFT JOIN transactions t ON t.material_id = m.id
+      AND t.entry_type IN ('purchase','material_purchase')
+      AND t.is_deleted = false AND t.qty_in_kg > 0 AND t.rate > 0
+    WHERE (LOWER(m.name) LIKE '%jute%' OR LOWER(m.name) LIKE '%পাট%'
+        OR LOWER(m.name) LIKE '%জুট%')
+  ),
+
+  -- ── Zinc standards ────────────────────────────────────────
+  zinc_std AS (
+    SELECT DISTINCT ON (wire_size)
+      wire_size, zinc_grams, reference_output_kg
+    FROM consumption_standards
+    WHERE status = 'approved' AND zinc_grams IS NOT NULL
+      AND effective_from <= p_week_end
+      AND (effective_to IS NULL OR effective_to >= p_week_start)
+    ORDER BY wire_size, effective_from DESC
+  ),
+
+  -- ── Electricity: total weekly cost via smart fallback ────
+  elec_total AS (
+    SELECT
+      COALESCE(e.total_amount, 0) AS elec_amount,
+      COALESCE(e.total_kwh,    0) AS elec_kwh,
+      COALESCE(e.source, 'missing') AS elec_source
+    FROM rpc_electricity_weekly_with_fallback(p_week_start, p_week_end) e
+  ),
+
+  -- ── Production capacity standards per wire size ──────────
+  cap_std AS (
+    SELECT DISTINCT ON (wire_size)
+      wire_size,
+      std_output_kg,
+      std_hours,
+      COALESCE(power_factor, 1.0) AS power_factor
+    FROM electricity_capacity_standards
+    WHERE status = 'approved'
+      AND effective_from <= p_week_end
+      AND (effective_to IS NULL OR effective_to >= p_week_start)
+    ORDER BY wire_size, effective_from DESC
+  ),
+
+  -- ── Estimated machine hours per product ──────────────────
+  -- est_hours = output_kg / (std_output_kg / std_hours)
+  -- i.e. how long the machine ran to produce this week's output
+  mach AS (
+    SELECT
+      pr.wire_size,
+      pr.product_id,
+      pr.output_kg,
+      CASE
+        WHEN cs.std_output_kg > 0 AND cs.std_hours > 0
+        THEN pr.output_kg * cs.std_hours / cs.std_output_kg
+        ELSE NULL
+      END AS est_hours,
+      COALESCE(cs.power_factor, 1.0) AS power_factor,
+      (cs.wire_size IS NOT NULL)      AS has_std
+    FROM prod pr
+    LEFT JOIN cap_std cs ON cs.wire_size = pr.wire_size
+  ),
+
+  -- ── Energy weight = est_hours × power_factor ─────────────
+  weights AS (
+    SELECT
+      wire_size, product_id, est_hours, has_std,
+      COALESCE(est_hours * power_factor, 0) AS w
+    FROM mach
+  ),
+
+  total_w AS (
+    SELECT COALESCE(SUM(w), 0) AS tw FROM weights WHERE w > 0
+  ),
+
+  -- ── Electricity allocated per size ───────────────────────
+  elec_alloc AS (
+    SELECT
+      wt.wire_size,
+      wt.product_id,
+      ROUND(COALESCE(wt.est_hours, 0), 4) AS est_hours,
+      wt.has_std,
+      CASE WHEN tw.tw > 0
+        THEN ROUND(et.elec_kwh    * wt.w / tw.tw, 3)
+        ELSE 0
+      END AS kwh_alloc,
+      CASE WHEN tw.tw > 0
+        THEN ROUND(et.elec_amount * wt.w / tw.tw, 2)
+        ELSE 0
+      END AS cost_alloc,
+      et.elec_source
+    FROM weights wt
+    CROSS JOIN total_w tw
+    CROSS JOIN elec_total et
+  )
+
+  SELECT
+    pr.wire_size, pr.product_id, pr.product_name, pr.output_kg,
+
+    -- Black Wire
+    pr.bw_consumed_kg,
+    COALESCE(bwr.rate,
+      (SELECT SUM(t.qty_in_kg * COALESCE(t.rate,0)) / NULLIF(SUM(t.qty_in_kg),0)
+       FROM transactions t JOIN products p2 ON p2.id = t.product_id
+       WHERE t.entry_type IN ('purchase','material_purchase') AND t.is_deleted = false
+         AND t.qty_in_kg > 0 AND t.rate > 0
+         AND p2.type IN ('black_wire','black_wire_pora')
+         AND t.entry_date BETWEEN p_week_start AND p_week_end)
+    )                                               AS bw_purchase_rate,
+    COALESCE(bwr.source, 'missing')                 AS bw_rate_source,
+    pr.bw_consumed_kg * COALESCE(bwr.rate, 0)       AS bw_cost,
+
+    -- Zinc
+    pr.zinc_kg,
+    COALESCE(zr.rate, 0)                            AS zinc_purchase_rate,
+    COALESCE(zr.source, 'missing')                  AS zinc_rate_source,
+    pr.zinc_kg * COALESCE(zr.rate, 0)               AS zinc_cost,
+    COALESCE(zs.zinc_grams, 0)                      AS zinc_standard_grams,
+    COALESCE(zs.reference_output_kg, 50)            AS zinc_standard_ref_kg,
+    CASE WHEN COALESCE(zs.reference_output_kg,0) > 0 THEN
+      (pr.output_kg / zs.reference_output_kg)
+      * (COALESCE(zs.zinc_grams,0)/1000.0)
+      * COALESCE(zr.rate,0)
+    ELSE 0 END                                      AS zinc_standard_cost,
+
+    -- Lead
+    pr.lead_kg,
+    pr.lead_kg * COALESCE(lr.rate, 0)               AS lead_cost,
+
+    -- Sala
+    pr.sala_yards,
+    pr.sala_yards * COALESCE(sr.rate, 0)            AS sala_cost,
+
+    -- Jute
+    pr.jute_kg,
+    pr.jute_kg * COALESCE(jr.rate, 0)               AS jute_cost,
+
+    -- Bundle / hantar
+    pr.hontor_count,
+    pr.scrap_kg,
+    pr.bundle_count,
+
+    -- Electricity (machine-hour weighted)
+    COALESCE(ea.est_hours,  0)                      AS est_machine_hours,
+    COALESCE(ea.kwh_alloc,  0)                      AS electricity_kwh,
+    COALESCE(ea.cost_alloc, 0)                      AS electricity_cost,
+    COALESCE(ea.elec_source,'missing')              AS electricity_source,
+    COALESCE(ea.has_std,    false)                  AS has_capacity_std
+
+  FROM prod pr
+  LEFT JOIN bw_rates bwr ON bwr.size = pr.wire_size
+  LEFT JOIN zinc_rates zr ON true
+  LEFT JOIN lead_rates lr ON true
+  LEFT JOIN sala_rates sr ON true
+  LEFT JOIN jute_rates jr ON true
+  LEFT JOIN zinc_std zs ON zs.wire_size = pr.wire_size
+  LEFT JOIN elec_alloc ea ON ea.product_id = pr.product_id
+  ORDER BY pr.wire_size;
+$$;
+
+GRANT EXECUTE ON FUNCTION rpc_size_wise_production_cost(date, date) TO authenticated;

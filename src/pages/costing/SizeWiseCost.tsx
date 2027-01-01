@@ -6,7 +6,7 @@ import {
   getWeekBounds, getWeeksBack, formatWeekLabel,
   fmtBDT, fmtKg, fmtRate, fmtPct,
   rateSourceLabel, fetchSizeWiseCost, fetchLabourCost, fetchWeeklyExpenses,
-  fetchAcidCostBySize, fetchElectricityWeekly,
+  fetchAcidCostBySize,
   allocateByProductionKg, type SizeWiseCostRow,
 } from '../../utils/costingUtils'
 
@@ -40,11 +40,12 @@ export default function SizeWiseCost() {
       let baseRows = await fetchSizeWiseCost(selectedWeek.weekStart, selectedWeek.weekEnd)
 
       // Fetch overhead costs in parallel
-      const [labour, expenses, acidCosts, electricityData] = await Promise.all([
+      // Note: electricity is now computed per-size in rpc_size_wise_production_cost
+      // using machine-hour weighting; no separate fetch needed.
+      const [labour, expenses, acidCosts] = await Promise.all([
         fetchLabourCost(selectedWeek.weekStart, selectedWeek.weekEnd),
         fetchWeeklyExpenses(selectedWeek.weekStart, selectedWeek.weekEnd),
         fetchAcidCostBySize(selectedWeek.weekStart, selectedWeek.weekEnd),
-        fetchElectricityWeekly(selectedWeek.weekStart, selectedWeek.weekEnd),
       ])
 
       const totalLabour = labour.totalEarned > 0 ? labour.totalEarned : labour.totalPaid
@@ -52,12 +53,6 @@ export default function SizeWiseCost() {
       // Expense totals by pl_group
       const expByGroup: Record<string, number> = {}
       expenses.forEach(e => { expByGroup[e.plGroup] = e.totalAmount })
-
-      // Electricity: use dedicated RPC (electricity module or cashbook fallback)
-      const electricityCost = electricityData.totalAmount > 0
-        ? electricityData.totalAmount
-        : (expByGroup['utilities_rent'] ?? 0)
-      const electricitySource = electricityData.source
 
       const rentCost = monthlyRent / 4.33
       const transportCost = (expByGroup['truck'] ?? 0) + (expByGroup['local_transport'] ?? 0)
@@ -71,16 +66,15 @@ export default function SizeWiseCost() {
       })
 
       // Merge acid costs directly into each row (size-specific, not averaged)
+      // Electricity is already per-size from the RPC (machine-hour weighted)
       baseRows = baseRows.map(r => ({
         ...r,
         acidCost: acidBySize[r.wireSize]?.cost ?? 0,
         acidIsProvisional: acidBySize[r.wireSize]?.provisional ?? false,
-        electricitySource,
       }))
 
-      // Allocate shared overhead by production KG
+      // Allocate shared overhead by production KG (electricity excluded — in RPC)
       baseRows = allocateByProductionKg(baseRows, totalLabour, 'labourCost')
-      baseRows = allocateByProductionKg(baseRows, electricityCost, 'electricityCost')
       baseRows = allocateByProductionKg(baseRows, rentCost, 'rentCost')
       baseRows = allocateByProductionKg(baseRows, transportCost, 'transportCost')
       baseRows = allocateByProductionKg(baseRows, adminCost, 'adminCost')
@@ -371,7 +365,53 @@ export default function SizeWiseCost() {
                     </div>
                   )}
 
-                  {/* Overhead allocation */}
+                  {/* Electricity — machine-hour weighted allocation */}
+                  <div className="bg-white rounded-xl p-3 border border-gray-100">
+                    <div className="flex items-center justify-between mb-2">
+                      <h3 className="text-xs font-bold text-gray-700">⚡ বিদ্যুৎ খরচ (মেশিন-সময় ভিত্তিক)</h3>
+                      {!row.hasCapacityStd && (
+                        <span className="text-xs bg-red-100 text-red-700 px-2 py-0.5 rounded-full">সক্ষমতা মান নেই</span>
+                      )}
+                      {row.electricitySource === 'missing' && (
+                        <span className="text-xs bg-red-100 text-red-700 px-2 py-0.5 rounded-full">রিডিং নেই</span>
+                      )}
+                    </div>
+                    <table className="w-full text-xs text-gray-700">
+                      <tbody>
+                        {row.estimatedMachineHours > 0 && (
+                          <tr>
+                            <td className="text-gray-500 py-0.5">আনুমানিক মেশিন সময়</td>
+                            <td className="text-right font-medium">{row.estimatedMachineHours.toFixed(2)} ঘণ্টা</td>
+                          </tr>
+                        )}
+                        {row.electricityKwh > 0 && (
+                          <tr>
+                            <td className="text-gray-500 py-0.5">বরাদ্দ বিদ্যুৎ</td>
+                            <td className="text-right font-medium">{row.electricityKwh.toFixed(1)} kWh</td>
+                          </tr>
+                        )}
+                        <tr>
+                          <td className="text-gray-500 py-0.5">
+                            বিদ্যুৎ খরচ
+                            {row.electricitySource === 'electricity_module' && <span className="ml-1 text-green-600">(মডিউল)</span>}
+                            {row.electricitySource === 'auto_readings' && <span className="ml-1 text-blue-600">(রিডিং)</span>}
+                            {row.electricitySource === 'auto_interpolated' && <span className="ml-1 text-blue-500">(আনুমানিক~)</span>}
+                            {row.electricitySource === 'partial_data' && <span className="ml-1 text-orange-500">(আংশিক)</span>}
+                            {row.electricitySource === 'cashbook_utilities' && <span className="ml-1 text-amber-600">(ক্যাশবুক)</span>}
+                          </td>
+                          <td className="text-right font-medium">{row.electricityCost > 0 ? fmtBDT(row.electricityCost) : <span className="text-red-500">—</span>}</td>
+                        </tr>
+                        {row.outputKg > 0 && row.electricityCost > 0 && (
+                          <tr>
+                            <td className="text-gray-400 py-0.5">বিদ্যুৎ / KG</td>
+                            <td className="text-right text-gray-500">{fmtRate(row.electricityCost / row.outputKg)}</td>
+                          </tr>
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+
+                  {/* Shared overhead */}
                   <div className="bg-white rounded-xl p-3 border border-gray-100">
                     <h3 className="text-xs font-bold text-gray-700 mb-2">📊 শেয়ারড ওভারহেড (উৎপাদন অনুপাতে)</h3>
                     <table className="w-full text-xs text-gray-700">
@@ -379,17 +419,6 @@ export default function SizeWiseCost() {
                         <tr>
                           <td className="text-gray-500 py-0.5">👷 শ্রমিক মজুরি</td>
                           <td className="text-right font-medium">{row.labourCost > 0 ? fmtBDT(row.labourCost) : <span className="text-red-500">—</span>}</td>
-                        </tr>
-                        <tr>
-                          <td className="text-gray-500 py-0.5">
-                            ⚡ বিদ্যুৎ খরচ
-                            {row.electricitySource === 'electricity_module' && <span className="ml-1 text-green-600 text-xs">(মডিউল)</span>}
-                            {row.electricitySource === 'auto_readings' && <span className="ml-1 text-blue-600 text-xs">(রিডিং)</span>}
-                            {row.electricitySource === 'auto_interpolated' && <span className="ml-1 text-blue-500 text-xs">(আনুমানিক~)</span>}
-                            {row.electricitySource === 'partial_data' && <span className="ml-1 text-orange-500 text-xs">(আংশিক)</span>}
-                            {row.electricitySource === 'cashbook_utilities' && <span className="ml-1 text-amber-600 text-xs">(ক্যাশবুক)</span>}
-                          </td>
-                          <td className="text-right font-medium">{row.electricityCost > 0 ? fmtBDT(row.electricityCost) : <span className="text-red-500">—</span>}</td>
                         </tr>
                         <tr>
                           <td className="text-gray-500 py-0.5">🏭 কারখানা ভাড়া <span className="text-amber-500 text-xs">(আনুমানিক)</span></td>
