@@ -36,7 +36,27 @@ function fmtNum(n: number) {
   return n.toLocaleString('bn-BD', { minimumFractionDigits: 0, maximumFractionDigits: 2 })
 }
 
-type TabKey = 'drivers' | 'trips'
+// Returns the Saturday (week start) for a given date string (YYYY-MM-DD)
+function getWeekStartSat(iso: string): string {
+  const d = new Date(iso + 'T00:00:00')
+  const day = d.getDay() // 0=Sun,6=Sat
+  const daysFromSat = day === 6 ? 0 : day + 1
+  d.setDate(d.getDate() - daysFromSat)
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+function getWeekEndFri(satIso: string): string {
+  const d = new Date(satIso + 'T00:00:00')
+  d.setDate(d.getDate() + 6)
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+function fmtWeekLabel(satIso: string, friIso: string): string {
+  const s = new Date(satIso + 'T00:00:00')
+  const f = new Date(friIso + 'T00:00:00')
+  const opts: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'short' }
+  return `${s.toLocaleDateString('bn-BD', opts)} – ${f.toLocaleDateString('bn-BD', opts)}`
+}
+
+type TabKey = 'drivers' | 'trips' | 'weekly'
 
 export default function DriverList() {
   const navigate = useNavigate()
@@ -95,6 +115,16 @@ export default function DriverList() {
     else tripsByMonth.push({ month, rows: [r] })
   })
 
+  // Group ALL trips (unfiltered) by week for weekly bill tab
+  const weeklyGroups: { weekStart: string; weekEnd: string; rows: TripRow[] }[] = []
+  trips.forEach(r => {
+    const ws = getWeekStartSat(r.entry_date)
+    const we = getWeekEndFri(ws)
+    const existing = weeklyGroups.find(g => g.weekStart === ws)
+    if (existing) existing.rows.push(r)
+    else weeklyGroups.push({ weekStart: ws, weekEnd: we, rows: [r] })
+  })
+
   const totalAllFare = trips.reduce((s, r) => s + Number(r.trip_count ?? 1) * Number(r.fare_per_trip ?? 0), 0)
 
   return (
@@ -142,7 +172,7 @@ export default function DriverList() {
         <div className="flex gap-1 mb-2">
           <button
             onClick={() => setTab('drivers')}
-            className={`flex-1 py-2 text-sm font-semibold rounded-t-lg border-b-2 transition-colors ${
+            className={`flex-1 py-2 text-xs font-semibold rounded-t-lg border-b-2 transition-colors ${
               tab === 'drivers' ? 'border-slate-700 text-slate-700' : 'border-transparent text-gray-400'
             }`}
           >
@@ -150,25 +180,35 @@ export default function DriverList() {
           </button>
           <button
             onClick={() => setTab('trips')}
-            className={`flex-1 py-2 text-sm font-semibold rounded-t-lg border-b-2 transition-colors ${
+            className={`flex-1 py-2 text-xs font-semibold rounded-t-lg border-b-2 transition-colors ${
               tab === 'trips' ? 'border-slate-700 text-slate-700' : 'border-transparent text-gray-400'
             }`}
           >
             📋 সব ট্রিপ ({trips.length})
           </button>
+          <button
+            onClick={() => setTab('weekly')}
+            className={`flex-1 py-2 text-xs font-semibold rounded-t-lg border-b-2 transition-colors ${
+              tab === 'weekly' ? 'border-orange-600 text-orange-600' : 'border-transparent text-gray-400'
+            }`}
+          >
+            📆 সাপ্তাহিক বিল
+          </button>
         </div>
       </div>
 
-      {/* Search */}
-      <div className="bg-white border-b border-gray-100 px-4 py-2">
-        <input
-          type="search"
-          placeholder={tab === 'drivers' ? 'নাম দিয়ে খুঁজুন...' : 'চালক / রুট / মালামাল খুঁজুন...'}
-          value={search}
-          onChange={e => setSearch(e.target.value)}
-          className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:border-slate-400"
-        />
-      </div>
+      {/* Search — hidden on weekly tab */}
+      {tab !== 'weekly' && (
+        <div className="bg-white border-b border-gray-100 px-4 py-2">
+          <input
+            type="search"
+            placeholder={tab === 'drivers' ? 'নাম দিয়ে খুঁজুন...' : 'চালক / রুট / মালামাল খুঁজুন...'}
+            value={search}
+            onChange={e => setSearch(e.target.value)}
+            className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:border-slate-400"
+          />
+        </div>
+      )}
 
       <div className="px-4 py-3 space-y-2">
         {loading ? (
@@ -212,6 +252,98 @@ export default function DriverList() {
                     </div>
                   </div>
                 </button>
+              )
+            })
+          )
+
+        ) : tab === 'weekly' ? (
+          // ── Weekly Bill tab ──
+          weeklyGroups.length === 0 ? (
+            <div className="text-center py-16 text-gray-400">
+              <p className="text-4xl mb-3">📆</p>
+              <p className="text-sm">কোনো ট্রিপ নেই</p>
+            </div>
+          ) : (
+            weeklyGroups.map(group => {
+              const weekFare = group.rows.reduce((s, r) => s + Number(r.trip_count ?? 1) * Number(r.fare_per_trip ?? 0), 0)
+              const weekTrips = group.rows.reduce((s, r) => s + Number(r.trip_count ?? 1), 0)
+              const label = fmtWeekLabel(group.weekStart, group.weekEnd)
+              return (
+                <div key={group.weekStart} className="mb-3">
+                  {/* Week header card */}
+                  <div className="bg-orange-50 border border-orange-200 rounded-2xl p-3 mb-2">
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <p className="text-xs font-bold text-orange-800">📆 {label}</p>
+                        <p className="text-[10px] text-orange-500 mt-0.5">{fmtNum(weekTrips)}টি ট্রিপ</p>
+                      </div>
+                      <div className="text-right">
+                        <p className="text-base font-bold text-orange-700">{formatBDT(weekFare)}</p>
+                        <p className="text-[10px] text-orange-400">সাপ্তাহিক ভাড়া</p>
+                      </div>
+                    </div>
+                    {/* Per-driver breakdown */}
+                    {(() => {
+                      const byDriver: Record<string, { name: string; fare: number; count: number }> = {}
+                      group.rows.forEach(r => {
+                        if (!byDriver[r.driver_id]) byDriver[r.driver_id] = { name: r.driver_name, fare: 0, count: 0 }
+                        byDriver[r.driver_id].fare += Number(r.trip_count ?? 1) * Number(r.fare_per_trip ?? 0)
+                        byDriver[r.driver_id].count += Number(r.trip_count ?? 1)
+                      })
+                      const drivers = Object.entries(byDriver)
+                      if (drivers.length <= 1) return null
+                      return (
+                        <div className="mt-2 pt-2 border-t border-orange-200 flex flex-wrap gap-2">
+                          {drivers.map(([id, d]) => (
+                            <button
+                              key={id}
+                              onClick={() => navigate(`/ledger/driver/${id}`)}
+                              className="text-[10px] bg-orange-100 text-orange-800 px-2 py-0.5 rounded-full"
+                            >
+                              {d.name}: {formatBDT(d.fare)}
+                            </button>
+                          ))}
+                        </div>
+                      )
+                    })()}
+                  </div>
+
+                  {/* Trip rows */}
+                  <div className="space-y-1.5 pl-1">
+                    {group.rows.map(r => {
+                      const fare = Number(r.trip_count ?? 1) * Number(r.fare_per_trip ?? 0)
+                      return (
+                        <button
+                          key={r.id}
+                          onClick={() => navigate(`/ledger/driver/${r.driver_id}`)}
+                          className="w-full bg-white rounded-xl border border-gray-100 shadow-sm p-2.5 text-left active:bg-gray-50"
+                        >
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="flex-1 min-w-0">
+                              <div className="flex items-center gap-1 flex-wrap">
+                                <span className="text-xs">🚛</span>
+                                <span className="text-xs font-bold text-gray-800 truncate">
+                                  {r.from_location} → {r.to_location}
+                                </span>
+                              </div>
+                              <div className="flex flex-wrap gap-x-2 gap-y-0.5 mt-0.5 text-[10px] text-gray-500">
+                                <span className="font-semibold text-slate-600">{r.driver_name}</span>
+                                <span>{fmtDate(r.entry_date)}</span>
+                                {r.goods && <span>📦 {r.goods}</span>}
+                              </div>
+                            </div>
+                            <div className="text-right flex-shrink-0">
+                              <p className="text-xs font-bold text-red-700">{formatBDT(fare)}</p>
+                              {Number(r.trip_count ?? 1) > 1 && (
+                                <p className="text-[10px] text-gray-400">{r.trip_count}×</p>
+                              )}
+                            </div>
+                          </div>
+                        </button>
+                      )
+                    })}
+                  </div>
+                </div>
               )
             })
           )
