@@ -1138,16 +1138,17 @@ LANGUAGE sql STABLE SECURITY DEFINER AS $$
         OR LOWER(m.name) LIKE '%জুট%')
     GROUP BY t.reference
   ),
-  -- Total jute per product_id via production_batches reference
+  -- Total jute per product_id via production_batches + production_items
   jute_by_product AS (
     SELECT
-      pb.product_id,
+      pi2.product_id,
       SUM(ju.jute_kg) AS jute_kg
     FROM jute_usage ju
     JOIN production_batches pb ON pb.batch_no = ju.batch_ref
-    WHERE pb.production_date BETWEEN p_week_start AND p_week_end
+    JOIN production_items   pi2 ON pi2.batch_id = pb.id
+    WHERE pb.entry_date BETWEEN p_week_start AND p_week_end
       AND pb.status = 'posted'
-    GROUP BY pb.product_id
+    GROUP BY pi2.product_id
   ),
 
   -- ── Jute rate: all-time weighted average ─────────────────
