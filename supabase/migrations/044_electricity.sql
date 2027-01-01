@@ -1058,10 +1058,11 @@ LANGUAGE sql STABLE SECURITY DEFINER AS $$
       SUM(pd.zinc_kg)                     AS zinc_kg,
       SUM(pd.lead_kg)                     AS lead_kg,
       SUM(COALESCE(pd.sala_yards, 0))     AS sala_yards,
-      SUM(COALESCE(pd.jute_kg, 0))        AS jute_kg,
+      -- jute_kg: 0 here (computed separately via jute_items CTE below)
+      0::numeric                          AS jute_kg,
       SUM(pd.scrap_kg)                    AS scrap_kg,
       SUM(pd.bundle_count)::integer       AS bundle_count,
-      SUM(pd.hontor_count)::integer       AS hontor_count
+      SUM(COALESCE(pd.hontor_count, 0))::integer AS hontor_count
     FROM v_production_daily pd
     JOIN products p ON p.id = pd.product_id
     WHERE pd.entry_date BETWEEN p_week_start AND p_week_end
@@ -1120,6 +1121,33 @@ LANGUAGE sql STABLE SECURITY DEFINER AS $$
       AND t.is_deleted = false AND t.qty_in_kg > 0 AND t.rate > 0
     WHERE (LOWER(m.name) LIKE '%sala%' OR LOWER(m.name) LIKE '%সালা%'
         OR LOWER(m.name) LIKE '%sala-chot%' OR LOWER(m.name) LIKE '%সালা-চট%')
+  ),
+
+  -- ── Jute usage per product: from material_issue transactions ─
+  -- (independent of v_production_daily columns — works even without 039)
+  jute_usage AS (
+    SELECT
+      t.reference                           AS batch_ref,
+      SUM(t.qty_out_kg)                     AS jute_kg
+    FROM transactions t
+    JOIN materials m ON m.id = t.material_id
+    WHERE t.entry_type = 'material_issue'
+      AND t.is_deleted = false
+      AND t.entry_date BETWEEN p_week_start AND p_week_end
+      AND (LOWER(m.name) LIKE '%jute%' OR LOWER(m.name) LIKE '%পাট%'
+        OR LOWER(m.name) LIKE '%জুট%')
+    GROUP BY t.reference
+  ),
+  -- Total jute per product_id via production_batches reference
+  jute_by_product AS (
+    SELECT
+      pb.product_id,
+      SUM(ju.jute_kg) AS jute_kg
+    FROM jute_usage ju
+    JOIN production_batches pb ON pb.batch_no = ju.batch_ref
+    WHERE pb.production_date BETWEEN p_week_start AND p_week_end
+      AND pb.status = 'posted'
+    GROUP BY pb.product_id
   ),
 
   -- ── Jute rate: all-time weighted average ─────────────────
@@ -1261,9 +1289,9 @@ LANGUAGE sql STABLE SECURITY DEFINER AS $$
     pr.sala_yards,
     pr.sala_yards * COALESCE(sr.rate, 0)            AS sala_cost,
 
-    -- Jute
-    pr.jute_kg,
-    pr.jute_kg * COALESCE(jr.rate, 0)               AS jute_cost,
+    -- Jute (from material_issue transactions, not view column)
+    COALESCE(jbp.jute_kg, 0)                         AS jute_kg,
+    COALESCE(jbp.jute_kg, 0) * COALESCE(jr.rate, 0) AS jute_cost,
 
     -- Bundle / hantar
     pr.hontor_count,
@@ -1283,9 +1311,261 @@ LANGUAGE sql STABLE SECURITY DEFINER AS $$
   LEFT JOIN lead_rates lr ON true
   LEFT JOIN sala_rates sr ON true
   LEFT JOIN jute_rates jr ON true
+  LEFT JOIN jute_by_product jbp ON jbp.product_id = pr.product_id
   LEFT JOIN zinc_std zs ON zs.wire_size = pr.wire_size
   LEFT JOIN elec_alloc ea ON ea.product_id = pr.product_id
   ORDER BY pr.wire_size;
 $$;
 
 GRANT EXECUTE ON FUNCTION rpc_size_wise_production_cost(date, date) TO authenticated;
+
+-- ============================================================
+-- HISTORICAL ELECTRICITY INTELLIGENCE ENGINE
+-- Analyzes all measured reading intervals to derive:
+--   - kWh consumed per estimated machine hour
+--   - Peak fraction (T1 / total)
+--   - Reliability level based on sample count
+-- Used to generate provisional electricity estimates when no
+-- covering meter reading exists for a given period.
+-- ============================================================
+
+CREATE OR REPLACE FUNCTION fn_electricity_historical_intensity()
+RETURNS TABLE(
+    sample_intervals  integer,
+    total_kwh         numeric,
+    total_mach_hours  numeric,
+    kwh_per_hour      numeric,
+    t1_fraction       numeric,
+    reliability       text
+)
+LANGUAGE plpgsql STABLE SECURITY DEFINER AS $$
+DECLARE v_meter_id uuid;
+BEGIN
+    SELECT id INTO v_meter_id FROM electricity_meters WHERE status = 'active' LIMIT 1;
+    IF v_meter_id IS NULL THEN
+        RETURN QUERY SELECT 0, 0::numeric, 0::numeric, 0::numeric, 0.15::numeric,
+                           'পর্যাপ্ত তথ্য নেই'::text;
+        RETURN;
+    END IF;
+
+    RETURN QUERY
+    WITH
+    -- Consecutive reading pairs via prev_reading_id linkage
+    pairs AS (
+        SELECT
+            r_prev.reading_date AS start_date,
+            r_cur.reading_date  AS end_date,
+            GREATEST(0, r_cur.reg_1_8_0 - r_prev.reg_1_8_0) AS kwh_total,
+            GREATEST(0, r_cur.reg_1_8_1 - r_prev.reg_1_8_1) AS kwh_t1
+        FROM electricity_readings r_cur
+        JOIN electricity_readings r_prev ON r_prev.id = r_cur.prev_reading_id
+        WHERE r_cur.meter_id  = v_meter_id
+          AND r_prev.meter_id = v_meter_id
+          AND r_cur.reg_1_8_0 > r_prev.reg_1_8_0
+          AND r_cur.reading_date > r_prev.reading_date
+    ),
+    -- Latest approved capacity standard per size
+    cap AS (
+        SELECT DISTINCT ON (wire_size) wire_size, std_output_kg, std_hours
+        FROM electricity_capacity_standards
+        WHERE status = 'approved'
+        ORDER BY wire_size, effective_from DESC
+    ),
+    -- Machine hours per pair
+    pair_hours AS (
+        SELECT
+            p.start_date, p.end_date, p.kwh_total, p.kwh_t1,
+            COALESCE(SUM(
+                CASE WHEN c.std_output_kg > 0 AND c.std_hours > 0
+                THEN pd.output_kg * c.std_hours / c.std_output_kg
+                ELSE NULL END
+            ), 0) AS mach_hours
+        FROM pairs p
+        JOIN v_production_daily pd
+             ON pd.entry_date BETWEEN p.start_date AND p.end_date
+        JOIN products pr ON pr.id = pd.product_id
+                         AND pr.type IN ('gi_wire','jhar_wire')
+        LEFT JOIN cap c ON c.wire_size = pr.size
+        WHERE p.kwh_total > 0
+        GROUP BY p.start_date, p.end_date, p.kwh_total, p.kwh_t1
+    )
+    SELECT
+        COUNT(*)::integer,
+        COALESCE(SUM(kwh_total), 0),
+        COALESCE(SUM(mach_hours), 0),
+        CASE WHEN COALESCE(SUM(mach_hours), 0) > 0
+            THEN ROUND(SUM(kwh_total) / SUM(mach_hours), 4)
+            ELSE 0
+        END,
+        CASE WHEN COALESCE(SUM(kwh_total), 0) > 0
+            THEN ROUND(SUM(kwh_t1) / SUM(kwh_total), 4)
+            ELSE 0.15
+        END,
+        CASE
+            WHEN COUNT(*) = 0 THEN 'পর্যাপ্ত তথ্য নেই'
+            WHEN COUNT(*) < 2 THEN 'প্রাথমিক উৎপাদন অনুপাত'
+            WHEN COUNT(*) < 5 THEN 'ঐতিহাসিক গড়ভিত্তিক'
+            ELSE 'উন্নত তথ্যভিত্তিক অনুমান'
+        END
+    FROM pair_hours
+    WHERE mach_hours > 0;
+END;
+$$;
+GRANT EXECUTE ON FUNCTION fn_electricity_historical_intensity() TO authenticated;
+
+
+-- ── Provisional weekly electricity from production logs ───────
+-- Used when no meter reading covers the week. Estimates kWh from
+-- this week's machine hours × historical kWh/machine-hour, then
+-- applies current tariff rates for a BDT estimate.
+CREATE OR REPLACE FUNCTION fn_electricity_provisional_weekly(
+    p_week_start date,
+    p_week_end   date
+)
+RETURNS TABLE(
+    total_amount numeric,
+    total_kwh    numeric,
+    method       text
+)
+LANGUAGE plpgsql STABLE SECURITY DEFINER AS $$
+DECLARE
+    v_intensity  record;
+    v_mach_hours numeric;
+    v_kwh        numeric;
+    v_t1_frac    numeric;
+    v_t1_rate    numeric := 0;
+    v_t2_rate    numeric := 0;
+    v_vat_pct    numeric := 5;
+BEGIN
+    SELECT * INTO v_intensity FROM fn_electricity_historical_intensity();
+
+    IF v_intensity.kwh_per_hour IS NULL OR v_intensity.kwh_per_hour = 0 THEN
+        RETURN QUERY SELECT 0::numeric, 0::numeric, 'no_history'::text;
+        RETURN;
+    END IF;
+
+    -- Machine hours for this week from production records
+    SELECT COALESCE(SUM(
+        CASE WHEN c.std_output_kg > 0 AND c.std_hours > 0
+        THEN pd.output_kg * c.std_hours / c.std_output_kg
+        ELSE NULL END
+    ), 0) INTO v_mach_hours
+    FROM v_production_daily pd
+    JOIN products pr ON pr.id = pd.product_id
+                    AND pr.type IN ('gi_wire','jhar_wire')
+    LEFT JOIN (
+        SELECT DISTINCT ON (wire_size) wire_size, std_output_kg, std_hours
+        FROM electricity_capacity_standards
+        WHERE status = 'approved'
+        ORDER BY wire_size, effective_from DESC
+    ) c ON c.wire_size = pr.size
+    WHERE pd.entry_date BETWEEN p_week_start AND p_week_end;
+
+    IF v_mach_hours = 0 THEN
+        RETURN QUERY SELECT 0::numeric, 0::numeric, 'no_production'::text;
+        RETURN;
+    END IF;
+
+    v_kwh     := v_intensity.kwh_per_hour * v_mach_hours;
+    v_t1_frac := COALESCE(NULLIF(v_intensity.t1_fraction, 0), 0.15);
+
+    -- Current tariff rates
+    SELECT rate_per_kwh, vat_pct INTO v_t1_rate, v_vat_pct
+    FROM electricity_tariffs
+    WHERE tariff_type = 'peak' AND status IN ('active','draft')
+    ORDER BY CASE status WHEN 'active' THEN 0 ELSE 1 END, effective_from DESC
+    LIMIT 1;
+
+    SELECT rate_per_kwh INTO v_t2_rate
+    FROM electricity_tariffs
+    WHERE tariff_type = 'off_peak' AND status IN ('active','draft')
+    ORDER BY CASE status WHEN 'active' THEN 0 ELSE 1 END, effective_from DESC
+    LIMIT 1;
+
+    v_t1_rate := COALESCE(v_t1_rate, 0);
+    v_t2_rate := COALESCE(v_t2_rate, 0);
+    v_vat_pct := COALESCE(v_vat_pct, 5);
+
+    RETURN QUERY SELECT
+        ROUND((v_kwh * v_t1_frac * v_t1_rate
+             + v_kwh * (1 - v_t1_frac) * v_t2_rate)
+             * (1 + v_vat_pct / 100), 2),
+        ROUND(v_kwh, 2),
+        'provisional_production'::text;
+END;
+$$;
+GRANT EXECUTE ON FUNCTION fn_electricity_provisional_weekly(date, date) TO authenticated;
+
+
+-- ── Updated rpc_electricity_weekly_with_fallback ─────────────
+-- Full priority chain:
+--   1. Finalized manual allocation
+--   2. Auto from actual meter readings (interpolated if needed)
+--   3. Provisional from production × historical intensity
+--   4. Cashbook utilities_rent transactions
+--   5. Missing
+DROP FUNCTION IF EXISTS rpc_electricity_weekly_with_fallback(date, date);
+CREATE OR REPLACE FUNCTION rpc_electricity_weekly_with_fallback(
+    p_week_start date,
+    p_week_end   date
+)
+RETURNS TABLE (
+    total_amount numeric,
+    total_kwh    numeric,
+    source       text
+)
+LANGUAGE plpgsql STABLE SECURITY DEFINER AS $$
+DECLARE
+    v_alloc_amount numeric := 0;
+    v_alloc_kwh    numeric := 0;
+    v_auto         record;
+    v_prov         record;
+    v_cashbook     numeric := 0;
+BEGIN
+    -- 1. Finalized manual allocation
+    SELECT COALESCE(SUM(ewa.total_amount), 0),
+           COALESCE(SUM(ewa.total_kwh),    0)
+    INTO v_alloc_amount, v_alloc_kwh
+    FROM electricity_weekly_allocations ewa
+    WHERE ewa.week_start = p_week_start AND ewa.is_finalized = true;
+
+    IF v_alloc_amount > 0 THEN
+        RETURN QUERY SELECT v_alloc_amount, v_alloc_kwh, 'electricity_module'::text;
+        RETURN;
+    END IF;
+
+    -- 2. Auto-calculate from actual meter readings
+    SELECT * INTO v_auto
+    FROM fn_electricity_weekly_from_readings(p_week_start, p_week_end);
+
+    IF v_auto.total_amount > 0 THEN
+        RETURN QUERY SELECT v_auto.total_amount, v_auto.total_kwh, v_auto.method;
+        RETURN;
+    END IF;
+
+    -- 3. Provisional: production logs × historical kWh/machine-hour
+    SELECT * INTO v_prov
+    FROM fn_electricity_provisional_weekly(p_week_start, p_week_end);
+
+    IF v_prov.total_amount > 0 THEN
+        RETURN QUERY SELECT v_prov.total_amount, v_prov.total_kwh, v_prov.method;
+        RETURN;
+    END IF;
+
+    -- 4. Cashbook utilities_rent entries
+    SELECT COALESCE(SUM(COALESCE(t.amount_input,
+        CASE WHEN t.qty_in_kg > 0 AND t.rate IS NOT NULL
+             THEN t.qty_in_kg * t.rate ELSE 0 END)), 0)
+    INTO v_cashbook
+    FROM transactions t
+    JOIN expense_items ei ON ei.id = t.expense_item_id
+    WHERE ei.pl_group = 'utilities_rent'
+      AND t.is_deleted = false
+      AND t.entry_date BETWEEN p_week_start AND p_week_end;
+
+    RETURN QUERY SELECT
+        v_cashbook, 0::numeric,
+        CASE WHEN v_cashbook > 0 THEN 'cashbook_utilities' ELSE 'missing' END::text;
+END;
+$$;
+GRANT EXECUTE ON FUNCTION rpc_electricity_weekly_with_fallback(date, date) TO authenticated;
