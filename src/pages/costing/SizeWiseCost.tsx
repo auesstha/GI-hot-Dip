@@ -140,34 +140,36 @@ export default function SizeWiseCost() {
     <MobileLayout>
       {/* Header */}
       <div className="bg-indigo-900 text-white px-4 lg:px-8 pt-4 pb-6 sticky top-0 z-10">
-        <div className="flex items-center gap-3 mb-3 max-w-5xl">
-          <button onClick={() => navigate(-1)} className="text-indigo-200 active:text-white p-1">
-            <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-              <path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" />
-            </svg>
-          </button>
-          <div className="flex-1">
-            <h1 className="text-lg font-bold">সাইজ-ভিত্তিক উৎপাদন খরচ</h1>
-            <p className="text-indigo-300 text-xs">প্রতিটি তারের সাইজে আলাদা হিসাব</p>
+        <div className="lg:max-w-5xl">
+          <div className="flex items-center gap-3 mb-3">
+            <button onClick={() => navigate(-1)} className="text-indigo-200 active:text-white p-1">
+              <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                <path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" />
+              </svg>
+            </button>
+            <div className="flex-1">
+              <h1 className="text-lg font-bold">সাইজ-ভিত্তিক উৎপাদন খরচ</h1>
+              <p className="text-indigo-300 text-xs">প্রতিটি তারের সাইজে আলাদা হিসাব</p>
+            </div>
           </div>
+          <select
+            className="w-full bg-indigo-800 text-white text-sm rounded-lg px-3 py-2 border border-indigo-600 focus:outline-none"
+            value={selectedWeek.weekStart}
+            onChange={e => {
+              const w = availableWeeks.find(wk => wk.weekStart === e.target.value)
+              if (w) setSelectedWeek(w)
+            }}
+          >
+            {availableWeeks.map(w => (
+              <option key={w.weekStart} value={w.weekStart}>
+                {w.label} ({formatWeekLabel(w.weekStart, w.weekEnd)})
+              </option>
+            ))}
+          </select>
         </div>
-        <select
-          className="w-full bg-indigo-800 text-white text-sm rounded-lg px-3 py-2 border border-indigo-600 focus:outline-none"
-          value={selectedWeek.weekStart}
-          onChange={e => {
-            const w = availableWeeks.find(wk => wk.weekStart === e.target.value)
-            if (w) setSelectedWeek(w)
-          }}
-        >
-          {availableWeeks.map(w => (
-            <option key={w.weekStart} value={w.weekStart}>
-              {w.label} ({formatWeekLabel(w.weekStart, w.weekEnd)})
-            </option>
-          ))}
-        </select>
       </div>
 
-      <div className="px-4 lg:px-8 py-4 space-y-4 max-w-5xl mx-auto lg:mx-0 lg:max-w-none">
+      <div className="px-4 lg:px-8 py-4 space-y-4">
         {loading && (
           <div className="flex justify-center py-10">
             <div className="w-8 h-8 border-4 border-indigo-500 border-t-transparent rounded-full animate-spin" />
@@ -285,7 +287,7 @@ export default function SizeWiseCost() {
                     />
                   )))}
                 </div>
-                <div className="flex gap-3 mt-1 text-xs text-gray-400">
+                <div className="flex flex-wrap gap-x-3 gap-y-0.5 mt-1 text-xs text-gray-400">
                   <span>🔵 BW</span><span>🟣 জিংক</span><span>🟠 শ্রম</span><span>⚫ ওভারহেড</span>
                 </div>
               </button>
@@ -327,7 +329,7 @@ export default function SizeWiseCost() {
                         {row.zincStandardGrams > 0 && (
                           <>
                             <tr className="border-t border-gray-100">
-                              <td className="text-gray-400 py-0.5 pt-1">মানসম্পন্ন জিংক ({(row.zincStandardGrams / row.zincStandardRefKg).toFixed(1)} KG/টন)</td>
+                              <td className="text-gray-400 py-0.5 pt-1">মানক জিংক ({(row.zincStandardGrams / row.zincStandardRefKg).toFixed(1)} KG/টন)</td>
                               <td className="text-right text-gray-500">{fmtBDT(row.zincStandardCost)}</td>
                             </tr>
                             <tr>
@@ -412,10 +414,11 @@ export default function SizeWiseCost() {
                   {Object.keys(row.materialCycleCosts).length === 0 && (
                     <div className="bg-amber-50 rounded-xl p-3 border border-amber-100">
                       <p className="text-xs text-amber-700">
-                        ⚠ এলুমিনিয়াম / NH4Cl চক্র নেই — <button
-                          onClick={() => {}}
-                          className="underline"
-                        >উপকরণ চক্র</button> চালু করুন
+                        ⚠ এলুমিনিয়াম / NH4Cl চক্র নেই —{' '}
+                        <button
+                          onClick={() => navigate('/costing/material-cycles')}
+                          className="underline font-medium"
+                        >উপকরণ চক্র চালু করুন</button>
                       </p>
                     </div>
                   )}
