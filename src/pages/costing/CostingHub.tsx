@@ -93,8 +93,8 @@ export default function CostingHub() {
     const adminCost = (expByGroup['office_other'] ?? 0) + (expByGroup['food'] ?? 0)
     const otherCost = expByGroup['repairs_spares'] ?? 0
 
-    // Electricity: estimate from utilities_rent
-    let electricityCost = expByGroup['utilities_rent'] ?? 0
+    // Electricity: sum from size-wise rows (machine-hour weighted, from RPC)
+    let electricityCost = sizeRows.reduce((s, r) => s + r.electricityCost, 0)
     if (electricityCost === 0) {
       estimated.push('বিদ্যুৎ খরচ')
     }
@@ -422,6 +422,7 @@ export default function CostingHub() {
               { label: 'AI পরামর্শ', path: '/costing/ask-ai', icon: '🤖', color: 'bg-green-50 text-green-800' },
               { label: 'খরচ যাচাই কেন্দ্র', path: '/costing/completeness', icon: '✅', color: 'bg-emerald-50 text-emerald-800' },
               { label: 'যুক্ত হয়নি', path: '/costing/unmapped', icon: '⚠️', color: 'bg-orange-50 text-orange-800' },
+              { label: 'তারের দর নির্ধারণ', path: '/costing/pricing', icon: '💰', color: 'bg-rose-50 text-rose-800' },
             ].map(item => (
               <button
                 key={item.path}

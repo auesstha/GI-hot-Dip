@@ -445,7 +445,7 @@ export async function fetchAcidCostBySize(
 export interface ElectricityWeeklyResult {
   totalAmount: number
   totalKwh: number
-  source: 'electricity_module' | 'auto_readings' | 'auto_interpolated' | 'partial_data' | 'cashbook_utilities' | 'missing'
+  source: 'electricity_module' | 'auto_readings' | 'auto_interpolated' | 'partial_data' | 'provisional_production' | 'cashbook_utilities' | 'missing'
 }
 
 export async function fetchElectricityWeekly(

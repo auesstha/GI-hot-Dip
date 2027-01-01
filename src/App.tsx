@@ -11,6 +11,7 @@ import CostSettings from './pages/costing/CostSettings'
 import AcidCycles from './pages/costing/AcidCycles'
 import CostCompletenessCenter from './pages/costing/CostCompletenessCenter'
 import UnmappedExpenses from './pages/costing/UnmappedExpenses'
+import PricingCenter from './pages/costing/PricingCenter'
 import ProtectedRoute from './components/ProtectedRoute'
 import AdminRoute from './components/AdminRoute'
 import ModuleRoute from './components/ModuleRoute'
@@ -257,6 +258,7 @@ export default function App() {
           <Route path="/costing/acid-cycles"    element={<ProtectedRoute><AcidCycles /></ProtectedRoute>} />
           <Route path="/costing/completeness"  element={<ProtectedRoute><CostCompletenessCenter /></ProtectedRoute>} />
           <Route path="/costing/unmapped"      element={<ProtectedRoute><UnmappedExpenses /></ProtectedRoute>} />
+          <Route path="/costing/pricing"       element={<ProtectedRoute><PricingCenter /></ProtectedRoute>} />
 
           {/* Electricity module */}
           <Route path="/electricity"              element={<ProtectedRoute><ElectricityHub /></ProtectedRoute>} />

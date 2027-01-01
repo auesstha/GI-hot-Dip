@@ -397,6 +397,7 @@ export default function SizeWiseCost() {
                             {row.electricitySource === 'auto_readings' && <span className="ml-1 text-blue-600">(রিডিং)</span>}
                             {row.electricitySource === 'auto_interpolated' && <span className="ml-1 text-blue-500">(আনুমানিক~)</span>}
                             {row.electricitySource === 'partial_data' && <span className="ml-1 text-orange-500">(আংশিক)</span>}
+                            {row.electricitySource === 'provisional_production' && <span className="ml-1 text-purple-500">(অনুমান)</span>}
                             {row.electricitySource === 'cashbook_utilities' && <span className="ml-1 text-amber-600">(ক্যাশবুক)</span>}
                           </td>
                           <td className="text-right font-medium">{row.electricityCost > 0 ? fmtBDT(row.electricityCost) : <span className="text-red-500">—</span>}</td>

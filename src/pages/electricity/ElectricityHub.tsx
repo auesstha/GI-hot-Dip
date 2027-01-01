@@ -3,6 +3,15 @@ import { useNavigate } from 'react-router'
 import { supabase } from '../../supabase'
 import MobileLayout from '../../components/layout/MobileLayout'
 
+interface ElectricityIntensity {
+  sample_intervals: number
+  total_kwh: number
+  total_mach_hours: number
+  kwh_per_hour: number
+  t1_fraction: number
+  reliability: string
+}
+
 interface MeterInfo {
   id: string
   model: string
@@ -40,6 +49,7 @@ export default function ElectricityHub() {
   const [latestReading, setLatestReading] = useState<LatestReading | null>(null)
   const [tariffs, setTariffs] = useState<CurrentTariff[]>([])
   const [estimatedMonthlyCost, setEstimatedMonthlyCost] = useState<number | null>(null)
+  const [intensity, setIntensity] = useState<ElectricityIntensity | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
 
@@ -107,6 +117,11 @@ export default function ElectricityHub() {
           return sum + rateWithVat
         }, 0) / tariffData.length
         setEstimatedMonthlyCost(totalKwh * avgRate)
+      }
+      // Fetch historical intensity (best-effort; ignore errors)
+      const { data: intensityData } = await supabase.rpc('fn_electricity_historical_intensity')
+      if (intensityData && intensityData.length > 0) {
+        setIntensity(intensityData[0] as ElectricityIntensity)
       }
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'ডেটা লোড করতে সমস্যা হয়েছে')
@@ -240,6 +255,50 @@ export default function ElectricityHub() {
             </div>
           )}
         </div>
+
+        {/* Historical Intensity Intelligence */}
+        {!loading && intensity && intensity.sample_intervals > 0 && (
+          <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-4">
+            <div className="flex items-center justify-between mb-3">
+              <h2 className="text-base font-semibold text-gray-800">⚡ বিদ্যুৎ তীব্রতা বিশ্লেষণ</h2>
+              <span className={`text-xs px-2 py-1 rounded-full font-medium ${
+                intensity.reliability === 'high'
+                  ? 'bg-green-100 text-green-700'
+                  : intensity.reliability === 'medium'
+                  ? 'bg-yellow-100 text-yellow-700'
+                  : 'bg-orange-100 text-orange-700'
+              }`}>
+                {intensity.reliability === 'high' ? 'উচ্চ নির্ভরযোগ্যতা'
+                  : intensity.reliability === 'medium' ? 'মধ্যম নির্ভরযোগ্যতা'
+                  : 'কম নির্ভরযোগ্যতা'}
+              </span>
+            </div>
+            <div className="grid grid-cols-2 gap-2 text-center">
+              <div className="bg-blue-50 rounded-lg p-3">
+                <p className="text-xs text-blue-600 mb-1">kWh / মেশিন ঘণ্টা</p>
+                <p className="font-bold text-blue-800 text-lg">{intensity.kwh_per_hour.toFixed(2)}</p>
+                <p className="text-xs text-blue-500">ঐতিহাসিক গড়</p>
+              </div>
+              <div className="bg-purple-50 rounded-lg p-3">
+                <p className="text-xs text-purple-600 mb-1">নমুনা বিরতি</p>
+                <p className="font-bold text-purple-800 text-lg">{intensity.sample_intervals}</p>
+                <p className="text-xs text-purple-500">রিডিং জোড়া</p>
+              </div>
+              <div className="bg-gray-50 rounded-lg p-3">
+                <p className="text-xs text-gray-500 mb-1">মোট kWh</p>
+                <p className="font-bold text-gray-800">{intensity.total_kwh.toFixed(0)}</p>
+              </div>
+              <div className="bg-gray-50 rounded-lg p-3">
+                <p className="text-xs text-gray-500 mb-1">T1 অনুপাত</p>
+                <p className="font-bold text-gray-800">{(intensity.t1_fraction * 100).toFixed(0)}%</p>
+                <p className="text-xs text-gray-400">পিক ব্যবহার</p>
+              </div>
+            </div>
+            <p className="text-xs text-gray-400 mt-2 text-center">
+              এই ডেটা দিয়ে রিডিং না থাকলে উৎপাদন থেকে বিদ্যুৎ খরচ অনুমান করা হয়
+            </p>
+          </div>
+        )}
 
         {/* Active Tariffs */}
         {!loading && tariffs.length > 0 && (
