@@ -635,7 +635,6 @@ export default function MaterialCycles() {
                     className="flex-1 border border-gray-200 rounded-xl p-3 text-sm focus:outline-none focus:ring-2 focus:ring-purple-400"
                   >
                     <option value="">ব্যাগ ওজন</option>
-                    <option value="25">২৫ KG</option>
                     <option value="50">৫০ KG</option>
                   </select>
                 </div>

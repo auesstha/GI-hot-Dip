@@ -436,15 +436,14 @@ export default function CostingHub() {
           </div>
         </div>
 
-        {/* Cost 25/50 KG */}
+        {/* Cost per unit */}
         {!loading && summary && summary.costPerKg > 0 && (
           <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-4">
             <h2 className="text-sm font-bold text-gray-800 mb-3">প্যাকেজিং হিসাব</h2>
-            <div className="grid grid-cols-3 gap-2 text-center">
+            <div className="grid grid-cols-2 gap-2 text-center">
               {[
                 { label: 'প্রতি কেজি', kg: 1 },
-                { label: 'প্রতি বান্ডেল (25 KG)', kg: 25 },
-                { label: 'প্রতি বস্তা (50 KG)', kg: 50 },
+                { label: 'প্রতি হন্তর (50 KG)', kg: 50 },
               ].map(item => (
                 <div key={item.kg} className="bg-gray-50 rounded-xl p-3">
                   <p className="text-xs text-gray-500 mb-1">{item.label}</p>

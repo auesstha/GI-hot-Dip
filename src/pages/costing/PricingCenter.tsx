@@ -359,12 +359,10 @@ export default function PricingCenter() {
 
                     {/* Bundle prices */}
                     <div className="mt-3 grid grid-cols-2 gap-2">
-                      {[25, 50].map(kg => (
-                        <div key={kg} className="bg-gray-50 rounded-lg px-3 py-2 flex justify-between items-center">
-                          <span className="text-xs text-gray-600">{kg} কেজি বান্ডেল</span>
-                          <span className="font-bold text-gray-800 text-sm">{fmtBDT(row.suggestedPrice * kg)}</span>
-                        </div>
-                      ))}
+                      <div className="bg-gray-50 rounded-lg px-3 py-2 flex justify-between items-center col-span-2">
+                        <span className="text-xs text-gray-600">৫০ KG হন্তর</span>
+                        <span className="font-bold text-gray-800 text-sm">{fmtBDT(row.suggestedPrice * 50)}</span>
+                      </div>
                     </div>
                   </div>
                 </div>

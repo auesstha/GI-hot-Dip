@@ -20,7 +20,7 @@ interface SimInputs {
   adminCost: number
   otherCost: number
   sellingRate: number
-  calcUnit: 1 | 25 | 50
+  calcUnit: 1 | 50
 }
 
 const DEFAULT: SimInputs = {
@@ -112,8 +112,7 @@ export default function CostSimulator() {
     }
   }, [inputs])
 
-  const unitLabel = inputs.calcUnit === 1 ? 'প্রতি KG' :
-    inputs.calcUnit === 25 ? 'প্রতি বান্ডেল (25 KG)' : 'প্রতি বস্তা (50 KG)'
+  const unitLabel = inputs.calcUnit === 1 ? 'প্রতি KG' : 'প্রতি হন্তর (50 KG)'
 
   return (
     <MobileLayout>
@@ -171,7 +170,7 @@ export default function CostSimulator() {
         <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-4">
           <h2 className="text-sm font-bold text-gray-800 mb-3">হিসাবের একক</h2>
           <div className="grid grid-cols-3 gap-2">
-            {([1, 25, 50] as const).map(u => (
+            {([1, 50] as const).map(u => (
               <button
                 key={u}
                 onClick={() => setInputs(prev => ({ ...prev, calcUnit: u }))}
@@ -181,7 +180,7 @@ export default function CostSimulator() {
                     : 'bg-gray-100 text-gray-700'
                 }`}
               >
-                {u === 1 ? 'প্রতি KG' : u === 25 ? '25 KG' : '50 KG'}
+                {u === 1 ? 'প্রতি KG' : 'প্রতি হন্তর (50 KG)'}
               </button>
             ))}
           </div>
